@@ -85,4 +85,8 @@ uv run --locked pytest -q
 
 See [the Java/Python contract](docs/java-python-api.md) for assertion claims and private paths. The test suite exercises FastAPI authentication, signed lesson scope, conversation ownership, indexing, scoped retrieval, grounded send/replay/refusal, SQL constraints, parsing and mocked provider HTTP contracts.
 
+## Evaluation
+
+The first N1 evaluation PoC uses a 31-page PDF and ten owner-approved, page-labelled questions. See [evaluation/README.md](evaluation/README.md) for the repeatable CLI and [evaluation/POC_REVIEW.md](evaluation/POC_REVIEW.md) for the approved source labels. The owner has also approved the 40 in-scope labels in the 80-case set; the other 40 cases await review in [evaluation/BENCHMARK_80_REVIEW.md](evaluation/BENCHMARK_80_REVIEW.md). Raw model answers and source excerpts are written only under the ignored `evaluation/runs/` directory. Claim-level groundedness scoring and scale benchmarks remain open in the implementation plan.
+
 The PostgreSQL migration integration test runs when `AI_TUTOR_TEST_DATABASE_URL` points to a **fresh, isolated, disposable** PostgreSQL database with pgvector installed (for example, the `pgvector/pgvector:0.8.7-pg17` Docker image). It verifies fresh/repeat migration, checksum drift, dimension rejection and the database constraints. Set `AI_TUTOR_TEST_RABBITMQ_URL` to a disposable broker URL as well to exercise the real queue, duplicate receipt and dead letter flow. Without those variables the corresponding integration tests are skipped.
