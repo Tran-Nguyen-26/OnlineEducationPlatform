@@ -27,12 +27,16 @@ SPACE = "n1-scale-synthetic-1024"
 QUERY_VECTOR = [1.0, 0.5, 0.25] + [0.0] * 1021
 
 
+def _check_target(connection: psycopg.Connection) -> None:
+    if connection.info.dbname != "n1_benchmark":
+        raise ValueError("Scale benchmark requires a database named n1_benchmark")
+    if connection.info.host not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError("Scale benchmark requires a local PostgreSQL host")
+
+
 def _require_disposable(dsn: str) -> None:
     with psycopg.connect(dsn) as connection:
-        if connection.info.dbname != "n1_benchmark":
-            raise ValueError("Scale benchmark requires a database named n1_benchmark")
-        if connection.info.host not in ("127.0.0.1", "localhost", "::1"):
-            raise ValueError("Scale benchmark requires a local PostgreSQL host")
+        _check_target(connection)
         existing = connection.execute(
             "SELECT to_regclass('ai_tutor.ai_source_chunks')"
         ).fetchone()[0]
@@ -134,6 +138,58 @@ def run(*, dsn: str, chunks: int, warmups: int, samples: int,
                       "No query embedding, generation, HTTP or 20-client chat flow."}
 
 
+def compare_existing(*, dsn: str, warmups: int, samples: int,
+                     clients: int, queries_per_client: int) -> dict:
+    """Compare exact and opt-in HNSW on the preserved synthetic seed, read-only."""
+    if min(warmups, samples, clients, queries_per_client) < 1:
+        raise ValueError("Warmups, samples, clients and queries per client must be positive")
+    with psycopg.connect(dsn) as connection:
+        _check_target(connection)
+        rows = connection.execute(
+            "SELECT revision.course_id, revision.lesson_id, count(*) "
+            "FROM ai_tutor.ai_source_chunks AS chunk "
+            "JOIN ai_tutor.ai_source_revisions AS revision "
+            "ON revision.id = chunk.source_revision_id "
+            "WHERE chunk.embedding_space_key = %s AND chunk.embedding IS NOT NULL "
+            "AND revision.state = 'READY' "
+            "GROUP BY revision.course_id, revision.lesson_id", (SPACE,)
+        ).fetchall()
+    if len(rows) != 1 or rows[0][2] != 20_000:
+        raise ValueError("Comparison requires the preserved 20,000-chunk seed")
+    course_id, lesson_id, _ = rows[0]
+    exact = PgvectorStore(dsn, search_mode="exact")
+    hnsw = PgvectorStore(dsn, search_mode="hnsw")
+    overlap = []
+    for index in range(12):
+        query = [1.0, (index + 1) / 13, (12 - index) / 19] + [0.0] * 1021
+        left = exact.query(course_id=course_id, lesson_ids=(lesson_id,),
+                           space_key=SPACE, vector=query, limit=5)
+        right = hnsw.query(course_id=course_id, lesson_ids=(lesson_id,),
+                           space_key=SPACE, vector=query, limit=5)
+        overlap.append(len({hit.chunk_id for hit in left} &
+                           {hit.chunk_id for hit in right}))
+    for _ in range(warmups):
+        _measure(hnsw, course_id, lesson_id)
+    sequential = [_measure(hnsw, course_id, lesson_id) for _ in range(samples)]
+    start = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=clients) as pool:
+        concurrent = list(pool.map(
+            lambda _: _measure(hnsw, course_id, lesson_id),
+            range(clients * queries_per_client),
+        ))
+    return {"run_at_utc": datetime.now(timezone.utc).isoformat(),
+            "database": "n1_benchmark", "store": "PgvectorStore.query",
+            "search_mode": "hnsw", "synthetic_chunks": 20_000,
+            "embedding_dimension": 1024, "warmups": warmups,
+            "top5_overlap_with_exact": overlap,
+            "sequential": _stats(sequential), "concurrent_clients": clients,
+            "concurrent_queries_per_client": queries_per_client,
+            "concurrent": _stats(concurrent),
+            "concurrent_wall_seconds": round(time.perf_counter() - start, 3),
+            "limits": "Read-only comparison on one synthetic course. Approximate "
+                      "ranking, no independent or multi-course quality holdout."}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -142,13 +198,19 @@ def main() -> None:
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--clients", type=int, default=20)
     parser.add_argument("--queries-per-client", type=int, default=2)
+    parser.add_argument("--compare-existing", action="store_true",
+                        help="Read-only exact/HNSW comparison on the preserved seed")
     args = parser.parse_args()
     dsn = os.environ.get("AI_TUTOR_TEST_DATABASE_URL", "")
     if not dsn:
         parser.error("AI_TUTOR_TEST_DATABASE_URL is required")
-    report = run(dsn=dsn, chunks=args.chunks, warmups=args.warmups,
-                 samples=args.samples, clients=args.clients,
-                 queries_per_client=args.queries_per_client)
+    report = (compare_existing(dsn=dsn, warmups=args.warmups,
+                               samples=args.samples, clients=args.clients,
+                               queries_per_client=args.queries_per_client)
+              if args.compare_existing else
+              run(dsn=dsn, chunks=args.chunks, warmups=args.warmups,
+                  samples=args.samples, clients=args.clients,
+                  queries_per_client=args.queries_per_client))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))

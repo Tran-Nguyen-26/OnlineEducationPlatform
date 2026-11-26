@@ -92,3 +92,6 @@ with the latest 40-case baseline.
 For the N1 20,000-chunk database baseline, use the separate disposable-database
 runner and setup in [SCALE_BENCHMARK.md](SCALE_BENCHMARK.md). Its synthetic
 vector timings are distinct from live answer and provider latency.
+The same runner can compare the opt-in HNSW path with exact search on its
+preserved synthetic seed using `--compare-existing` without writing to that
+database. This comparison does not provide an independent relevance holdout.

@@ -44,3 +44,57 @@ selectivity, document ingestion, provider time, HTTP, answer generation or
 first token. Before changing the production query, compare candidate search
 against exact ranking and accepted evidence on a separate reviewed holdout,
 verify scope/version filtering under mixed courses and measure its p95 again.
+
+## Opt-in HNSW candidate comparison
+
+An experimental `AI_TUTOR_PGVECTOR_SEARCH_MODE=hnsw` path now scans up to 100
+nearest scoped candidates for a top-five request, with `hnsw.iterative_scan = strict_order` and
+`hnsw.ef_search = 100`, then checks the current course, lesson, source version,
+deactivation job and publication state before returning up to five results. It
+falls back to exact search when fewer than five eligible candidates survive.
+The default remains `exact`. This path applies only to 1,024-dimensional
+vectors and requires pgvector 0.8.0 or newer. [pgvector documents that HNSW
+filtering happens after index scanning](https://github.com/pgvector/pgvector#filtering),
+which is why short candidate lists need the fallback.
+
+On the **same preserved 20,000-chunk synthetic database**, run the read-only
+comparison with:
+
+```powershell
+uv run --locked python -m oep_ai_tutor.evaluation_scale --compare-existing --output evaluation/runs/n1-scale-hnsw-comparison.json
+```
+
+| Condition | Calls after 5 warmups | p50 | p95 | Max |
+| --- | ---: | ---: | ---: | ---: |
+| HNSW sequential | 30 | 87.353 ms | **97.668 ms** | 100.819 ms |
+| HNSW, 20 query workers × 2 calls | 40 | 504.338 ms | **552.240 ms** | 605.431 ms |
+
+The concurrent batch finished in 1.102 seconds. All 12 deterministic synthetic
+query variants had **5/5 top-five overlap** with exact search. An integration
+test also checks foreign course/lesson exclusion, a newer pending revision,
+deactivation job, inactive course and the short-list exact fallback. The
+20,000-chunk query p95 is below 150 ms **for this isolated vector-store call**;
+retrieval backend, query embedding and public chat were not measured here.
+Approximate ranking can still miss a true nearest eligible page even when five
+valid results survive, and the test data contain only one course/source. Keep
+HNSW opt-in until a separate reviewed Vietnamese/English relevance holdout and
+mixed-course scale run verify quality and latency.
+
+## Existing 40-question course check
+
+The opt-in path was also run through the evaluation CLI on the current
+**92-chunk** demo course, using the 40 in-scope Vietnamese questions and their
+expanded relevance labels. All 40 ordered top-five chunk-ID lists matched the
+saved exact run. Recall@5 remained **0.925** and MRR@5 **0.7404**. The HNSW
+run's vector-query p95 was **714.095 ms** and retrieval-backend p95 was
+**752.025 ms**; its slowest calls included early queries and one later spike.
+The earlier exact run reported vector-query p95 **60.187 ms**, but it was made
+at a different time, so those latency values are not a controlled A/B test.
+This small-course result does not support switching the default. The raw HNSW
+report is ignored at `evaluation/runs/in-scope-40-hnsw-experimental.json`.
+
+The 40 questions were already used for the benchmark label audit, so matching
+them is a regression check rather than an independent holdout. A mixed-course
+load set must also exercise cases where the HNSW candidate list contains many
+foreign, inactive or outdated chunks; the exact fallback may then dominate
+latency.
