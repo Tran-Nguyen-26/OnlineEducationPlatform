@@ -1,27 +1,37 @@
-# Preliminary grounding review of the approved 10-case PoC
+# Full-source grounding review of the 10-case PoC — 26/11/2026
 
-Reviewed against `evaluation/runs/poc-chat-rescored.json` and the owner-approved
-facts in `POC_REVIEW.md`. This is a manual inspection of saved answers and their
-stored citation excerpts, not an automated score or a new model run. The saved
-excerpts are capped at 1,000 characters, so a full-source review is still
-needed before claiming the N1 groundedness target.
+The saved answers in the ignored `evaluation/runs/poc-chat-rescored.json` were
+checked against the **full current indexed text** of all 16 distinct cited
+chunks, rather than the report's 1,000-character citation excerpts. All 17
+citations resolved to the recorded chunk ID, page and source version. This was
+a manual review of one already generated answer per question; no provider or
+retrieval call was repeated.
 
-| Case | Preliminary finding | Evidence and remaining concern |
+**Strict case-level rule:** count an answer as grounded only when every
+substantive factual claim it makes is supported by at least one of its cited
+chunks, including claims beyond the expected short answer. A related page or a
+correct fact known from outside the cited chunks is insufficient. Elementary
+paraphrase and direct inference from source text are allowed. A partial answer
+fails this all-claims rule. This rule is distinct from gold-page citation
+overlap and from whether the short expected fact was answered.
+
+| Case | All claims grounded? | Full-source finding |
 | --- | --- | --- |
-| rag-01 | Supported in excerpt | PDF #12 page 5 defines RAG and external knowledge; the answer also claims improved accuracy, which needs checking against the rest of the cited page. |
-| rag-02 | Supported in excerpt | PDF #12 page 6 describes separate, updateable external knowledge without retraining and its cost benefit. |
-| rag-03 | Unsupported as cited | The cited PDF #12 page 31 is a bibliography. PDF #13 page 5 supports the splitter description, but the saved citations do not substantiate the detailed PyPDFLoader workflow claimed in the answer. The approved PDF #12 page 7 was absent from retrieval. |
-| rag-04 | Supported in excerpt | PDF #12 page 8 explicitly describes the indexing and question-answering stages. |
-| rag-05 | Supported in excerpt | PDF #12 page 9 assigns the three named files the roles stated in the answer. |
-| rag-06 | Largely supported in excerpts | PDF #12 pages 14–15 describe the listed PDF cleanup operations and why they help retrieval. Check the full cited pages for the answer's stronger wording about semantic chunk quality. |
-| rag-07 | Supported in excerpt | PDF #12 page 16 contains the before/after spacing example for Điều 29. |
-| rag-08 | Needs full-source review | PDF #14 page 5 and PDF #15 page 6 are accepted gold pages, but the stored excerpts end before the specific unit-vector/dot-product statement. Citation-page overlap alone does not establish support for each claim. |
-| rag-09 | Main fact supported | PDF #12 page 20 states that `TOP_K=3` returns three highest-scoring chunks. The answer's extra filtering detail needs full-source review. |
-| rag-10 | Incorrect answer | The answer gives pages and a Hit@1 limitation from PDF #13's separate chunking example. The approved answer concerns PDF #12 page 22 and its pages 8, 21 and 14; that page was absent from retrieval. |
+| `rag-01` | Yes | PDF #12 p5 defines RAG, external retrieval, model context and reduced hallucination; the accuracy wording is a direct inference from the source-aligned answer description. |
+| `rag-02` | Yes | PDF #12 p6 states that external knowledge is supplied at question time and can be updated without changing weights or retraining; it also mentions cost. |
+| `rag-03` | **No** | PDF #12 p31 only lists a PyPDFLoader reference. PDF #13 p5 supports the recursive splitter, but none of the cited chunks explains PyPDFLoader's role or the claimed LangChain `Document` conversion. |
+| `rag-04` | Yes | PDF #12 p8 explicitly gives the indexing and question-answering stages. |
+| `rag-05` | Yes | PDF #12 p9 assigns the stated roles to `ingest.py`, `rag.py` and `app.py`. |
+| `rag-06` | **No** | PDF #12 pp14–15 supports the PDF noise and all listed cleanup steps, and says errors affect search. The answer additionally guarantees semantically correct chunks after normalization; those pages do not establish that stronger result. |
+| `rag-07` | Yes | PDF #12 p16 contains both versions of the land-law spacing example. |
+| `rag-08` | **No** | PDF #14 p5 supports that unit-length normalization makes cosine equal dot product. The answer's final **“only when both vectors are unit length”** is a converse that the page does not state and is not generally true. PDF #15 p6 discusses identical ranking after normalization, which is not proof of that converse. |
+| `rag-09` | Yes | PDF #12 p20 says `TOP_K=3` requests three highest-scoring chunks; PDF #16 p6 describes top-k after metadata filtering. |
+| `rag-10` | **No** | The cited PDF #13 pages discuss a different chunking experiment. The answer gives the wrong source/pages and Hit@1 limitation instead of the requested three pages and missing obligation list in PDF #12 p22. |
 
-Do not turn this table into a groundedness percentage yet. The review flags
-unsupported or unverified claims, and the excerpts are not the full text that
-the model saw. The clear next retrieval task is to restore the correct source
-for `rag-03` and `rag-10`, then rerun the approved cases and inspect full cited
-chunks. The 40 in-scope benchmark labels are now approved; the other 40 cases
-remain unreviewed.
+Under this strict rule, **6/10 answers are fully grounded** in their cited
+chunks. This is below the N1 ≥90% target and is based on a small, manually
+reviewed PoC, not a representative production estimate. The previous 8/10
+gold-page-citation overlap is a separate measure and must not be reported as
+groundedness. `rag-03` and `rag-10` need better evidence selection; `rag-06`
+and `rag-08` need answer wording constrained to what the citations establish.
+An independent reviewer and a larger, fully reviewed answer set remain open.

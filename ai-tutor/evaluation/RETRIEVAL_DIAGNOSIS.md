@@ -7,6 +7,26 @@ and MRR@5 **0.7404**; `in-36`, `in-37` and `in-40` remain misses. See
 [RELEVANCE_AUDIT.md](RELEVANCE_AUDIT.md). Counts and ranks below describe the
 earlier label set unless explicitly stated otherwise.
 
+## The three remaining top-five misses
+
+I rechecked the current full indexed source pages for all three cases in the
+92-page course. Each source still has the labelled version and contains the
+expected answer. The ranks below are from the saved course-wide exact-cosine
+diagnostic, not a new embedding or retrieval run.
+
+| Case | Gold rank / cosine | Source evidence | Why top five is insufficient |
+| --- | ---: | --- | --- |
+| `in-36` | 6 / 0.5640 | PDF #16 p7 has a comparison-table column headed `pgvector (PostgreSQL)` and a row saying it filters on the PostgreSQL relational database. | Top-ranked PDF #15 p4 separately mentions PostgreSQL as an RDBMS example and `pgvector` as an extension in a broad aside. It does not directly establish the requested entry in the comparison table. The correct page misses by one rank. |
+| `in-37` | 10 / 0.3605 | PDF #16 p10 explicitly introduces `PointStruct` as packaging raw Text, structured Metadata and Vector, then shows the constructor. | Top-ranked PDF #16 p5 defines a generic Qdrant Point as ID, vector and payload. It lacks the requested `PointStruct` three-part statement; the other top-five pages also lack it. |
+| `in-40` | 37 / 0.2673 | PDF #16 p16's result table says top-k=1 returns the most relevant hit in the small experiment but may omit supporting context on a larger corpus. | Top-ranked PDF #13 p12 discusses context loss from short chunks, a different cause. PDF #16 p18 mentions top-k generally but not the top-k=1 observation. |
+
+The three misses are ranking failures under the current accepted-evidence
+labels, not absent source pages. The PDF #16 extraction has many joined words,
+especially in the comparison table, which may weaken semantic matching; this
+experiment does not isolate its effect from page-level embedding and competing
+Qdrant pages. Raising the similarity threshold cannot recover a lower-ranked
+page. No production retrieval setting was changed on this evidence.
+
 ## Scope and method
 
 The owner approved the expected facts and PDF/page labels for the 40 in-scope
@@ -124,7 +144,7 @@ shape may become a latency issue at 20,000 chunks, which has not been tested.
 
 The saved 40-case run measured vector-query p95 **60.187 ms**, retrieval-backend
 p95 **62.915 ms**, and query-embedding p95 **488.577 ms** on 92 chunks. These
-figures cannot establish the 20,000-chunk or 20-client targets. The separate
+figures cannot establish the 20,000-chunk or 20-client targets. A later synthetic 20,000-chunk vector-query baseline is recorded in `SCALE_BENCHMARK.md`. The separate
 10-question public chat PoC measured completed JSON answer p95 **6.71 s**;
 SSE first-token timing does not apply to the current JSON endpoint.
 

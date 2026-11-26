@@ -68,10 +68,10 @@ top five. The historical original-page ranking analysis and the distinction
 between retrieval quality and large-scale latency are in
 [RETRIEVAL_DIAGNOSIS.md](RETRIEVAL_DIAGNOSIS.md).
 
-The approved ten-case answers have a preliminary manual citation inspection in
-[GROUNDING_REVIEW.md](GROUNDING_REVIEW.md). It does not claim a groundedness
-percentage because the saved citation excerpts are shorter than the full source
-chunks.
+The approved ten-case answers have a manual **full cited-chunk** review in
+[GROUNDING_REVIEW.md](GROUNDING_REVIEW.md). Under its strict all-claims rule,
+6/10 are grounded. This small review is separate from the 8/10 gold-page
+citation-overlap measure and does not establish production groundedness.
 
 For an isolated chunk-size comparison, the runner can re-chunk the **current
 indexed page text** at 1000, 1500 and 3000 characters, embed the variants with
@@ -88,3 +88,7 @@ evidence quality only, not pgvector latency. The saved reviewed report was
 rerun after the owner corrected `in-29` to PDF #15 page 9. Its saved scores
 predate the expanded relevance labels and require rescoring before comparison
 with the latest 40-case baseline.
+
+For the N1 20,000-chunk database baseline, use the separate disposable-database
+runner and setup in [SCALE_BENCHMARK.md](SCALE_BENCHMARK.md). Its synthetic
+vector timings are distinct from live answer and provider latency.

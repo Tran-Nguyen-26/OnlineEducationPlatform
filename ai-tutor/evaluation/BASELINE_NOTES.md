@@ -7,7 +7,9 @@ The paced public Jina/Groq run returned 10/10 HTTP 201. Retrieval found a gold
 page in the top five for 8/10 questions (Recall@5 0.80, MRR@5 0.72). Eight
 answers cited a gold page. `rag-03` retrieved a bibliography page and another
 PDF instead of the explanation on page 7; `rag-10` answered from the wrong PDF.
-Claim-level groundedness has not yet been scored. The small run measured vector
+Full cited-chunk review of these saved answers found only **6/10 fully
+grounded** under the strict all-claims rule; see
+[GROUNDING_REVIEW.md](GROUNDING_REVIEW.md). The small run measured vector
 query p95 143 ms and completed JSON chat p95 6.71 s; it is not the 20,000-chunk
 or concurrent-client benchmark.
 
