@@ -33,12 +33,20 @@ import { Badge } from '../../../components/Badge'
 const FILE_BASED_TYPES: ContentType[] = ['VIDEO', 'PDF', 'SLIDE', 'DOCUMENT', 'FILE']
 const PDF_MAX_BYTES = 20 * 1024 * 1024
 const MARKDOWN_JSON_MAX_BYTES = 5 * 1024 * 1024
+const VIDEO_MP4_MAX_BYTES = 2 * 1024 * 1024 * 1024
+const DOCX_MAX_BYTES = 20 * 1024 * 1024
 
 function aiUploadError(contentType: ContentType, file: File): string | null {
   const extension = file.name.toLowerCase().split('.').pop()
+  if (contentType === 'VIDEO' && extension === 'mp4' && file.size > VIDEO_MP4_MAX_BYTES) {
+    return 'Video MP4 tối đa 2 GiB.'
+  }
   if (contentType === 'PDF') {
     if (extension !== 'pdf') return 'Tài liệu PDF cần tệp .pdf.'
     if (file.size > PDF_MAX_BYTES) return 'Tài liệu PDF tối đa 20 MiB.'
+  }
+  if (extension === 'docx' && file.size > DOCX_MAX_BYTES) {
+    return 'Tài liệu DOCX tối đa 20 MiB.'
   }
   if (contentType === 'FILE' && (extension === 'md' || extension === 'json') && file.size > MARKDOWN_JSON_MAX_BYTES) {
     return 'Tệp Markdown/JSON tối đa 5 MiB.'

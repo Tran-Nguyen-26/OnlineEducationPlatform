@@ -36,6 +36,7 @@ td:first-child{color:#555;width:38%}.amt{font-size:22px;font-weight:bold}.sig{di
 <tr><td>Người lập</td><td>${esc(r.recordedBy)}</td></tr>
 </table>
 <div class="sig"><div>Người nộp / nhận<br><br><br></div><div>Người lập phiếu<br><br><br></div></div>
-<script>window.onload=()=>window.print()</script></body></html>`)
+</body></html>`)
   w.document.close()
+  w.addEventListener('load', () => w.print(), { once: true })
 }

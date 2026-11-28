@@ -634,6 +634,7 @@ export interface PendingGradingResponse {
   status: string
   late: boolean
   submittedAt: string
+  anonymous?: boolean
 }
 
 export interface TeacherDashboardResponse {
@@ -763,12 +764,13 @@ export interface CourseCompletionResponse {
 
 export interface PendingEssay {
   answerId: string; attemptId: string; quizId: string; quizTitle: string; courseId: string; courseTitle: string
-  studentName: string; studentEmail: string; questionText: string; maxPoints: number; textAnswer: string | null; submittedAt: string
+  studentName: string; studentEmail: string | null; questionText: string; maxPoints: number; textAnswer: string | null; submittedAt: string
+  anonymous?: boolean
 }
 export interface AppealResponse {
   id: string; targetType: 'ASSIGNMENT_SUBMISSION' | 'QUIZ_ATTEMPT'; targetId: string; targetTitle: string; courseId: string; courseTitle: string
-  studentName: string; studentEmail: string; reason: string; status: 'OPEN' | 'ACCEPTED' | 'REJECTED'; response: string | null
-  createdAt: string; resolvedAt: string | null
+  studentName: string; studentEmail: string | null; reason: string; status: 'OPEN' | 'ACCEPTED' | 'REJECTED'; response: string | null
+  createdAt: string; resolvedAt: string | null; anonymous?: boolean
 }
 export interface CourseOverview {
   id: string; title: string; description: string | null; subjectName: string; feeAmount: number | null; learningMode: LearningMode

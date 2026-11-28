@@ -121,6 +121,13 @@ public class AiTutorProxyService {
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + assertion)
                     .header("X-Request-Id", requestId.toString())
                     .header("X-Correlation-Id", correlationId != null && !correlationId.isBlank() ? correlationId : requestId.toString());
+            if (org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
+                    instanceof org.springframework.web.context.request.ServletRequestAttributes attrs) {
+                String traceparent = attrs.getRequest().getHeader("traceparent");
+                if (traceparent != null && !traceparent.isBlank()) {
+                    request.header("traceparent", traceparent);
+                }
+            }
             if (idempotencyKey != null) {
                 request.header("Idempotency-Key", idempotencyKey.toString());
             }

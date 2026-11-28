@@ -1,2 +1,8 @@
 .idea/
 *.iml
+
+.agents/
+graphify-out/
+openspec/
+frontend/coverage/
+frontend/.openapi-mock-combined.yaml

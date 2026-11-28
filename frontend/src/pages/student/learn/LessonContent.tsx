@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, FileText, Link2 } from 'lucide-react'
 import { apiClient } from '../../../lib/apiClient'
@@ -22,6 +23,7 @@ function useViewUrl(contentId: string, enabled: boolean) {
 
 /** Renders one lesson block inline (like a docs page): markdown text, embedded video/PDF viewer, link cards, downloads. */
 export function LessonContent({ content, idPrefix, onVideoPercent }: { content: OutlineContent; idPrefix: string; onVideoPercent: (percent: number) => void }) {
+  const maxSeenRef = useRef(0)
   const hosted = content.contentType !== 'TEXT' && content.contentType !== 'LINK'
   const ready = hosted && content.uploadStatus === 'AVAILABLE'
   const view = useViewUrl(content.id, ready)
@@ -72,7 +74,15 @@ export function LessonContent({ content, idPrefix, onVideoPercent }: { content: 
           controlsList="nodownload"
           src={url}
           className="w-full rounded-lg border border-slate-200 bg-black"
-          onTimeUpdate={(e) => { const v = e.currentTarget; if (v.duration > 0) onVideoPercent((v.currentTime / v.duration) * 100) }}
+          onTimeUpdate={(e) => {
+            const v = e.currentTarget
+            if (v.currentTime > maxSeenRef.current) maxSeenRef.current = v.currentTime
+            if (v.duration > 0) onVideoPercent((v.currentTime / v.duration) * 100)
+          }}
+          onSeeking={(e) => {
+            const v = e.currentTarget
+            if (v.currentTime > maxSeenRef.current + 2) v.currentTime = maxSeenRef.current
+          }}
           onEnded={() => onVideoPercent(100)}
         />
       )}

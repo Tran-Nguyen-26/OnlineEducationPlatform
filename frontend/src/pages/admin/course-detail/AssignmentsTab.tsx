@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { AssignmentResponse } from '../../../types/api'
+import type { AssignmentResponse, CourseContentResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
@@ -22,7 +22,14 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   })
 
   const [editing, setEditing] = useState<AssignmentResponse | 'new' | null>(null)
+  const contentQuery = useQuery({
+    enabled: editing !== null,
+    queryKey: ['courses', courseId, 'content-outline'],
+    queryFn: () => apiClient.get<CourseContentResponse>(`/api/courses/${courseId}/content`).then((r) => r.data),
+  })
+  const lessons = (contentQuery.data?.modules ?? []).flatMap((m) => m.lessons.map((l) => ({ id: l.id, label: `${m.title} › ${l.title}` })))
   const [title, setTitle] = useState('')
+  const [lessonId, setLessonId] = useState('')
   const [instructions, setInstructions] = useState('')
   const [deadline, setDeadline] = useState('')
   const [maxScore, setMaxScore] = useState('100')
@@ -36,6 +43,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   function openCreate() {
     setEditing('new')
     setTitle('')
+    setLessonId('')
     setInstructions('')
     setDeadline('')
     setMaxScore('100')
@@ -49,6 +57,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   function openEdit(assignment: AssignmentResponse) {
     setEditing(assignment)
     setTitle(assignment.title)
+    setLessonId(assignment.lessonId ?? '')
     setInstructions(assignment.instructions ?? '')
     setDeadline(toDatetimeLocal(assignment.deadline))
     setMaxScore(String(assignment.maxScore))
@@ -62,6 +71,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
 
   const payload = () => ({
     title,
+    lessonId: lessonId || null,
     instructions: instructions || null,
     deadline: deadline ? new Date(deadline).toISOString() : null,
     maxSubmissions: Number(maxSubmissions) || 1,
@@ -153,6 +163,18 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
         <form onSubmit={handleSubmit}>
           <label className="mb-1 block text-sm font-medium text-slate-700">Tên bài tập</label>
           <Input required value={title} onChange={(e) => setTitle(e.target.value)} className="mb-4" />
+
+          <label className="mb-1 block text-sm font-medium text-slate-700">Gắn với bài học (tùy chọn)</label>
+          <select
+            value={lessonId}
+            onChange={(e) => setLessonId(e.target.value)}
+            className="mb-4 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm"
+          >
+            <option value="">— Không gắn bài học cụ thể —</option>
+            {lessons.map((l) => (
+              <option key={l.id} value={l.id}>{l.label}</option>
+            ))}
+          </select>
 
           <label className="mb-1 block text-sm font-medium text-slate-700">Hướng dẫn</label>
           <textarea

@@ -76,6 +76,10 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
   })
 
   async function handleFileUpload(file: File) {
+    if (file.size > 20 * 1024 * 1024) {
+      setError('Tệp bài nộp tối đa 20 MiB.')
+      return
+    }
     const submissionId = mySubmissionQuery.data?.id
     if (!submissionId) {
       setPendingFile(file)
@@ -156,6 +160,7 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
                     {uploading ? 'Đang tải lên...' : 'Đính kèm file'}
                     <input
                       type="file"
+                      accept=".pdf,.docx"
                       className="hidden"
                       disabled={uploading || submitMutation.isPending}
                       onChange={(e) => {

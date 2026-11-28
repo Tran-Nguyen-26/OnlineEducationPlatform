@@ -36,6 +36,7 @@ public class EnrollmentService {
     private final CourseInviteCodeRepository inviteCodes;
     private final CoursePrerequisiteRepository coursePrerequisites;
     private final WaitlistService waitlistService;
+    private final io.micrometer.core.instrument.MeterRegistry meters;
 
     /** Maps to the response DTO here, still inside the transaction, so course/subject lazy-load safely. */
     @Transactional
@@ -94,6 +95,7 @@ public class EnrollmentService {
         ic.setUsedCount(ic.getUsedCount() + 1);   // the course row is locked above, so the counter cannot race
         inviteCodes.save(ic);
         audit.record(studentId, isFull ? "STUDENT_WAITLISTED" : "STUDENT_ENROLL", "COURSE", courseId, null);
+        meters.counter("oep.enrollment.created", "status", savedEnrollment.getStatus().name()).increment();
         return MyEnrollmentResponse.from(savedEnrollment);
     }
 
