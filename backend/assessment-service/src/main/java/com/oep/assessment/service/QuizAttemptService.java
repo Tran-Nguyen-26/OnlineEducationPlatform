@@ -62,20 +62,23 @@ public class QuizAttemptService {
     private final QuizAnswerRepository quizAnswers;
     private final QuizResultRepository quizResults;
     private final EnrollmentRepository enrollments;
-    private static final long LATE_GRACE_SECONDS = 20;
+    private static final long LATE_GRACE_SECONDS = 30;
 
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private io.micrometer.core.instrument.MeterRegistry meters;
+
     @Transactional(readOnly = true)
     public List<StudentQuizResponse> listForCourse(UUID courseId, UUID studentId) {
-        Enrollment enrollment = requireEnrollment(courseId, studentId);
+        Enrollment enrollment = requireReadableEnrollment(courseId, studentId);
         return quizzes.findByCourse_IdOrderByCreatedAtDesc(courseId).stream().map(quiz -> toResponse(quiz, enrollment)).toList();
     }
 
     @Transactional(readOnly = true)
     public List<AttemptSummaryResponse> listMyAttempts(UUID quizId, UUID studentId) {
         Quiz quiz = findQuiz(quizId);
-        Enrollment enrollment = requireEnrollment(quiz.getCourse().getId(), studentId);
+        Enrollment enrollment = requireReadableEnrollment(quiz.getCourse().getId(), studentId);
         boolean showScore = Boolean.TRUE.equals(quiz.getShowScore());
         return attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(quizId, enrollment.getId()).stream()
                 .map(a -> new AttemptSummaryResponse(a.getId(), a.getAttemptNumber(), a.getStatus(), a.getSubmittedAt(),
@@ -87,7 +90,8 @@ public class QuizAttemptService {
     @Transactional
     public StartAttemptResponse startAttempt(UUID quizId, UUID studentId) {
         Quiz quiz = findQuiz(quizId);
-        Enrollment enrollment = requireEnrollment(quiz.getCourse().getId(), studentId);
+        Enrollment enrollment = enrollments.findByIdForUpdate(requireActiveEnrollment(quiz.getCourse().getId(), studentId).getId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
         if (quiz.isLocked()) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "Quiz is locked");
         }
@@ -96,12 +100,21 @@ public class QuizAttemptService {
         }
         CoursePhaseGuard.requireOpen(quiz.getCourse());
 
+        List<QuizQuestion> pool = quizQuestions.findByQuiz_IdOrderByPositionAsc(quizId);
+        if (pool.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Bài kiểm tra chưa có câu hỏi nào");
+        }
+
         List<QuizAttempt> existing = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(quizId, enrollment.getId());
         Optional<QuizAttempt> inProgress = existing.stream().filter(a -> a.getStatus() == QuizAttemptStatus.IN_PROGRESS).findFirst();
-        List<QuizQuestion> pool = quizQuestions.findByQuiz_IdOrderByPositionAsc(quizId);
 
         if (inProgress.isPresent()) {
-            return buildStartResponse(inProgress.get(), questionsFor(inProgress.get(), pool), quiz);
+            QuizAttempt current = inProgress.get();
+            if (isExpired(current, quiz)) {
+                autoTimeoutExpiredAttempt(current, quiz, pool);
+            } else {
+                return buildStartResponse(current, questionsFor(current, pool), quiz);
+            }
         }
         if (existing.size() >= quiz.getMaxAttempts()) {
             throw new BusinessException(ErrorCode.ATTEMPT_LIMIT_REACHED, "No attempts left for this quiz");
@@ -112,23 +125,49 @@ public class QuizAttemptService {
         attempt.setEnrollment(enrollment);
         attempt.setAttemptNumber(existing.size() + 1);
         List<QuizQuestion> drawn = draw(quiz, pool);
-        attempt.setSnapshotPayload(toJson(drawn.stream().map(qq -> qq.getQuestion().getId()).toList()));
+        attempt.setSnapshotPayload(toSnapshotJson(drawn, pool, quiz));
         attempt = attempts.save(attempt);
         return buildStartResponse(attempt, drawn, quiz);
     }
 
+    private boolean isExpired(QuizAttempt attempt, Quiz quiz) {
+        return quiz.getTimeLimitSeconds() != null
+                && Instant.now().isAfter(attempt.getStartedAt().plusSeconds(quiz.getTimeLimitSeconds() + LATE_GRACE_SECONDS));
+    }
+
+    private void autoTimeoutExpiredAttempt(QuizAttempt attempt, Quiz quiz, List<QuizQuestion> pool) {
+        attempt.setStatus(QuizAttemptStatus.TIMED_OUT);
+        attempt.setSubmittedAt(Instant.now());
+        attempts.save(attempt);
+        QuizResult r = quizResults.findByAttempt_Id(attempt.getId()).orElseGet(() -> {
+            QuizResult nr = new QuizResult();
+            nr.setAttempt(attempt);
+            return nr;
+        });
+        r.setAutoScore(BigDecimal.ZERO);
+        r.setFinalScore(BigDecimal.ZERO);
+        quizResults.save(r);
+    }
+
     @Transactional
     public AttemptResultResponse submitAttempt(UUID attemptId, UUID studentId, SubmitAttemptRequest request) {
-        QuizAttempt attempt = attempts.findById(attemptId)
+        QuizAttempt attempt = attempts.findByIdForUpdate(attemptId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Attempt not found"));
         if (!attempt.getEnrollment().getStudent().getId().equals(studentId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "This attempt does not belong to you");
+        }
+        if (attempt.getEnrollment().getStatus() != EnrollmentStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
         }
         if (attempt.getStatus() != QuizAttemptStatus.IN_PROGRESS) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Attempt was already submitted");
         }
 
         Quiz quiz = attempt.getQuiz();
+        if (quiz.isLocked()) {
+            throw new BusinessException(ErrorCode.QUIZ_LOCKED, "Quiz is locked");
+        }
+        CoursePhaseGuard.requireOpen(quiz.getCourse());
         List<QuizQuestion> pool = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId());
         List<QuizQuestion> questions = questionsFor(attempt, pool);
         List<UUID> questionIds = questions.stream().map(qq -> qq.getQuestion().getId()).toList();
@@ -168,8 +207,18 @@ public class QuizAttemptService {
                 correct = !expected.isEmpty() && expected.equalsIgnoreCase(actual);
                 awarded = correct ? qq.getPoints() : BigDecimal.ZERO;
             } else {
-                List<UUID> selected = input == null || input.selectedOptionIds() == null ? List.of() : input.selectedOptionIds();
-                Set<UUID> correctIds = optionsByQuestion.getOrDefault(question.getId(), List.of()).stream()
+                List<UUID> selected = input == null || input.selectedOptionIds() == null ? List.of()
+                        : input.selectedOptionIds().stream().filter(Objects::nonNull).toList();
+                List<QuestionOption> validOptions = optionsByQuestion.getOrDefault(question.getId(), List.of());
+                Set<UUID> validIds = validOptions.stream().map(QuestionOption::getId).collect(Collectors.toSet());
+                if (!validIds.containsAll(selected)) {
+                    throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Lựa chọn không thuộc câu hỏi này");
+                }
+                if ((question.getQuestionType() == QuestionType.SINGLE_CHOICE || question.getQuestionType() == QuestionType.TRUE_FALSE)
+                        && selected.size() > 1) {
+                    throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Câu hỏi một lựa chọn chỉ cho phép chọn tối đa 1 đáp án");
+                }
+                Set<UUID> correctIds = validOptions.stream()
                         .filter(QuestionOption::isCorrect).map(QuestionOption::getId).collect(Collectors.toSet());
                 correct = !selected.isEmpty() && new HashSet<>(selected).equals(correctIds);
                 selectedJson = toJson(selected);
@@ -207,23 +256,71 @@ public class QuizAttemptService {
 
         BigDecimal shownScore = Boolean.TRUE.equals(quiz.getShowScore()) ? total : null;
         List<QuestionResult> shownDetails = Boolean.TRUE.equals(quiz.getShowCorrectAnswers()) ? questionResults : List.of();
+        if (meters != null) {
+            meters.counter("oep.quiz.submitted").increment();
+        }
         audit.record(studentId, "QUIZ_SUBMIT", "QUIZ_ATTEMPT", attempt.getId(), java.util.Map.of("quizId", String.valueOf(attempt.getQuiz().getId())));
         return new AttemptResultResponse(attempt.getId(), attempt.getAttemptNumber(), attempt.getStatus(),
                 attempt.getSubmittedAt(), shownScore, shownDetails, pendingManual);
     }
 
-    /** Questions of this attempt in the order they were drawn (snapshot); legacy attempts fall back to the whole pool. */
+    private record SnapshotItem(UUID questionId, BigDecimal points, List<UUID> optionOrder) {}
+    private record AttemptSnapshot(List<SnapshotItem> items, BigDecimal poolMax, boolean randomSubset) {}
+
+    /** Questions of this attempt in the order they were drawn (immutable snapshot); legacy attempts fall back to pool. */
     List<QuizQuestion> questionsFor(QuizAttempt attempt, List<QuizQuestion> pool) {
         if (attempt.getSnapshotPayload() == null) {
             return pool;
         }
+        Map<UUID, QuizQuestion> byId = pool.stream().collect(Collectors.toMap(qq -> qq.getQuestion().getId(), qq -> qq));
+        AttemptSnapshot snap = parseSnapshot(attempt.getSnapshotPayload());
+        if (snap != null) {
+            return snap.items().stream().map(item -> {
+                QuizQuestion existing = byId.get(item.questionId());
+                if (existing != null) return existing;
+                return null;
+            }).filter(Objects::nonNull).toList();
+        }
         try {
             List<UUID> ids = objectMapper.readValue(attempt.getSnapshotPayload(),
                     objectMapper.getTypeFactory().constructCollectionType(List.class, UUID.class));
-            Map<UUID, QuizQuestion> byId = pool.stream().collect(Collectors.toMap(qq -> qq.getQuestion().getId(), qq -> qq));
             return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
         } catch (Exception e) {
             return pool;
+        }
+    }
+
+    private AttemptSnapshot parseSnapshot(String payload) {
+        if (payload == null || !payload.trim().startsWith("{")) return null;
+        try {
+            return objectMapper.readValue(payload, AttemptSnapshot.class);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String toSnapshotJson(List<QuizQuestion> drawn, List<QuizQuestion> pool, Quiz quiz) {
+        List<UUID> qIds = drawn.stream().map(qq -> qq.getQuestion().getId()).toList();
+        Map<UUID, List<QuestionOption>> optsByQ = questionOptions.findByQuestion_IdIn(qIds).stream()
+                .collect(Collectors.groupingBy(o -> o.getQuestion().getId()));
+        boolean shuffleOpts = Boolean.TRUE.equals(quiz.getRandomizeAnswers());
+        List<SnapshotItem> items = new ArrayList<>();
+        for (QuizQuestion qq : drawn) {
+            List<UUID> optOrder = new ArrayList<>(optsByQ.getOrDefault(qq.getQuestion().getId(), List.of()).stream()
+                    .sorted(Comparator.comparingInt(QuestionOption::getPosition))
+                    .map(QuestionOption::getId).toList());
+            if (shuffleOpts && qq.getQuestion().getQuestionType() != QuestionType.TRUE_FALSE) {
+                Collections.shuffle(optOrder);
+            }
+            items.add(new SnapshotItem(qq.getQuestion().getId(), qq.getPoints(), optOrder));
+        }
+        BigDecimal poolMax = pool.stream().map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean randomSubset = quiz.getRandomQuestionCount() != null && quiz.getRandomQuestionCount() > 0
+                && quiz.getRandomQuestionCount() < pool.size();
+        try {
+            return objectMapper.writeValueAsString(new AttemptSnapshot(items, poolMax, randomSubset));
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to serialize attempt snapshot", e);
         }
     }
 
@@ -247,10 +344,20 @@ public class QuizAttemptService {
      * maximum when only a random subset was drawn so every attempt is out of the same total.
      */
     BigDecimal recomputeScore(QuizAttempt attempt, List<QuizQuestion> pool) {
-        List<QuizQuestion> drawn = questionsFor(attempt, pool);
         BigDecimal earned = quizAnswers.findByAttempt_Id(attempt.getId()).stream()
                 .map(a -> a.getAwardedScore() == null ? BigDecimal.ZERO : a.getAwardedScore())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        AttemptSnapshot snap = parseSnapshot(attempt.getSnapshotPayload());
+        if (snap != null) {
+            if (snap.randomSubset()) {
+                BigDecimal drawnMax = snap.items().stream().map(SnapshotItem::points).reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (drawnMax.signum() > 0 && snap.poolMax().signum() > 0) {
+                    earned = earned.multiply(snap.poolMax()).divide(drawnMax, 2, RoundingMode.HALF_UP);
+                }
+            }
+            return earned.setScale(2, RoundingMode.HALF_UP);
+        }
+        List<QuizQuestion> drawn = questionsFor(attempt, pool);
         BigDecimal poolMax = pool.stream().map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal drawnMax = drawn.stream().map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (drawn.size() < pool.size() && drawnMax.signum() > 0) {
@@ -263,25 +370,39 @@ public class QuizAttemptService {
         List<UUID> questionIds = questions.stream().map(qq -> qq.getQuestion().getId()).toList();
         Map<UUID, List<QuestionOption>> optionsByQuestion = questionOptions.findByQuestion_IdIn(questionIds).stream()
                 .collect(Collectors.groupingBy(o -> o.getQuestion().getId()));
-        boolean shuffleOptions = Boolean.TRUE.equals(quiz.getRandomizeAnswers());
+        AttemptSnapshot snap = parseSnapshot(attempt.getSnapshotPayload());
+        Map<UUID, List<UUID>> snapOrder = snap == null ? Map.of()
+                : snap.items().stream().collect(Collectors.toMap(SnapshotItem::questionId, SnapshotItem::optionOrder, (a, b) -> a));
 
         List<QuestionForAttempt> questionDtos = new ArrayList<>();
         int index = 0;
         for (QuizQuestion qq : questions) {
             Question question = qq.getQuestion();
-            List<OptionForAttempt> options = new ArrayList<>(optionsByQuestion.getOrDefault(question.getId(), List.of()).stream()
-                    .sorted(Comparator.comparingInt(QuestionOption::getPosition))
-                    .map(o -> new OptionForAttempt(o.getId(), o.getOptionText(), o.getPosition()))
-                    .toList());
-            if (shuffleOptions && question.getQuestionType() != QuestionType.TRUE_FALSE) {
-                Collections.shuffle(options);
+            List<QuestionOption> rawOpts = optionsByQuestion.getOrDefault(question.getId(), List.of());
+            Map<UUID, QuestionOption> optById = rawOpts.stream().collect(Collectors.toMap(QuestionOption::getId, o -> o));
+            List<UUID> order = snapOrder.get(question.getId());
+            List<OptionForAttempt> options = new ArrayList<>();
+            if (order != null && !order.isEmpty()) {
+                int pos = 0;
+                for (UUID oid : order) {
+                    QuestionOption o = optById.get(oid);
+                    if (o != null) options.add(new OptionForAttempt(o.getId(), o.getOptionText(), pos++));
+                }
+            } else {
+                int pos = 0;
+                for (QuestionOption o : rawOpts.stream().sorted(Comparator.comparingInt(QuestionOption::getPosition)).toList()) {
+                    options.add(new OptionForAttempt(o.getId(), o.getOptionText(), pos++));
+                }
             }
             questionDtos.add(new QuestionForAttempt(question.getId(), question.getQuestionType(), question.getQuestionText(),
                     index++, qq.getPoints(), options));
         }
 
+        long remaining = quiz.getTimeLimitSeconds() == null ? 0
+                : Math.max(0, java.time.Duration.between(Instant.now(),
+                attempt.getStartedAt().plusSeconds(quiz.getTimeLimitSeconds())).getSeconds());
         return new StartAttemptResponse(attempt.getId(), attempt.getAttemptNumber(), attempt.getStartedAt(),
-                attempt.getQuiz().getTimeLimitSeconds(), questionDtos);
+                attempt.getQuiz().getTimeLimitSeconds(), remaining, questionDtos);
     }
 
     @Transactional(readOnly = true)
@@ -291,12 +412,13 @@ public class QuizAttemptService {
         if (!attempt.getEnrollment().getStudent().getId().equals(studentId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "This attempt does not belong to you");
         }
+        boolean showScore = Boolean.TRUE.equals(attempt.getQuiz().getShowScore());
         List<QuizQuestion> pool = quizQuestions.findByQuiz_IdOrderByPositionAsc(attempt.getQuiz().getId());
         var essays = quizAnswers.findByAttempt_Id(attemptId).stream()
                 .filter(a -> a.getQuestion().getQuestionType() == QuestionType.ESSAY)
                 .map(a -> new com.oep.assessment.dto.AttemptReviewResponse.EssayReview(a.getQuestion().getQuestionText(), a.getTextAnswer(),
                         pool.stream().filter(qq -> qq.getQuestion().getId().equals(a.getQuestion().getId())).map(QuizQuestion::getPoints).findFirst().orElse(BigDecimal.ONE),
-                        a.getAwardedScore(), a.getFeedback(), a.getAwardedScore() != null))
+                        showScore ? a.getAwardedScore() : null, a.getFeedback(), a.getAwardedScore() != null))
                 .toList();
         return new com.oep.assessment.dto.AttemptReviewResponse(attemptId, attempt.getAttemptNumber(), essays);
     }
@@ -304,13 +426,21 @@ public class QuizAttemptService {
     private StudentQuizResponse toResponse(Quiz quiz, Enrollment enrollment) {
         List<QuizAttempt> myAttempts = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(quiz.getId(), enrollment.getId());
         int used = myAttempts.size();
-        boolean canAttempt = !quiz.isLocked() && used < quiz.getMaxAttempts()
+        boolean hasInProgress = myAttempts.stream().anyMatch(a -> a.getStatus() == QuizAttemptStatus.IN_PROGRESS && !isExpired(a, quiz));
+        boolean open = enrollment.getStatus() == EnrollmentStatus.ACTIVE && !quiz.isLocked()
                 && (quiz.getDeadline() == null || Instant.now().isBefore(quiz.getDeadline()));
-        BigDecimal best = Boolean.TRUE.equals(quiz.getShowScore()) ? computeBestScore(quiz, myAttempts) : null;
+        boolean canAttempt = open && (hasInProgress || used < quiz.getMaxAttempts());
+        BigDecimal rawBest = computeBestScore(quiz, myAttempts);
+        BigDecimal maxScore = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId()).stream()
+                .map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean passed = rawBest != null && maxScore.signum() > 0
+                && rawBest.multiply(BigDecimal.valueOf(100)).divide(maxScore, 2, RoundingMode.HALF_UP)
+                        .compareTo(BigDecimal.valueOf(70)) >= 0;
+        BigDecimal best = Boolean.TRUE.equals(quiz.getShowScore()) ? rawBest : null;
         return new StudentQuizResponse(quiz.getId(), quiz.getCourse().getId(),
                 quiz.getLesson() == null ? null : quiz.getLesson().getId(), quiz.getTitle(), quiz.getDescription(),
                 quiz.getTimeLimitSeconds(), quiz.getDeadline(), quiz.getMaxAttempts(), quiz.getGradingPolicy(),
-                quiz.isLocked(), used, canAttempt, best);
+                quiz.isLocked(), used, canAttempt, hasInProgress, passed, best);
     }
 
     private BigDecimal computeBestScore(Quiz quiz, List<QuizAttempt> myAttempts) {
@@ -333,10 +463,19 @@ public class QuizAttemptService {
         return quizzes.findById(quizId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Quiz not found"));
     }
 
-    private Enrollment requireEnrollment(UUID courseId, UUID studentId) {
+    private Enrollment requireActiveEnrollment(UUID courseId, UUID studentId) {
         Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
         if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
+        }
+        return enrollment;
+    }
+
+    private Enrollment requireReadableEnrollment(UUID courseId, UUID studentId) {
+        Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.COMPLETED) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
         }
         return enrollment;

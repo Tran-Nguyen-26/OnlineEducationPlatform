@@ -1,12 +1,14 @@
 package com.oep.assessment.scheduler;
 
 import com.oep.assessment.service.NotificationPublisher;
+import com.oep.assessment.repository.CompletionWaiverRepository;
 import com.oep.assessment.repository.EnrollmentRepository;
 import com.oep.assessment.repository.QuizAttemptRepository;
 import com.oep.assessment.repository.QuizRepository;
 import com.oep.coremodel.constant.MessagingConstants;
 import com.oep.coremodel.entity.enrollment.Enrollment;
 import com.oep.coremodel.entity.quiz.Quiz;
+import com.oep.coremodel.enums.CourseLifecycleStatus;
 import com.oep.coremodel.enums.EnrollmentStatus;
 import com.oep.coremodel.event.NotificationRequestedEvent;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,7 @@ public class QuizDeadlineReminderScheduler {
     private final QuizRepository quizzes;
     private final EnrollmentRepository enrollments;
     private final QuizAttemptRepository attempts;
+    private final CompletionWaiverRepository waivers;
     private final NotificationPublisher notificationPublisher;
 
     @Scheduled(cron = "0 0 * * * *")
@@ -42,9 +45,11 @@ public class QuizDeadlineReminderScheduler {
         List<Quiz> dueSoon = quizzes.findByLockedFalseAndDeadlineBetween(now, now.plus(REMIND_WINDOW_HOURS, ChronoUnit.HOURS));
         int queued = 0;
         for (Quiz quiz : dueSoon) {
+            if (quiz.getCourse().getLifecycleStatus() != CourseLifecycleStatus.PUBLISHED) continue;
             List<Enrollment> activeStudents = enrollments.findByCourse_IdAndStatus(quiz.getCourse().getId(), EnrollmentStatus.ACTIVE);
             for (Enrollment enrollment : activeStudents) {
                 if (attempts.countByQuiz_IdAndEnrollment_Id(quiz.getId(), enrollment.getId()) > 0) continue;
+                if (waivers.findByEnrollment_IdAndTargetId(enrollment.getId(), quiz.getId()).isPresent()) continue;
 
                 NotificationRequestedEvent event = new NotificationRequestedEvent(
                         enrollment.getStudent().getId(), "QUIZ_DEADLINE_SOON",

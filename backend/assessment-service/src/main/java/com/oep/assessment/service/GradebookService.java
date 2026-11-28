@@ -104,6 +104,7 @@ public class GradebookService {
             boolean pending = false;
 
             for (Quiz q : courseQuizzes) {
+                if (q.isLocked()) continue;
                 List<QuizAttempt> mine = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(q.getId(), e.getId());
                 BigDecimal best = bestScore(q, mine);
                 boolean essayPending = mine.stream().anyMatch(a -> quizAnswers.hasPendingEssay(a.getId()));
@@ -121,8 +122,10 @@ public class GradebookService {
                     cells.put(a.getId(), new GradebookResponse.Cell(null, 0, "NONE"));
                 } else {
                     score = grades.findBySubmission_Id(sub.getId()).map(AssignmentGrade::getScore).orElse(null);
-                    cells.put(a.getId(), new GradebookResponse.Cell(score, sub.getSubmissionCount(), score == null ? "SUBMITTED" : "GRADED"));
-                    if (score == null) pending = true;
+                    boolean waitingRegrade = sub.getStatus() == AssignmentStatus.PENDING_REGRADE;
+                    cells.put(a.getId(), new GradebookResponse.Cell(score, sub.getSubmissionCount(),
+                            (score == null || waitingRegrade) ? "SUBMITTED" : "GRADED"));
+                    if (score == null || waitingRegrade) pending = true;
                 }
                 if (!waived.contains(a.getId())) {
                     assignmentPercents.add(percentOf(score, a.getMaxScore()));
@@ -130,8 +133,8 @@ public class GradebookService {
             }
 
             FinalGrade.Result fg = FinalGrade.compute(quizPercents, assignmentPercents, course.getQuizWeightPercent());
-            Boolean passed = course.getPassingPercent() == null || fg.finalPercent() == null ? null
-                    : (!pending && fg.finalPercent() >= course.getPassingPercent());
+            Boolean passed = course.getPassingPercent() == null ? null
+                    : (!pending && (fg.finalPercent() == null || fg.finalPercent() >= course.getPassingPercent()));
 
             User student = e.getStudent();
             String name = userProfiles.findById(student.getId()).map(UserProfile::getFullName).orElse(student.getEmail());
@@ -167,8 +170,9 @@ public class GradebookService {
             User student = s.getEnrollment().getStudent();
             String name = userProfiles.findById(student.getId()).map(UserProfile::getFullName).orElse(student.getEmail());
             Assignment a = s.getAssignment();
+            var masked = BlindGradingHelper.mask(a.isBlindGrading(), role, s.getId(), name, student.getEmail());
             return new PendingGradingResponse(s.getId(), a.getId(), a.getTitle(), a.getCourse().getId(), a.getCourse().getTitle(),
-                    name, student.getEmail(), s.getStatus().name(), s.isLate(), s.getSubmittedAt());
+                    masked.displayName(), masked.email(), s.getStatus().name(), s.isLate(), s.getSubmittedAt(), masked.anonymous());
         }).toList();
     }
 
@@ -219,10 +223,11 @@ public class GradebookService {
                     a.getStatus().name(), a.getStartedAt(), a.getSubmittedAt(), dur,
                     r != null ? r.getAutoScore() : null, r != null ? r.getFinalScore() : null,
                     r != null ? r.getAdjustmentReason() : null));
-            if (r != null) {
+            if (r != null && a.getStatus() != com.oep.coremodel.enums.QuizAttemptStatus.IN_PROGRESS) {
                 sum = sum.add(r.getFinalScore());
                 scored++;
                 for (QuizAnswer ans : quizAnswers.findByAttempt_Id(a.getId())) {
+                    if (ans.getCorrect() == null) continue; // skip ungraded essays
                     int[] st = stats.get(ans.getQuestion().getId());
                     if (st != null) {
                         st[0]++;
