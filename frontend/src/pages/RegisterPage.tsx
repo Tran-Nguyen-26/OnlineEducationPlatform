@@ -46,7 +46,7 @@ export function RegisterPage() {
         <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
         <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mb-4" />
 
-        <label className="mb-1 block text-sm font-medium text-slate-700">Mật khẩu (tối thiểu 8 ký tự)</label>
+        <label className="mb-1 block text-sm font-medium text-slate-700">Mật khẩu (ít nhất 8 ký tự, gồm cả chữ và số)</label>
         <Input
           type="password"
           required

@@ -23,7 +23,10 @@ public class CorrelationIdWebFilter implements WebFilter, Ordered {
                 : existing.trim();
 
         var mutatedReq = exchange.getRequest().mutate().header(HEADER, cid).build();
-        exchange.getResponse().getHeaders().set(HEADER, cid);
+        exchange.getResponse().beforeCommit(() -> {
+            exchange.getResponse().getHeaders().set(HEADER, cid);
+            return Mono.empty();
+        });
         return chain.filter(exchange.mutate().request(mutatedReq).build());
     }
 

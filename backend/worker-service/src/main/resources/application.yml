@@ -86,6 +86,9 @@ management:
       probes:
         enabled: true
       show-details: when-authorized
+  health:
+    mail:
+      enabled: ${MAIL_ENABLED:false}
 
   metrics:
     tags:

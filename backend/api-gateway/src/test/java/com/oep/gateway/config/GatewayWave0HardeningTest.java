@@ -42,10 +42,11 @@ class GatewayWave0HardeningTest {
         var exchange = MockServerWebExchange.from(req);
         WebFilterChain chain = ex -> {
             assertEquals("corr-123", ex.getRequest().getHeaders().getFirst("X-Correlation-Id"));
-            return Mono.empty();
+            return ex.getResponse().setComplete();
         };
         filter.filter(exchange, chain).block();
         assertEquals("corr-123", exchange.getResponse().getHeaders().getFirst("X-Correlation-Id"));
+        assertEquals(1, exchange.getResponse().getHeaders().get("X-Correlation-Id").size());
     }
 
     @Test
