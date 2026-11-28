@@ -1,6 +1,7 @@
 package com.oep.coremodel.entity.quiz;
 
 import com.oep.coremodel.entity.BaseEntity;
+import com.oep.coremodel.entity.identity.User;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -45,4 +46,8 @@ public class QuizAnswer extends BaseEntity {
 
     @Column(name = "awarded_score", nullable = true, precision = 5, scale = 2)
     private BigDecimal awardedScore;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "graded_by", nullable = true)
+    private User gradedBy;
 }

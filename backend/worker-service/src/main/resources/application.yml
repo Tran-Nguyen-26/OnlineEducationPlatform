@@ -19,7 +19,7 @@ spring:
       minimum-idle: 2
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: validate
     open-in-view: false
     properties:
       hibernate:
@@ -27,6 +27,13 @@ spring:
         jdbc.batch_size: 50
         order_inserts: true
         order_updates: true
+  data:
+    redis:
+      timeout: 500ms
+      connect-timeout: 500ms
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   rabbitmq:
     host: ${RABBIT_HOST:localhost}
     port: ${RABBIT_PORT:5673}
