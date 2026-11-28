@@ -1,6 +1,6 @@
 # CLAUDE.md — Project 8: Online Education Platform (Frontend)
 
-> **Tài liệu nguồn (đồng bộ 27/11/2026):** Mọi yêu cầu nghiệp vụ, phân quyền RBAC và lộ trình bổ sung MVP xem tại [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md) và [BUSINESS.md](../backend/BUSINESS.md). Trạng thái triển khai chi tiết xem tại [STATUS.md](../backend/STATUS.md).
+> **Tài liệu nguồn (đồng bộ 27/11/2026):** Mọi yêu cầu nghiệp vụ, phân quyền RBAC và lộ trình bổ sung MVP xem tại [BRD v1.4](../docs/BRD_Project8_OEP.md) và [BUSINESS.md](../backend/BUSINESS.md). Trạng thái triển khai chi tiết xem tại [STATUS.md](../backend/STATUS.md).
 
 ## 1. Tech Stack thực tế (`frontend/package.json`)
 

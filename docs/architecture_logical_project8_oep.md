@@ -3,7 +3,7 @@
 **Tên dự án:** Project 8 — Nền tảng Học trực tuyến và Luyện thi tích hợp AI (Online Education Platform — OEP)  
 **Mã tài liệu:** `ARCH-LOGICAL-OEP-P8-V1.4`  
 **Phiên bản:** `1.4` (Kiến trúc Logic Độc lập Công nghệ — Tech-Stack Agnostic · Mục tiêu MVP v1.4)  
-**Tài liệu nguồn đối chiếu:** `BRD_Project8_OEP_v1.4.md` (`FR-01` .. `FR-09` & `Q1` .. `Q16`)  
+**Tài liệu nguồn đối chiếu:** `BRD_Project8_OEP.md` (`FR-01` .. `FR-09` & `Q1` .. `Q16`)  
 **Chuẩn mô tả kiến trúc áp dụng:** [ISO/IEC/IEEE 42010:2022](https://standards.ieee.org/ieee/42010/6846/), Mô hình 4+1 View (Góc nhìn Logic, Tiến trình, Kịch bản) & [Mô hình C4 (Context, Logical Containers, Logical Components)](https://c4model.info/)  
 **Quy mô thiết kế mục tiêu:** 1.000 – 2.000 học viên hoạt động · 300 – 500 học viên/khóa · Ca thi đồng loạt 500 CCU  
 **Ngày ban hành:** 28/11/2026
@@ -39,7 +39,7 @@ OEP là một nền tảng **Quản lý Học tập Đơn đơn vị sở hữu 
 
 * **Ngoài phạm vi hệ thống (`Out-of-Scope`):** Cổng thanh toán trực tuyến (VNPay/Stripe), lưu trữ dữ liệu thẻ/ngân hàng, chợ khóa học thương mại tự do, Live Chat 1-1, diễn đàn đa cấp, giám sát Webcam AI Proctoring/Safe Exam Browser, chuẩn đóng gói SCORM/xAPI/LTI.
 * **Tính năng Mở rộng (`[STRETCH]` — ngoài biên Core MVP):** AI Quiz Generator (Admin-in-the-loop), Song ngữ Tiếng Anh (i18n — Tiếng Việt là ngôn ngữ mặc định), Đăng nhập Google OAuth, AI Viva Voce (vấn đáp 2 câu), AI Pre-Grading tự luận, Rewind Heatmap & Misconception Radar, Semantic FAQ Deflection & Verified Q&A → RAG Auto-Ingestion, FSRS Spaced Repetition & Adaptive Remediation Playlist.
-* **Điểm mở kiến trúc biên đang nghiên cứu (`[TBD]`):** Cơ chế thực thi vật lý của Cổng Phân phối Học liệu Biên (`GW-01`) & Kho Đối tượng (`DS-04`) đang đối chiếu 02 phương án ở `BRD_Project8_OEP_v1.4.md` (§3.1 #4 & §7.2): *Phương án A* (đồng nhất 01 nhà cung cấp đám mây) vs. *Phương án B* (tách riêng kho đối tượng đa phương tiện không phí băng thông ra + cổng xác thực biên). Hợp đồng logic của `GW-01` (xác thực Signed Session Cookie tại biên + Cache Hit ≥ 95% + Dynamic Watermark) giữ nguyên ở cả hai phương án.
+* **Điểm mở kiến trúc biên đang nghiên cứu (`[TBD]`):** Cơ chế thực thi vật lý của Cổng Phân phối Học liệu Biên (`GW-01`) & Kho Đối tượng (`DS-04`) đang đối chiếu 02 phương án ở `BRD_Project8_OEP.md` (§3.1 #4 & §7.2): *Phương án A* (đồng nhất 01 nhà cung cấp đám mây) vs. *Phương án B* (tách riêng kho đối tượng đa phương tiện không phí băng thông ra + cổng xác thực biên). Hợp đồng logic của `GW-01` (xác thực Signed Session Cookie tại biên + Cache Hit ≥ 95% + Dynamic Watermark) giữ nguyên ở cả hai phương án.
 * **Ghi chú tách tài liệu:** Tài liệu này đặc tả thuần túy **Kiến trúc Logic mục tiêu (Target Logical Architecture — Tech-Stack Agnostic)**. Bảng ánh xạ xuống ngăn xếp công nghệ/mã nguồn thực tế và trạng thái triển khai (`AS-IS` vs. `TO-BE`) được duy trì riêng tại `ARCHITECTURE_AI_CONTEXT.md` (và tài liệu Kiến trúc Vật lý khi cần).
 
 ---

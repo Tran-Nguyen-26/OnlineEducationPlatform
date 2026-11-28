@@ -1,6 +1,6 @@
 # CLAUDE.md — Project 8: Online Education Platform (Backend)
 
-> **Tài liệu nguồn (đồng bộ 27/11/2026):** Mọi yêu cầu nghiệp vụ, kiến trúc mục tiêu, trạng thái `[ĐÃ TRIỂN KHAI]` / `[KẾ HOẠCH BỔ SUNG - MVP]` và phương án Cloud/Media (`[TBD]`) xem tại [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md) và [BUSINESS.md](BUSINESS.md).
+> **Tài liệu nguồn (đồng bộ 27/11/2026):** Mọi yêu cầu nghiệp vụ, kiến trúc mục tiêu, trạng thái `[ĐÃ TRIỂN KHAI]` / `[KẾ HOẠCH BỔ SUNG - MVP]` và phương án Cloud/Media (`[TBD]`) xem tại [BRD v1.4](../docs/BRD_Project8_OEP.md) và [BUSINESS.md](BUSINESS.md).
 
 Java 21, Spring Boot 3.3.5, Maven multi-module. Hạ tầng dev: PostgreSQL 16 (1 primary + 1 read replica), `ai-postgres` (PostgreSQL 17 + `pgvector`, profile `ai-tutor`), Redis 7, RabbitMQ 3, MinIO bằng Docker Compose.
 
@@ -84,7 +84,7 @@ Java 21, Spring Boot 3.3.5, Maven multi-module. Hạ tầng dev: PostgreSQL 16 (
 - `frontend/` (React SPA) nằm cùng repo, gọi API qua `http://localhost:8080/api/...` (hoặc qua Nginx/CloudFront ở prod).
 - `ai-tutor/` (Python/FastAPI + 2 worker) nằm cùng repo, sở hữu DB `ai-postgres` (PG17 + `pgvector`) theo `ai-tutor/adr/0015-ai-relational-ownership.md` và giao tiếp với `core-lms-service` qua signed JWT assertion + RabbitMQ.
 - **Đã triển khai:** PostgreSQL 16 Primary + Read Replica (routing đọc/ghi cho cả `core-lms-service` và `assessment-service`), Flyway `V1–V6`, JWT RS256 + JWKS xoay khóa + Redis token revocation, MinIO/AWS S3 presigned URL, FFmpeg HLS `360p/720p`, Transactional Outbox + RabbitMQ + DLQ, Terraform AWS (`infra/aws/ec2-demo`, `ecs-managed`), `ai-tutor` Document RAG 4 định dạng (`TEXT/PDF/MD/JSON`).
-- **Kế hoạch bổ sung MVP theo BRD v1.4:** xem chi tiết trong [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md) và [STATUS.md](STATUS.md) (gồm Email verify, Root Admin, LO tùy chọn, Access Period/Archived + 2 rào chắn, 4 loại Quiz + Mass Exam 500 CCU Redis/Queue, Rubric + Claim 30p, nâng cấp AI Tutor Socratic/Timestamp/Mistake Cache/Eval P5, đưa `ai-tutor` vào `docker-compose.prod.yml`/Terraform, Edge HLS Signed Cookies).
+- **Kế hoạch bổ sung MVP theo BRD v1.4:** xem chi tiết trong [BRD v1.4](../docs/BRD_Project8_OEP.md) và [STATUS.md](STATUS.md) (gồm Email verify, Root Admin, LO tùy chọn, Access Period/Archived + 2 rào chắn, 4 loại Quiz + Mass Exam 500 CCU Redis/Queue, Rubric + Claim 30p, nâng cấp AI Tutor Socratic/Timestamp/Mistake Cache/Eval P5, đưa `ai-tutor` vào `docker-compose.prod.yml`/Terraform, Edge HLS Signed Cookies).
 
 ## 2. Cấu trúc thư mục
 
@@ -145,7 +145,7 @@ Lưu ý:
 - Profile: mặc định `dev`; image Docker chạy `prod` (xem `DEPLOYMENT.md`). Chạy thử kiểu production: `docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build` (sinh secret bằng `scripts/gen-secrets.sh`).
 - Mọi lệnh `docker compose` phải chạy trong thư mục có `docker-compose.yml`. Không dùng `--remove-orphans` nếu máy có container khác.
 
-Kiểm tra: `curl http://localhost:8081/actuator/health` và `docker compose exec postgres psql -U oep -d oep -c '\dt'` (49 bảng Flyway + `flyway_schema_history`, replica cũng vậy). Chi tiết từng bảng/cột/lý do thiết kế: xem `DATABASE.md` và `../docs/BRD_Project8_OEP_v1.4.md`.
+Kiểm tra: `curl http://localhost:8081/actuator/health` và `docker compose exec postgres psql -U oep -d oep -c '\dt'` (49 bảng Flyway + `flyway_schema_history`, replica cũng vậy). Chi tiết từng bảng/cột/lý do thiết kế: xem `DATABASE.md` và `../docs/BRD_Project8_OEP.md`.
 
 ## 4. Nhánh Git
 

@@ -1,6 +1,6 @@
 # STATUS.md — Trạng thái triển khai & kế hoạch tiếp theo (Project 8: Online Education Platform)
 
-Cập nhật: **27/11/2026** (đồng bộ với **[BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md)** và **[BUSINESS.md](BUSINESS.md)**). Luồng xử lý: `FLOWS.md`. Schema: `DATABASE.md`. Kiến trúc/hạ tầng: `CLAUDE.md`. Đối chiếu môn Cloud: `CLOUD_ALIGNMENT.md`.
+Cập nhật: **27/11/2026** (đồng bộ với **[BRD v1.4](../docs/BRD_Project8_OEP.md)** và **[BUSINESS.md](BUSINESS.md)**). Luồng xử lý: `FLOWS.md`. Schema: `DATABASE.md`. Kiến trúc/hạ tầng: `CLAUDE.md`. Đối chiếu môn Cloud: `CLOUD_ALIGNMENT.md`.
 
 ## 1. Đã hoàn thành *(nhật ký triển khai theo trình tự thời gian — các ghi chú mới hơn ở Phase sau / Mục 5 thay thế nhận định ở Phase trước)*
 
@@ -79,7 +79,7 @@ Tài khoản test đang có sẵn trên DB dev: `admin@oep.local` / `Admin@12345
 
 ## 3. Lịch sử mục "Ngoài phạm vi" cũ (đã thay thế bởi BRD v1.4)
 
-*(Các mục dưới đây từng bị ghi là "chưa bắt đầu" ở mốc cũ, nay **nhiều mục đã triển khai xong** — xem mục 5 & 6 bên dưới và [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md)):*
+*(Các mục dưới đây từng bị ghi là "chưa bắt đầu" ở mốc cũ, nay **nhiều mục đã triển khai xong** — xem mục 5 & 6 bên dưới và [BRD v1.4](../docs/BRD_Project8_OEP.md)):*
 - ~~AI Tutor~~ → **Đã triển khai** Document RAG 4 định dạng (`ai-tutor/`, `pgvector`, 102 pytest + 90 Java tests); phần nâng cấp Socratic/Timestamp/Mistake Cache/Eval P5 thuộc kế hoạch bổ sung MVP v1.4.
 - ~~Nén video đa độ phân giải (HLS)~~ → **Đã triển khai** FFmpeg HLS `360p/720p` + `hls.js`; Edge Signed Cookies đang nghiên cứu 2 phương án (`[TBD]` PA-A AWS CloudFront OAC vs. PA-B Hybrid Cloudflare R2).
 - ~~Rate limit bằng Redis ở `api-gateway`~~ → **Đã triển khai** (per-route token bucket theo IP thật).
@@ -87,7 +87,7 @@ Tài khoản test đang có sẵn trên DB dev: `admin@oep.local` / `Admin@12345
 
 ## 4. Kế hoạch cũ (G1–G11 & Nhóm A)
 
-Toàn bộ G1–G11 trong `GAPS.md` đợt phân tích đầu, cộng thêm "Nhóm A" (học phí, chứng chỉ, điều kiện tiên quyết, danh sách chờ, hỏi đáp theo bài học, ghi danh/xuất CSV hàng loạt — xem Phase 16–21 ở mục 1) **đã hoàn thành** và chính thức được đưa vào BRD v1.4 dưới nhóm *Center Operations* (`FR-09`). Kế hoạch triển khai hiện hành được thống nhất tại **Mục 6** bên dưới và [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md).
+Toàn bộ G1–G11 trong `GAPS.md` đợt phân tích đầu, cộng thêm "Nhóm A" (học phí, chứng chỉ, điều kiện tiên quyết, danh sách chờ, hỏi đáp theo bài học, ghi danh/xuất CSV hàng loạt — xem Phase 16–21 ở mục 1) **đã hoàn thành** và chính thức được đưa vào BRD v1.4 dưới nhóm *Center Operations* (`FR-09`). Kế hoạch triển khai hiện hành được thống nhất tại **Mục 6** bên dưới và [BRD v1.4](../docs/BRD_Project8_OEP.md).
 
 
 ## 5. Đợt "enterprise readiness" và chuẩn bị triển khai (nhánh `dev-2` → `build/deploy-prep`)
@@ -105,9 +105,9 @@ Toàn bộ G1–G11 trong `GAPS.md` đợt phân tích đầu, cộng thêm "Nh�
 | Mở rộng & video | core-lms chạy nhiều bản (gateway chia tải DNS round-robin), login không giữ kết nối DB khi băm bcrypt, HLS 720p/360p bằng ffmpeg + hls.js, nhật ký cho thao tác người dùng, Redis AUTH/TLS (Terraform) | `LOAD_TEST_REPORT.md` §5, `DEPLOYMENT.md` §2c |
 | Test & CI/CD | 24+ test tự động (validator mật khẩu, playlist HLS, error handler/rate limit của gateway, migration trên Postgres thật, transcoder), workflow CI / deploy / rollback (đã qua `actionlint`) | `DEPLOYMENT.md` §2b |
 | AI Tutor (M7 — nhánh `dev-2`) | Document RAG 4 định dạng (`TEXT`, `PDF`, `MD`, `JSON`), `ai-postgres` (PG17 + `pgvector`), ký `lesson_scope_sha256` lọc theo bài đã mở khóa, Outbox + RabbitMQ + Synchronous Invalidation, Abstention, adapter đa provider (`Groq`/`Gemini`/`OpenAI`, `Jina`/`OpenAI`/`Gemini`), UI `AiTutorPanel` + `AiIndexStatusPanel`, 102 pytest + 90 Java tests | `../ai-tutor/PROGRESS.md` |
-| Đồng bộ BRD đợt 1 (`9e24f26`, V6) | Migration `V6__brd_alignment.sql`: `blind_grading`, `@Version` OCC, `consent_at`, `max_uses`/`used_count`; quiz gate ≥ 70%, anti-seek HLS, tự hoàn thành mặc định 70%, publish check ≥ 1 bài, `localStorage` draft, phúc khảo 1x/7 ngày/GV thứ 2, giới hạn upload 2GB/5MB/20MB, SMTP email (mặc định tắt), import/export Ngân hàng câu hỏi CSV/JSON | `../docs/BRD_Project8_OEP_v1.4.md` |
+| Đồng bộ BRD đợt 1 (`9e24f26`, V6) | Migration `V6__brd_alignment.sql`: `blind_grading`, `@Version` OCC, `consent_at`, `max_uses`/`used_count`; quiz gate ≥ 70%, anti-seek HLS, tự hoàn thành mặc định 70%, publish check ≥ 1 bài, `localStorage` draft, phúc khảo 1x/7 ngày/GV thứ 2, giới hạn upload 2GB/5MB/20MB, SMTP email (mặc định tắt), import/export Ngân hàng câu hỏi CSV/JSON | `../docs/BRD_Project8_OEP.md` |
 
-## 6. Lộ trình bổ sung MVP & Vá lỗi theo [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md)
+## 6. Lộ trình bổ sung MVP & Vá lỗi theo [BRD v1.4](../docs/BRD_Project8_OEP.md)
 
 ### 6.1. Lỗi lệch nội bộ cần vá (`[ĐÃ TRIỂN KHAI - CẦN VÁ LỖI]`)
 - **FE–BE Sequential:** Bỏ `disabled` ô `minVideoPercentage` tại `frontend/.../LessonItem.tsx`; sửa checklist `LessonView.tsx` kiểm tra điểm quiz `≥ 70%` thay vì `attemptsUsed > 0`.

@@ -1,7 +1,7 @@
 # ARCHITECTURE_AI_CONTEXT.md — OEP v1.4 Machine-Actionable Architecture Spec
 
 > **Purpose:** Compact, zero-duplication architecture reference for AI coding agents and developers.
-> **Human-readable specs:** [BRD_Project8_OEP_v1.4.md](BRD_Project8_OEP_v1.4.md) · [architecture_logical_project8_oep_v1_4.md](architecture_logical_project8_oep_v1_4.md) · [backend/BUSINESS.md](../backend/BUSINESS.md) · [backend/STATUS.md](../backend/STATUS.md)
+> **Human-readable specs:** [BRD_Project8_OEP.md](BRD_Project8_OEP.md) · [srs_project8_oep.md](srs_project8_oep.md) · [architecture_logical_project8_oep.md](architecture_logical_project8_oep.md) · [backend/BUSINESS.md](../backend/BUSINESS.md) · [backend/STATUS.md](../backend/STATUS.md)
 > **Status tags:** `DONE` = implemented & aligned · `BUG` = implemented with defect to patch · `TODO` = planned MVP v1.4 · `TBD` = pending decision · `STRETCH` = do not implement in MVP.
 
 ---

@@ -1,6 +1,6 @@
 # BUSINESS.md — Tài liệu nghiệp vụ (Project 8: Online Education Platform)
 
-Tài liệu này được **đồng bộ hoàn chỉnh 100% với [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md)** (cập nhật 27/11/2026 — bản chốt toàn bộ Mục 1–8 & Phụ lục A). Thiết kế bảng tương ứng từng dòng nghiệp vụ: xem `DATABASE.md` mục 2. Luồng xử lý từng bước: xem `FLOWS.md`. Trạng thái triển khai + kế hoạch: xem `STATUS.md`.
+Tài liệu này được **đồng bộ hoàn chỉnh 100% với [BRD v1.4](../docs/BRD_Project8_OEP.md)** (cập nhật 27/11/2026 — bản chốt toàn bộ Mục 1–8 & Phụ lục A). Thiết kế bảng tương ứng từng dòng nghiệp vụ: xem `DATABASE.md` mục 2. Luồng xử lý từng bước: xem `FLOWS.md`. Trạng thái triển khai + kế hoạch: xem `STATUS.md`.
 
 **Quy ước trạng thái:** `✅` = Đã triển khai khớp v1.4 · `🔧` = Đã triển khai nhưng cần vá/nâng cấp theo v1.4 · `📝` = Kế hoạch bổ sung MVP (chưa code hoặc mới có phần nền) · `STRETCH` = Tính năng mở rộng sau Core MVP.
 
@@ -95,4 +95,4 @@ Một **trung tâm dạy học** (vận hành bởi **Admin**) dạy nhiều **m
 * **Kế hoạch bổ sung hạ tầng & UX (`📝`):** Đưa `ai-tutor` + `ai-postgres` vào `docker-compose.prod.yml`/Terraform/CI-CD; Scheduled Pre-warming trước ca thi 15p; Observability AWS & siết alert `p95 < 300ms`; Drop-off từng bài, Learning Gain, LO Map, FinOps AI; phím tắt WCAG 2.1 AA cho trình làm quiz.
 * **Stretch (`STRETCH`):** Song ngữ Tiếng Anh (i18n — Tiếng Việt là mặc định `✅`), Rewind Heatmap & Misconception Radar, đăng nhập Google OAuth.
 
-Chi tiết đặc tả đầy đủ, bảng FinOps và sơ đồ kiến trúc: xem [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md) và [STATUS.md](STATUS.md).
+Chi tiết đặc tả đầy đủ, bảng FinOps và sơ đồ kiến trúc: xem [BRD v1.4](../docs/BRD_Project8_OEP.md) và [STATUS.md](STATUS.md).

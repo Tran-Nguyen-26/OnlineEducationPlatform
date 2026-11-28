@@ -38,7 +38,7 @@ Sample data (teachers `gv.lan@oep.demo`, `gv.minh@oep.demo`; students `hs01..hs0
 
 | File | Content |
 |---|---|
-| `../docs/BRD_Project8_OEP_v1.4.md` | **Single Source of Truth** — Tài liệu yêu cầu nghiệp vụ & kiến trúc tổng thể (BRD v1.4) |
+| `../docs/BRD_Project8_OEP.md` | **Single Source of Truth** — Tài liệu yêu cầu nghiệp vụ & kiến trúc tổng thể (BRD v1.4) |
 | `DEPLOYMENT.md` | profiles dev/prod, local prod-like stack, AWS options, environment variables, pre-demo checklist |
 | `LOAD_TEST_REPORT.md` | kết quả load test (k6) và chaos test, các lỗi tìm thấy và đã sửa; scripts ở `loadtest/` |
 | `../.github/workflows/` | CI (build, test, image, terraform validate), deploy và rollback lên ECS |

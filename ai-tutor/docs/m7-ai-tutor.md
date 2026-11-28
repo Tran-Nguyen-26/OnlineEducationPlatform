@@ -1,6 +1,6 @@
 # M7 AI Tutor: RAG, access isolation, conversation, indexing and integration
 
-> **Status:** FIRST-RELEASE SPEC (F1–F6 implemented & live-verified — see [`PROGRESS.md`](../PROGRESS.md) & [`README.md`](../README.md)). **BRD v1.4 alignment (2026-11-27):** Planned MVP upgrades (Socratic prompt, optional `.docx`/`.vtt` Timestamp `±90s`, cross-course exam lock allowing `MINI_QUIZ`, 20 req/day, ≤ 1,000 chars, Cached Mistake Explanation for Archived mode, XML Delimiters + Hard Timeout 15–20s + Top-3 Retrieval-only Fallback, Eval P5 & Token FinOps) are governed by **[BRD v1.4](../../docs/BRD_Project8_OEP_v1.4.md)** §3.4 & Q10–Q11.
+> **Status:** FIRST-RELEASE SPEC (F1–F6 implemented & live-verified — see [`PROGRESS.md`](../PROGRESS.md) & [`README.md`](../README.md)). **BRD v1.4 alignment (2026-11-27):** Planned MVP upgrades (Socratic prompt, optional `.docx`/`.vtt` Timestamp `±90s`, cross-course exam lock allowing `MINI_QUIZ`, 20 req/day, ≤ 1,000 chars, Cached Mistake Explanation for Archived mode, XML Delimiters + Hard Timeout 15–20s + Top-3 Retrieval-only Fallback, Eval P5 & Token FinOps) are governed by **[BRD v1.4](../../docs/BRD_Project8_OEP.md)** §3.4 & Q10–Q11.
 >
 > **API contract:** [`openapi/m7-ai-tutor.yaml`](../openapi/m7-ai-tutor.yaml) — OpenAPI 3.0.3. The public contract is planned for Spring Boot; the separate AI runtime is planned for Python/FastAPI.
 >
@@ -254,7 +254,7 @@ Private operational routes (not internet-exposed) are `POST /internal/v1/ai/inde
 - M3 currently uses **0-based** `page`, `size` and a *different* error model. M7 keeps M2 conventions for its public contract; the gateway translates internal M3 checker errors rather than exposing M3's response envelope to M7 clients. The common gateway can align this later.
 - Standard timestamps: UTC RFC 3339; identifiers: UUID; consistent request IDs across Spring Boot ↔ FastAPI.
 - Main errors: `401 UNAUTHORIZED`; `403 AI_COURSE_ACCESS_DENIED`; `404 AI_CONVERSATION_NOT_FOUND`; `409 AI_INDEX_NOT_READY`, `IDEMPOTENCY_CONFLICT` or `AI_REQUEST_IN_PROGRESS`; `422 VALIDATION_ERROR`; `429 AI_RATE_LIMITED`; `503 ENROLLMENT_CHECK_UNAVAILABLE` or `AI_SERVICE_UNAVAILABLE`.
-- On authorization failure, **do not** fall back to generic LLM chat. On no evidence, save an `ABSTAINED` turn. In the first release, external LLM/provider errors return a safe `503` without fabricating an answer; per [BRD v1.4](../../docs/BRD_Project8_OEP_v1.4.md) §3.4 #5 & §8.2 #4 (`[KẾ HOẠCH BỔ SUNG - MVP]`), upgrade to **Hard Timeout 15–20s + Circuit Breaker + Retrieval-only Fallback (Top-3 retrieved excerpts)**.
+- On authorization failure, **do not** fall back to generic LLM chat. On no evidence, save an `ABSTAINED` turn. In the first release, external LLM/provider errors return a safe `503` without fabricating an answer; per [BRD v1.4](../../docs/BRD_Project8_OEP.md) §3.4 #5 & §8.2 #4 (`[KẾ HOẠCH BỔ SUNG - MVP]`), upgrade to **Hard Timeout 15–20s + Circuit Breaker + Retrieval-only Fallback (Top-3 retrieved excerpts)**.
 
 ## 8. Integration interfaces to confirm
 

@@ -1,6 +1,6 @@
 # OPERATIONS.md — Sổ tay vận hành
 
-Dành cho người chạy hệ thống (local prod-like hoặc AWS). Cấu hình/triển khai xem `DEPLOYMENT.md`. Quy chuẩn nghiệp vụ & SLO mục tiêu xem [BRD v1.4](../docs/BRD_Project8_OEP_v1.4.md).
+Dành cho người chạy hệ thống (local prod-like hoặc AWS). Cấu hình/triển khai xem `DEPLOYMENT.md`. Quy chuẩn nghiệp vụ & SLO mục tiêu xem [BRD v1.4](../docs/BRD_Project8_OEP.md).
 
 ## 1. Cổng và endpoint vận hành
 
