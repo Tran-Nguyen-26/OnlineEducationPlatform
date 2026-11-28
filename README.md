@@ -12,7 +12,7 @@ infra/aws/  Terraform AWS: ec2-demo (demo Free Plan) và ecs-managed (kiến tr�
 
 ## Tài liệu chính (đã đồng bộ theo BRD v1.4)
 
-* **Nghiệp vụ & Kiến trúc tổng thể:** [docs/BRD_Project8_OEP_v1.4.md](docs/BRD_Project8_OEP_v1.4.md) · [backend/BUSINESS.md](backend/BUSINESS.md)
+* **Nghiệp vụ & Kiến trúc tổng thể:** [docs/BRD_Project8_OEP_v1.4.md](docs/BRD_Project8_OEP_v1.4.md) · [docs/architecture_logical_project8_oep_v1_4.md](docs/architecture_logical_project8_oep_v1_4.md) · [docs/ARCHITECTURE_AI_CONTEXT.md](docs/ARCHITECTURE_AI_CONTEXT.md) · [backend/BUSINESS.md](backend/BUSINESS.md)
 * **Trạng thái triển khai & Đối chiếu học phần Cloud:** [backend/STATUS.md](backend/STATUS.md) · [backend/CLOUD_ALIGNMENT.md](backend/CLOUD_ALIGNMENT.md) · [backend/LOAD_TEST_REPORT.md](backend/LOAD_TEST_REPORT.md)
 * **Hướng dẫn phát triển & chạy local:** [backend/CLAUDE.md](backend/CLAUDE.md) · [backend/README.md](backend/README.md) · [ai-tutor/README.md](ai-tutor/README.md) · [ai-tutor/TESTING_GUIDE.md](ai-tutor/TESTING_GUIDE.md)
 * **Triển khai & Vận hành:** [backend/DEPLOYMENT.md](backend/DEPLOYMENT.md) · [backend/OPERATIONS.md](backend/OPERATIONS.md) · [infra/aws/README.md](infra/aws/README.md)
