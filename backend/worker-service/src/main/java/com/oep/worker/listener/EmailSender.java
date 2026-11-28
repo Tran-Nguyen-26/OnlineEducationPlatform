@@ -10,13 +10,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
 /**
- * Best-effort e-mail delivery of a notification (BRD: e-mail alongside in-app). Disabled unless oep.mail.enabled=true.
- * The in-app notification is the source of truth: a mail failure is recorded in email_notification_events as FAILED
- * and never rolls back or blocks the in-app row. Automatic retries are not implemented (single attempt).
+ * E-mail delivery of notifications. Persists delivery attempts in an independent transaction and rethrows
+ * on SMTP failure so RabbitMQ retries 3x with exponential backoff before dead-lettering (BUG-05, WK-06).
  */
 @Slf4j
 @Component
@@ -32,6 +33,7 @@ public class EmailSender {
     @Value("${oep.mail.from:no-reply@oep.local}")
     private String from;
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void send(User user, String eventType, String subject, String body) {
         if (!enabled || user.getEmail() == null || user.getEmail().isBlank()) {
             return;
@@ -50,11 +52,13 @@ public class EmailSender {
             mailSender.send(mail);
             record.setStatus(NotificationDeliveryStatus.SENT);
             record.setSentAt(Instant.now());
+            events.save(record);
         } catch (RuntimeException e) {
-            log.warn("E-mail for {} to user {} failed: {}", eventType, user.getId(), e.getMessage());
+            log.warn("E-mail for {} to user {} failed (will retry/DLQ): {}", eventType, user.getId(), e.getMessage());
             record.setStatus(NotificationDeliveryStatus.FAILED);
             record.setRetryCount(1);
+            events.save(record);
+            throw e;
         }
-        events.save(record);
     }
 }

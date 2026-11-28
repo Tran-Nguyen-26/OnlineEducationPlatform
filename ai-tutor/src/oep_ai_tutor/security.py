@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import hmac
 import re
+import threading
+import time
 from uuid import UUID
 
 import jwt
@@ -60,6 +62,19 @@ class AssertionVerifier:
         if len(secret.encode("utf-8")) < 32:
             raise ValueError("AI_TUTOR_SERVICE_JWT_SECRET must contain at least 32 bytes")
         self._secret = secret
+        self._jti_lock = threading.Lock()
+        self._seen_jtis: dict[str, float] = {}
+
+    def _claim_jti(self, token_id: UUID) -> None:
+        now = time.monotonic()
+        key = str(token_id)
+        with self._jti_lock:
+            expired = [k for k, exp in self._seen_jtis.items() if exp <= now]
+            for k in expired:
+                del self._seen_jtis[k]
+            if key in self._seen_jtis:
+                raise ValueError("Replayed service assertion jti")
+            self._seen_jtis[key] = now + 65.0
 
     def verify_student(self, token: str, *, course_id: UUID, request_id: UUID) -> StudentAssertion:
         try:
@@ -102,6 +117,7 @@ class AssertionVerifier:
                 or re.fullmatch(r"[0-9a-f]{64}", lesson_scope_sha256) is None
             ):
                 raise ValueError("Malformed lesson scope digest")
+            self._claim_jti(token_id)
             return StudentAssertion(user_id, course_id, request_id, token_id, lesson_scope_sha256)
         except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:
             raise InvalidServiceAssertion("Invalid internal service assertion") from exc
@@ -127,7 +143,7 @@ class AssertionVerifier:
                 raise ValueError("Invalid index service identity")
             if UUID(claims["request_id"]) != request_id:
                 raise ValueError("Assertion request mismatch")
-            UUID(claims["jti"])
+            self._claim_jti(UUID(claims["jti"]))
             return request_id
         except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:
             raise InvalidServiceAssertion("Invalid internal index assertion") from exc
@@ -161,7 +177,7 @@ def require_student_assertion(request: Request, courseId: UUID) -> StudentAssert
         except psycopg.Error as exc:
             raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503, "AI Tutor is unavailable") from exc
         if row is not None and not row[0]:
-            raise HTTPException(status_code=403, detail="Course AI access is inactive")
+            raise AiTutorError("AI_COURSE_ACCESS_DENIED", 403, "Course AI access is inactive")
     return identity
 
 
