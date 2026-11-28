@@ -23,7 +23,9 @@ export function HlsVideo({ hlsPath, fallbackUrl, onPercent }: { hlsPath: string;
     if (Hls.isSupported()) {
       const hls = new Hls({
         xhrSetup: (xhr, url) => {
-          if (url.startsWith(`${API_BASE_URL}/api/`)) {
+          const resolved = new URL(url, window.location.origin)
+          const apiBase = new URL(API_BASE_URL || window.location.origin, window.location.origin)
+          if (resolved.origin === apiBase.origin && resolved.pathname.startsWith('/api/')) {
             const token = tokenStore.getAccessToken()
             if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
           }

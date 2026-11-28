@@ -23,7 +23,7 @@ export function CompletionPanel({ courseId }: { courseId: string }) {
   if (!d) return null
 
   const rows = [
-    { ok: d.completedRequiredLessons === d.requiredLessons && d.requiredLessons > 0, text: `Hoàn thành bài học bắt buộc (${d.completedRequiredLessons}/${d.requiredLessons})` },
+    { ok: d.completedRequiredLessons >= d.requiredLessons, text: `Hoàn thành bài học bắt buộc (${d.completedRequiredLessons}/${d.requiredLessons})` },
     { ok: d.attemptedQuizzes === d.quizzes, text: `Làm tất cả quiz (${d.attemptedQuizzes}/${d.quizzes})` },
     { ok: d.submittedAssignments === d.assignments, text: `Nộp tất cả bài tập (${d.submittedAssignments}/${d.assignments})` },
     { ok: d.pendingGrading === 0, text: d.pendingGrading === 0 ? 'Không còn bài nào chờ chấm' : `${d.pendingGrading} mục đang chờ giáo viên chấm` },

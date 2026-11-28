@@ -230,6 +230,7 @@ export interface UploadUrlResponse {
   uploadUrl: string
   objectKey: string
   expiresInSeconds: number
+  fileId?: string
 }
 
 export type QuizGradingPolicy = 'HIGHEST' | 'LATEST' | 'AVERAGE'
@@ -405,6 +406,8 @@ export interface StudentQuizResponse {
   locked: boolean
   attemptsUsed: number
   canAttempt: boolean
+  hasInProgress?: boolean
+  passed?: boolean
   bestScore: number | null
 }
 
@@ -422,6 +425,7 @@ export interface StartAttemptResponse {
   attemptNumber: number
   startedAt: string
   timeLimitSeconds: number | null
+  remainingSeconds?: number | null
   questions: QuestionForAttempt[]
 }
 

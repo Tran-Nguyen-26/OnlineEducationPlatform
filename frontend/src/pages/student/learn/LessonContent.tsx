@@ -15,7 +15,7 @@ function useViewUrl(contentId: string, enabled: boolean) {
   return useQuery({
     enabled,
     queryKey: ['view-url', contentId],
-    staleTime: 10 * 60 * 1000,
+    staleTime: 4 * 60 * 1000,
     queryFn: () => apiClient.get<ViewUrlResponse>(`/api/lesson-contents/${contentId}/view-url`).then((r) => r.data),
   })
 }
@@ -69,6 +69,7 @@ export function LessonContent({ content, idPrefix, onVideoPercent }: { content: 
       {url && isVideo && !hlsPath && (
         <video
           controls
+          controlsList="nodownload"
           src={url}
           className="w-full rounded-lg border border-slate-200 bg-black"
           onTimeUpdate={(e) => { const v = e.currentTarget; if (v.duration > 0) onVideoPercent((v.currentTime / v.duration) * 100) }}
@@ -83,7 +84,7 @@ export function LessonContent({ content, idPrefix, onVideoPercent }: { content: 
           <ExternalLink size={14} className="text-slate-400" />
         </a>
       )}
-      {url && (isVideo || isPdf) && (
+      {url && isPdf && (
         <a href={url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:underline">
           <ExternalLink size={12} /> Mở trong tab mới{content.fileName ? ` (${content.fileName})` : ''}
         </a>

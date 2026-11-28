@@ -20,6 +20,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export function printReceipt(r: ReceiptData) {
   const w = window.open('', '_blank', 'width=640,height=760')
   if (!w) return
+  w.opener = null
   const title = r.type === 'REFUND' ? 'PHIẾU HOÀN TIỀN' : r.type === 'DISCOUNT' ? 'PHIẾU MIỄN GIẢM HỌC PHÍ' : 'BIÊN LAI THU HỌC PHÍ'
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.receiptNo)}</title>
 <style>body{font-family:Arial,sans-serif;padding:40px;color:#111}h1{text-align:center;font-size:20px;margin-bottom:4px}

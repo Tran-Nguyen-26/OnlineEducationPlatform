@@ -9,7 +9,9 @@ import { Modal } from '../../../components/ui/Modal'
 
 function toDatetimeLocal(iso: string | null): string {
   if (!iso) return ''
-  return new Date(iso).toISOString().slice(0, 16)
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 export function AssignmentsTab({ courseId }: { courseId: string }) {
