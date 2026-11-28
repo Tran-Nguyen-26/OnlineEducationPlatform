@@ -48,7 +48,7 @@ public class TuitionPaymentService {
 
     @Transactional
     public TuitionPaymentResponse record(UUID enrollmentId, UUID adminId, RecordPaymentRequest request) {
-        Enrollment enrollment = enrollments.findById(enrollmentId)
+        Enrollment enrollment = enrollments.findByIdForUpdate(enrollmentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Enrollment not found"));
         TuitionPayment payment = new TuitionPayment();
         payment.setEnrollment(enrollment);

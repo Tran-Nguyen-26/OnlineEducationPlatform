@@ -230,6 +230,7 @@ export interface UploadUrlResponse {
   uploadUrl: string
   objectKey: string
   expiresInSeconds: number
+  fileId?: string
 }
 
 export type QuizGradingPolicy = 'HIGHEST' | 'LATEST' | 'AVERAGE'
@@ -405,6 +406,8 @@ export interface StudentQuizResponse {
   locked: boolean
   attemptsUsed: number
   canAttempt: boolean
+  hasInProgress?: boolean
+  passed?: boolean
   bestScore: number | null
 }
 
@@ -422,6 +425,7 @@ export interface StartAttemptResponse {
   attemptNumber: number
   startedAt: string
   timeLimitSeconds: number | null
+  remainingSeconds?: number | null
   questions: QuestionForAttempt[]
 }
 
@@ -630,6 +634,7 @@ export interface PendingGradingResponse {
   status: string
   late: boolean
   submittedAt: string
+  anonymous?: boolean
 }
 
 export interface TeacherDashboardResponse {
@@ -759,12 +764,13 @@ export interface CourseCompletionResponse {
 
 export interface PendingEssay {
   answerId: string; attemptId: string; quizId: string; quizTitle: string; courseId: string; courseTitle: string
-  studentName: string; studentEmail: string; questionText: string; maxPoints: number; textAnswer: string | null; submittedAt: string
+  studentName: string; studentEmail: string | null; questionText: string; maxPoints: number; textAnswer: string | null; submittedAt: string
+  anonymous?: boolean
 }
 export interface AppealResponse {
   id: string; targetType: 'ASSIGNMENT_SUBMISSION' | 'QUIZ_ATTEMPT'; targetId: string; targetTitle: string; courseId: string; courseTitle: string
-  studentName: string; studentEmail: string; reason: string; status: 'OPEN' | 'ACCEPTED' | 'REJECTED'; response: string | null
-  createdAt: string; resolvedAt: string | null
+  studentName: string; studentEmail: string | null; reason: string; status: 'OPEN' | 'ACCEPTED' | 'REJECTED'; response: string | null
+  createdAt: string; resolvedAt: string | null; anonymous?: boolean
 }
 export interface CourseOverview {
   id: string; title: string; description: string | null; subjectName: string; feeAmount: number | null; learningMode: LearningMode

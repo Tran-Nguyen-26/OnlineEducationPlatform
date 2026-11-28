@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import os
+import threading
+import uuid
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import PlainTextResponse
 
 from oep_ai_tutor.conversations import router as conversations_router
 from oep_ai_tutor.chat_routes import router as chat_router
@@ -26,8 +29,36 @@ def create_app() -> FastAPI:
     app.include_router(status_router)
     app.include_router(index_router)
 
+    metrics_lock = threading.Lock()
+    request_counts: dict[int, int] = {}
+
+    @app.middleware("http")
+    async def correlation_and_metrics_middleware(request: Request, call_next) -> Response:
+        correlation_id = (request.headers.get("X-Correlation-Id") or "").strip()[:64] or str(uuid.uuid4())
+        request.state.correlation_id = correlation_id
+        response = await call_next(request)
+        response.headers.setdefault("X-Correlation-Id", correlation_id)
+        if request.url.path != "/metrics":
+            with metrics_lock:
+                request_counts[response.status_code] = request_counts.get(response.status_code, 0) + 1
+        return response
+
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics() -> PlainTextResponse:
+        lines = [
+            "# HELP ai_tutor_up Service readiness gauge",
+            "# TYPE ai_tutor_up gauge",
+            "ai_tutor_up 1",
+            "# HELP ai_tutor_http_requests_total HTTP requests served by status code",
+            "# TYPE ai_tutor_http_requests_total counter",
+        ]
+        with metrics_lock:
+            for code, count in sorted(request_counts.items()):
+                lines.append(f'ai_tutor_http_requests_total{{status="{code}"}} {count}')
+        return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
     return app

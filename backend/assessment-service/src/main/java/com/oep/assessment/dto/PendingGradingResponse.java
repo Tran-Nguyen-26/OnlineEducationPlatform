@@ -13,5 +13,6 @@ public record PendingGradingResponse(
         String studentEmail,
         String status,
         boolean late,
-        Instant submittedAt) {
+        Instant submittedAt,
+        boolean anonymous) {
 }

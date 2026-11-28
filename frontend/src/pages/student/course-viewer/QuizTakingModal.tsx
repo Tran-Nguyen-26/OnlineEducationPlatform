@@ -40,10 +40,12 @@ export function QuizTakingModal({ quizId, courseId, start, onClose }: {
   const [confirming, setConfirming] = useState(false)
   const [current, setCurrent] = useState(Math.min(draft?.current ?? 0, Math.max(0, start.questions.length - 1)))
 
-  const deadlineMs = useMemo(
-    () => (start.timeLimitSeconds ? new Date(start.startedAt).getTime() + start.timeLimitSeconds * 1000 : null),
-    [start.startedAt, start.timeLimitSeconds],
-  )
+  const deadlineMs = useMemo(() => {
+    if (start.remainingSeconds != null && start.remainingSeconds > 0) {
+      return Date.now() + start.remainingSeconds * 1000
+    }
+    return start.timeLimitSeconds ? new Date(start.startedAt).getTime() + start.timeLimitSeconds * 1000 : null
+  }, [start.remainingSeconds, start.startedAt, start.timeLimitSeconds])
   const [remaining, setRemaining] = useState<number | null>(deadlineMs ? Math.max(0, Math.round((deadlineMs - Date.now()) / 1000)) : null)
 
   const answered = (qid: string) => {
@@ -78,8 +80,12 @@ export function QuizTakingModal({ quizId, courseId, start, onClose }: {
   }, [answers, current, result, start.attemptId])
 
   // Countdown; auto-submits whatever has been answered when the time limit is reached.
-  const submitRef = useRef(submitMutation.mutate)
-  submitRef.current = submitMutation.mutate
+  const submitRef = useRef(() => {
+    if (!submitMutation.isPending) submitMutation.mutate()
+  })
+  submitRef.current = () => {
+    if (!submitMutation.isPending) submitMutation.mutate()
+  }
   useEffect(() => {
     if (!deadlineMs || result) return
     const t = window.setInterval(() => {

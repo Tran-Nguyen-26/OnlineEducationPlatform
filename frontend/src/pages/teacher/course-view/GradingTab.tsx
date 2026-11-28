@@ -57,8 +57,23 @@ function GradeForm({
       {submission.files.length > 0 && (
         <ul className="mb-2 space-y-1">
           {submission.files.map((f) => (
-            <li key={f.id} className="flex items-center gap-1 text-xs text-slate-500">
-              <Paperclip size={12} /> {f.fileName} <Badge status={f.uploadStatus} />
+            <li key={f.id} className="flex items-center gap-2 text-xs text-slate-500">
+              <Paperclip size={12} />
+              {f.uploadStatus === 'AVAILABLE' ? (
+                <button
+                  type="button"
+                  className="text-blue-600 hover:underline"
+                  onClick={async () => {
+                    const { data } = await apiClient.get<{ viewUrl: string }>(`/api/submission-files/${f.id}/view-url`)
+                    window.open(data.viewUrl, '_blank', 'noopener,noreferrer')
+                  }}
+                >
+                  {f.fileName}
+                </button>
+              ) : (
+                <span>{f.fileName}</span>
+              )}
+              <Badge status={f.uploadStatus} />
             </li>
           ))}
         </ul>

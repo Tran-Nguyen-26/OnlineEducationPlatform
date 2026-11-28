@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 import java.util.stream.Stream;
 
 /**
@@ -59,9 +60,17 @@ public class TranscodeListener {
             upload(out, prefix);
             setStatus(event.contentId(), TranscodeStatus.READY, prefix);
             log.info("Content {} is ready for adaptive streaming", event.contentId());
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            setStatus(event.contentId(), TranscodeStatus.FAILED, null);
+            throw new IllegalStateException("Transcoding interrupted for " + event.contentId(), ie);
+        } catch (software.amazon.awssdk.core.exception.SdkException | org.springframework.dao.DataAccessException transientEx) {
+            log.error("Transient error transcoding {} (will retry/DLQ): {}", event.contentId(), transientEx.toString());
+            setStatus(event.contentId(), TranscodeStatus.FAILED, null);
+            throw transientEx;
         } catch (Exception e) {
-            // not rethrown: re-delivering would repeat an expensive failure; the admin can retry from the UI
-            log.error("Transcoding of {} failed: {}", event.contentId(), e.toString());
+            // Terminal media error (corrupt source file): mark FAILED and ACK so admin can replace/re-upload
+            log.error("Transcoding of {} failed terminally: {}", event.contentId(), e.toString());
             setStatus(event.contentId(), TranscodeStatus.FAILED, null);
         } finally {
             if (work != null) deleteQuietly(work);
@@ -69,12 +78,20 @@ public class TranscodeListener {
     }
 
     private void upload(Path outDir, String prefix) throws IOException {
+        List<Path> filesToUpload;
         try (Stream<Path> files = Files.walk(outDir)) {
-            for (Path f : (Iterable<Path>) files.filter(Files::isRegularFile)::iterator) {
-                String rel = outDir.relativize(f).toString().replace('\\', '/');
-                String type = rel.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : rel.endsWith(".ts") ? "video/mp2t" : "application/octet-stream";
-                s3.putObject(PutObjectRequest.builder().bucket(bucket).key(prefix + "/" + rel).contentType(type).build(), RequestBody.fromFile(f));
-            }
+            filesToUpload = files.filter(Files::isRegularFile)
+                    .sorted((a, b) -> {
+                        boolean aMaster = a.getFileName().toString().equals("master.m3u8");
+                        boolean bMaster = b.getFileName().toString().equals("master.m3u8");
+                        return Boolean.compare(aMaster, bMaster); // upload segments & variants before master.m3u8
+                    })
+                    .toList();
+        }
+        for (Path f : filesToUpload) {
+            String rel = outDir.relativize(f).toString().replace('\\', '/');
+            String type = rel.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : rel.endsWith(".ts") ? "video/mp2t" : "application/octet-stream";
+            s3.putObject(PutObjectRequest.builder().bucket(bucket).key(prefix + "/" + rel).contentType(type).build(), RequestBody.fromFile(f));
         }
     }
 

@@ -84,7 +84,7 @@ def parse_pdf(payload: bytes) -> list[Passage]:
                     for index, page in enumerate(reader.pages, start=1)]
     except UnsupportedSource:
         raise
-    except (PdfReadError, ValueError, KeyError) as exc:
+    except Exception as exc:
         raise UnsupportedSource("INVALID_PDF") from exc
     passages = [part for part in passages if part.text]
     if not passages:
@@ -161,8 +161,23 @@ def chunk_passages(passages: list[Passage], *, max_chars: int = 3000,
     """Bound each passage without merging citation locations across pages or paths."""
     if max_chars < 2 or not 0 <= overlap_chars < max_chars // 2:
         raise ValueError("Invalid chunk window")
-    chunks: list[Chunk] = []
+    # Coalesce tiny adjacent JSON scalar leaves sharing the same parent container (AI-07)
+    grouped: list[Passage] = []
+    group_parent: str | None = None
     for passage in passages:
+        curr_parent = passage.json_path.rsplit("/", 1)[0] if passage.json_path else None
+        if (grouped and curr_parent is not None and group_parent == curr_parent
+                and len(grouped[-1].text) < 200 and len(passage.text) < 200
+                and len(grouped[-1].text) + len(passage.text) + 1 <= min(1500, max_chars)):
+            grouped[-1] = Passage(
+                f"{grouped[-1].text}\n{passage.text}",
+                json_path=curr_parent or "$",
+            )
+            continue
+        grouped.append(passage)
+        group_parent = curr_parent
+    chunks: list[Chunk] = []
+    for passage in grouped:
         text = passage.text.strip()
         if not text:
             continue

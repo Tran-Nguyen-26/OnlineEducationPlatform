@@ -51,7 +51,12 @@ function ContentView({ content }: { content: ContentItem }) {
           {content.externalUrl}
         </a>
       )}
-      {content.contentType !== 'TEXT' && content.contentType !== 'LINK' && (
+      {content.contentType === 'VIDEO' && (
+        <p className="text-xs text-slate-500">
+          Video được phát qua trình phát HLS trong giao diện học tập ({content.fileName ?? 'HLS stream'}).
+        </p>
+      )}
+      {content.contentType !== 'TEXT' && content.contentType !== 'LINK' && content.contentType !== 'VIDEO' && (
         content.uploadStatus === 'AVAILABLE' ? (
           <Button size="sm" variant="secondary" disabled={opening} onClick={openFile}>
             {opening ? <Loader2 size={14} className="animate-spin" /> : null}

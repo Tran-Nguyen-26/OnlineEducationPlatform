@@ -32,4 +32,18 @@ public class CourseInstructor {
 
     @Column(name = "added_at", nullable = false)
     private Instant addedAt = Instant.now();
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || org.hibernate.Hibernate.getClass(this) != org.hibernate.Hibernate.getClass(o)) return false;
+        CourseInstructorId selfId = this.getId();
+        CourseInstructorId otherId = ((CourseInstructor) o).getId();
+        return selfId != null && selfId.equals(otherId);
+    }
+
+    @Override
+    public int hashCode() {
+        return org.hibernate.Hibernate.getClass(this).hashCode();
+    }
 }

@@ -42,7 +42,7 @@ function parse(text: string, idPrefix: string): Block[] {
     if (h) { out.push({ t: 'h', level: h[1].length, text: h[2].trim(), id: `${idPrefix}-${slug(h[2]) || 'h'}-${hCount++}` }); i++; continue }
     if (/^(-{3,}|\*{3,})\s*$/.test(line)) { out.push({ t: 'hr' }); i++; continue }
     const img = line.match(/^!\[([^\]]*)\]\(([^)]+)\)\s*$/)
-    if (img) { out.push({ t: 'img', alt: img[1], src: img[2] }); i++; continue }
+    if (img) { out.push({ t: 'img', alt: img[1], src: safeUrl(img[2]) }); i++; continue }
     if (line.trim().startsWith('>')) {
       const buf: string[] = []
       while (i < lines.length && lines[i].trim().startsWith('>')) buf.push(lines[i++].replace(/^\s*>\s?/, ''))

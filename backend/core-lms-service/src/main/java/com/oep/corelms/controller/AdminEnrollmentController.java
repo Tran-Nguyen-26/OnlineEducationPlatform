@@ -53,6 +53,7 @@ public class AdminEnrollmentController {
     }
 
     @PatchMapping("/enrollments/{enrollmentId}/status")
+    @org.springframework.transaction.annotation.Transactional
     public AdminEnrollmentResponse updateStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID enrollmentId,
                                                  @Valid @RequestBody UpdateEnrollmentStatusRequest request) {
         AdminEnrollmentResponse response = enrollmentService.updateStatus(enrollmentId, request.status());
@@ -67,6 +68,7 @@ public class AdminEnrollmentController {
     }
 
     @PostMapping("/enrollments/{enrollmentId}/payments")
+    @org.springframework.transaction.annotation.Transactional
     public TuitionPaymentResponse recordPayment(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID enrollmentId,
                                                  @Valid @RequestBody RecordPaymentRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());

@@ -23,8 +23,15 @@ echo "$TOKEN_JSON" | grep -q accessToken && ok "admin login with the generated p
 TOKEN=$(echo "$TOKEN_JSON" | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
 chk "forced password change blocks other APIs"      "$(code -H "Authorization: Bearer $TOKEN" "$BASE/api/admin/users")" 403
 
-for svc in api-gateway core-lms-service assessment-service worker-service; do
-  s=$(docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T $svc curl -fs http://127.0.0.1:9090/actuator/health/readiness 2>/dev/null)
-  [[ "$s" == *UP* ]] && ok "$svc readiness UP (management port)" || bad "$svc readiness" "$s"
-done
+if docker compose -f docker-compose.prod.yml --env-file .env.prod ps --quiet api-gateway >/dev/null 2>&1; then
+  for svc in api-gateway core-lms-service assessment-service worker-service; do
+    s=$(docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T "$svc" curl -fs http://127.0.0.1:9090/actuator/health/readiness 2>/dev/null || true)
+    [[ "$s" == *UP* ]] && ok "$svc readiness UP (management port)" || bad "$svc readiness" "$s"
+  done
+else
+  for port in 8080 8081 8082 8083; do
+    s=$(curl -fs "http://127.0.0.1:$port/actuator/health/readiness" 2>/dev/null || true)
+    [[ "$s" == *UP* ]] && ok "port $port readiness UP" || bad "port $port readiness" "$s"
+  done
+fi
 echo; echo "passed=$PASS failed=$FAIL"; [[ $FAIL -eq 0 ]]

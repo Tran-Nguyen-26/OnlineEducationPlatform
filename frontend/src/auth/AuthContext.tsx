@@ -50,9 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    const accessToken = tokenStore.getAccessToken()
     const refreshToken = tokenStore.getRefreshToken()
-    if (refreshToken) {
-      apiClient.post('/api/auth/logout', { refreshToken }).catch(() => undefined)
+    if (refreshToken && accessToken) {
+      apiClient
+        .post('/api/auth/logout', { refreshToken }, { headers: { Authorization: `Bearer ${accessToken}` } })
+        .catch(() => undefined)
     }
     tokenStore.clear()
     setUser(null)

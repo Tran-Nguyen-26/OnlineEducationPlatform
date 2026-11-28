@@ -127,7 +127,7 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
 
       <section className="mt-12 border-t border-slate-200 pt-6">
         <h2 className="mb-2 text-base font-semibold text-slate-800">Hỏi đáp về bài học này</h2>
-        <CourseQaTab courseId={courseId} lessonId={lesson.id} compact />
+        <CourseQaTab courseId={courseId} lessonId={lesson.id} compact readOnly={readOnly} />
       </section>
 
 
@@ -136,7 +136,7 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
           lesson={lesson}
           elapsed={elapsed}
           livePercent={livePercent}
-          quizDone={lessonQuizzes.length === 0 || lessonQuizzes.every((q) => q.attemptsUsed > 0)}
+          quizDone={lessonQuizzes.length === 0 || lessonQuizzes.every((q) => q.passed === true || (q.passed == null && q.attemptsUsed > 0))}
           assignmentDone={lessonAssignments.length === 0 || lessonAssignments.every((a) => a.submissionCount > 0)}
         />
       )}

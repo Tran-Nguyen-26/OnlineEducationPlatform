@@ -168,12 +168,8 @@ public class QuestionBankTransferService {
         return i < row.size() && row.get(i) != null ? row.get(i) : "";
     }
 
-    /** Quotes the value and neutralises spreadsheet formula injection (cells starting with = + - @). */
     private static String csv(String v) {
-        if (v == null) return "";
-        String s = v;
-        if (!s.isEmpty() && "=+-@".indexOf(s.charAt(0)) >= 0) s = "'" + s;
-        return "\"" + s.replace("\"", "\"\"") + "\"";
+        return com.oep.coremodel.util.CsvSanitizer.escape(v);
     }
 
     /** Minimal RFC 4180 parser: quoted fields, doubled quotes, newlines inside quotes. */

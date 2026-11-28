@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [dev, dev-2, "build/**", main]
+    branches: [dev, dev-2, "build/**", "feat/**", main]
   pull_request:
 
 concurrency:
@@ -50,8 +50,22 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
+
+  ai-tutor:
+    name: AI Tutor tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-tutor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --locked
+      - run: uv run --locked pytest -v
 
   images:
     name: Docker images build (${{ matrix.name }})
@@ -88,6 +102,8 @@ jobs:
         working-directory: backend
         run: |
           scripts/gen-secrets.sh
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.demo.yml config -q
           docker compose -f docker-compose.prod.yml --env-file .env.prod config -q
           AWS_REGION=ap-southeast-1 docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml --env-file .env.prod config -q
       - uses: hashicorp/setup-terraform@v3

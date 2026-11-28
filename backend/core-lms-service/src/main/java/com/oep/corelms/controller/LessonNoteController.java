@@ -43,15 +43,14 @@ public class LessonNoteController {
                 .orElse(Map.of("content", ""));
     }
 
+    public record SaveNoteRequest(@jakarta.validation.constraints.Size(max = MAX_LENGTH) String content) {}
+
     @PutMapping("/api/lessons/{lessonId}/note")
     @Transactional
-    public Map<String, Object> save(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId, @RequestBody Map<String, String> body) {
+    public Map<String, Object> save(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId, @jakarta.validation.Valid @RequestBody SaveNoteRequest body) {
         UUID studentId = UUID.fromString(jwt.getSubject());
         requireAccess(lessonId, studentId);
-        String content = body.getOrDefault("content", "");
-        if (content.length() > MAX_LENGTH) {
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Note is too long");
-        }
+        String content = body.content() == null ? "" : body.content();
         LessonNote note = notes.findByStudent_IdAndLesson_Id(studentId, lessonId).orElseGet(() -> {
             LessonNote n = new LessonNote();
             n.setStudent(users.getReferenceById(studentId));

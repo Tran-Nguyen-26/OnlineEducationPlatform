@@ -1,5 +1,8 @@
 package com.oep.corelms.service;
 
+import com.oep.coremodel.exception.BusinessException;
+import com.oep.coremodel.exception.ErrorCode;
+
 import com.oep.corelms.dto.admin.BulkEnrollRowResult;
 import com.oep.corelms.repository.AuthIdentityRepository;
 import com.oep.corelms.repository.CourseInviteCodeRepository;
@@ -45,10 +48,19 @@ public class BulkEnrollRowService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public BulkEnrollRowResult processRow(UUID courseId, UUID inviteCodeId, String email) {
-        Course course = courses.getReferenceById(courseId);
-        CourseInviteCode inviteCode = inviteCodes.getReferenceById(inviteCodeId);
+        int atIdx = email == null ? -1 : email.indexOf('@');
+        if (atIdx <= 0 || atIdx == email.length() - 1 || email.indexOf('.', atIdx) < 0) {
+            return new BulkEnrollRowResult(email, "ERROR", "Email không đúng định dạng", null);
+        }
+        Course course = courses.findByIdForUpdate(courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Course not found"));
+        CourseInviteCode inviteCode = inviteCodes.findById(inviteCodeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Invite code not found"));
+        if (inviteCode.getMaxUses() != null && inviteCode.getUsedCount() >= inviteCode.getMaxUses()) {
+            return new BulkEnrollRowResult(email, "ERROR", "Mã mời đã hết lượt sử dụng", null);
+        }
 
-        Optional<User> existingUser = users.findByEmail(email);
+        Optional<User> existingUser = users.findByEmailIgnoreCase(email);
         String temporaryPassword = null;
         User user;
 
@@ -93,9 +105,13 @@ public class BulkEnrollRowService {
         e.setStudent(user);
         e.setInviteCode(inviteCode);
         e.setStatus(isFull ? EnrollmentStatus.WAITLISTED : EnrollmentStatus.ACTIVE);
+        e.setEnrolledAt(java.time.Instant.now());
+        e.setCompletedAt(null);
         e.setWithdrawnAt(null);
         e.setRemovedAt(null);
         enrollments.save(e);
+        inviteCode.setUsedCount(inviteCode.getUsedCount() + 1);
+        inviteCodes.save(inviteCode);
 
         String status = temporaryPassword != null ? "CREATED_AND_ENROLLED" : "ENROLLED";
         String message = isFull ? "Khóa đã đầy — đưa vào danh sách chờ" : "Đã ghi danh";

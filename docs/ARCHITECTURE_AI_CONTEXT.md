@@ -42,12 +42,7 @@
 
 > **Maintenance Rule:** Identify defects by file + symbol (never brittle line numbers). When a `BUG-xx` is fixed and verified, **delete its bullet in the same PR/commit** so future AI sessions never re-apply stale patches.
 
-* **`BUG-01` (`frontend/.../admin/course-detail/LessonItem.tsx` — `minVideoPercentage` input):** Remove `disabled` attribute and stale `GAPS.md` helper note.
-* **`BUG-02` (`frontend/.../student/learn/LessonView.tsx` — `quizDone` check):** Check quiz best score `>= 70%` (not `attemptsUsed > 0`).
-* **`BUG-03` (`core-lms/.../CourseMessageService.post()`, `AiTutorAccessPolicy`, `frontend/.../CourseViewerPage.tsx` sidebar `VIEWS`):** Enforce `CoursePhase.ENDED` / expired `access_expires_at` on Q&A post & live AI chat; disable paid-cost sidebar tabs when `readOnly`.
-* **`BUG-04` (`assessment/.../AppealService.toResponse()`, `frontend/.../teacher/PendingGradingPage.tsx`):** Mask student name/email uniformly (Blind Grading) on appeals and quiz essays.
-* **`BUG-05` (`worker/.../EmailSender.send()`, `assessment/.../AssignmentSubmissionService.completeFileUpload()`, `frontend/.../student/course-viewer/AssignmentsTab.tsx`, `LessonContent.tsx`):** Stop swallowing email exceptions (enable 3x retry + DLQ); add S3 `headObject` size verification in `assessment-service`; allow essay file upload without prior text submit; remove raw presigned video "Mở trong tab mới" link.
-* **`BUG-06` (`backend/monitoring/alerts.yml` `SlowRequests` & `assessment/.../QuizGradingService`):** Tighten `SlowRequests` alert from `500ms` to `300ms`; block manual score override on MCQ answers of `MASS_EXAM`.
+*All `BUG-01..BUG-06` items resolved and verified in Wave 0.*
 
 ---
 

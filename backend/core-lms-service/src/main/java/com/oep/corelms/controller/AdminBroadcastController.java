@@ -24,6 +24,7 @@ public class AdminBroadcastController {
     private final AuditLogService auditLogService;
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public Map<String, Integer> broadcast(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BroadcastRequest request) {
         int recipients = broadcastService.broadcast(request);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "BROADCAST", "SYSTEM", UUID.randomUUID(),

@@ -11,6 +11,7 @@ import org.springframework.data.domain.Sort;
 import com.oep.corelms.dto.admin.CreateTeacherRequest;
 import com.oep.corelms.dto.admin.CreateTeacherResponse;
 import com.oep.corelms.repository.AuthIdentityRepository;
+import com.oep.corelms.repository.RefreshTokenRepository;
 import com.oep.corelms.repository.UserProfileRepository;
 import com.oep.corelms.repository.UserRepository;
 import com.oep.corelms.security.RandomPasswordGenerator;
@@ -37,6 +38,7 @@ public class AdminUserService {
 
     private final UserRepository users;
     private final com.oep.corelms.security.TokenRevocationService tokenRevocation;
+    private final RefreshTokenRepository refreshTokens;
     private final AuthIdentityRepository authIdentities;
     private final UserProfileRepository userProfiles;
     private final PasswordEncoder passwordEncoder;
@@ -49,8 +51,9 @@ public class AdminUserService {
         return createAccount(request.email(), request.fullName(), UserRole.INSTRUCTOR);
     }
 
-    private CreateTeacherResponse createAccount(String email, String fullName, UserRole role) {
-        if (users.findByEmail(email).isPresent()) {
+    private CreateTeacherResponse createAccount(String rawEmail, String fullName, UserRole role) {
+        String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase(java.util.Locale.ROOT);
+        if (users.findByEmailIgnoreCase(email).isPresent()) {
             throw new BusinessException(ErrorCode.EMAIL_ALREADY_REGISTERED, "Email already registered");
         }
 
@@ -132,6 +135,7 @@ public class AdminUserService {
         user.setAccountStatus(newStatus);
         if (newStatus != AccountStatus.ACTIVE) {
             tokenRevocation.revokeAllAccessTokens(user.getId());
+            refreshTokens.revokeAllForUser(user.getId());
         }
         return toResponse(users.save(user));
     }

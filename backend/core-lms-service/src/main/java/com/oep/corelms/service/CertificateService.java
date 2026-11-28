@@ -61,7 +61,17 @@ public class CertificateService {
     public CertificateResponse verify(String certificateNumber) {
         Certificate certificate = certificates.findByCertificateNumber(certificateNumber)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Certificate not found"));
-        return toResponse(certificate);
+        return toPublicResponse(certificate);
+    }
+
+    private CertificateResponse toPublicResponse(Certificate certificate) {
+        Enrollment enrollment = certificate.getEnrollment();
+        String fullName = userProfiles.findById(enrollment.getStudent().getId())
+                .map(UserProfile::getFullName)
+                .orElse(null);
+        return new CertificateResponse(certificate.getId(), certificate.getCertificateNumber(), certificate.getIssuedAt(),
+                fullName, null, enrollment.getCourse().getTitle(),
+                enrollment.getCourse().getSubject().getName());
     }
 
     private CertificateResponse toResponse(Certificate certificate) {

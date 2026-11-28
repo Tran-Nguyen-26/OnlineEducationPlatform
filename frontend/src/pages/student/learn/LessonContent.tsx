@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, FileText, Link2 } from 'lucide-react'
 import { apiClient } from '../../../lib/apiClient'
@@ -15,13 +16,14 @@ function useViewUrl(contentId: string, enabled: boolean) {
   return useQuery({
     enabled,
     queryKey: ['view-url', contentId],
-    staleTime: 10 * 60 * 1000,
+    staleTime: 4 * 60 * 1000,
     queryFn: () => apiClient.get<ViewUrlResponse>(`/api/lesson-contents/${contentId}/view-url`).then((r) => r.data),
   })
 }
 
 /** Renders one lesson block inline (like a docs page): markdown text, embedded video/PDF viewer, link cards, downloads. */
 export function LessonContent({ content, idPrefix, onVideoPercent }: { content: OutlineContent; idPrefix: string; onVideoPercent: (percent: number) => void }) {
+  const maxSeenRef = useRef(0)
   const hosted = content.contentType !== 'TEXT' && content.contentType !== 'LINK'
   const ready = hosted && content.uploadStatus === 'AVAILABLE'
   const view = useViewUrl(content.id, ready)
@@ -69,9 +71,18 @@ export function LessonContent({ content, idPrefix, onVideoPercent }: { content: 
       {url && isVideo && !hlsPath && (
         <video
           controls
+          controlsList="nodownload"
           src={url}
           className="w-full rounded-lg border border-slate-200 bg-black"
-          onTimeUpdate={(e) => { const v = e.currentTarget; if (v.duration > 0) onVideoPercent((v.currentTime / v.duration) * 100) }}
+          onTimeUpdate={(e) => {
+            const v = e.currentTarget
+            if (v.currentTime > maxSeenRef.current) maxSeenRef.current = v.currentTime
+            if (v.duration > 0) onVideoPercent((v.currentTime / v.duration) * 100)
+          }}
+          onSeeking={(e) => {
+            const v = e.currentTarget
+            if (v.currentTime > maxSeenRef.current + 2) v.currentTime = maxSeenRef.current
+          }}
           onEnded={() => onVideoPercent(100)}
         />
       )}
@@ -83,7 +94,7 @@ export function LessonContent({ content, idPrefix, onVideoPercent }: { content: 
           <ExternalLink size={14} className="text-slate-400" />
         </a>
       )}
-      {url && (isVideo || isPdf) && (
+      {url && isPdf && (
         <a href={url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:underline">
           <ExternalLink size={12} /> Mở trong tab mới{content.fileName ? ` (${content.fileName})` : ''}
         </a>

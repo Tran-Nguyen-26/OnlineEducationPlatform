@@ -17,7 +17,7 @@ export function GradesPage() {
       <p className="mb-4 text-sm text-slate-500">Điểm quiz (theo chính sách tính điểm của từng quiz) và điểm bài tập đã được chấm, theo từng khóa.</p>
       {loading && <p className="text-slate-400">Đang tải...</p>}
       <div className="space-y-4">
-        {progress.filter((p) => p.status === 'ACTIVE').map((course) => {
+        {progress.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPLETED').map((course) => {
           const rows = tasks.filter((t) => t.courseId === course.courseId && t.score != null)
           return (
             <div key={course.enrollmentId} className="rounded-lg border border-slate-200 bg-white p-4">

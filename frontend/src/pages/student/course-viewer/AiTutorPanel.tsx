@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Loader2, MessageSquarePlus, Send, Trash2 } from 'lucide-react'
-import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
+import { apiClient, getApiErrorMessage, uuidV4 } from '../../../lib/apiClient'
 
 type Citation = {
   chunk_id: string
@@ -55,7 +55,7 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
   const status = useQuery({
     queryKey: ['ai-tutor', courseId, 'status'],
     queryFn: () => apiClient.get<TutorStatus>(`${root}/status`).then((response) => response.data),
-    refetchInterval: 10000,
+    refetchInterval: (query) => (query.state.data?.status === 'READY' ? false : 10000),
     retry: false,
   })
   const conversations = useQuery({
@@ -83,7 +83,7 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
         setConversationId(target)
         await queryClient.invalidateQueries({ queryKey: ['ai-tutor', courseId, 'conversations'] })
       }
-      const key = retry?.text === text && retry.conversationId === target ? retry.key : crypto.randomUUID()
+      const key = retry?.text === text && retry.conversationId === target ? retry.key : uuidV4()
       setRetry({ text, key, conversationId: target })
       await apiClient.post(`${root}/conversations/${target}/messages`, { message: text }, {
         headers: { 'Idempotency-Key': key },
@@ -192,10 +192,11 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
             {error && <p className="mb-2 text-sm text-rose-700" role="alert">{error}</p>}
             <form onSubmit={(event) => { event.preventDefault(); void send() }} className="flex gap-2">
               <label className="sr-only" htmlFor="ai-tutor-question">Câu hỏi cho AI Tutor</label>
-              <input id="ai-tutor-question" value={draft} maxLength={4000} onChange={(event) => setDraft(event.target.value)}
+              <input id="ai-tutor-question" value={draft} maxLength={1000} onChange={(event) => setDraft(event.target.value)}
                 placeholder={status.data?.ready_sources ? 'Hỏi về tài liệu của khóa học...' : 'Đang chờ tài liệu sẵn sàng'}
                 disabled={!status.data?.ready_sources || sending}
                 className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 disabled:bg-slate-50" />
+              <span className="self-center text-xs tabular-nums text-slate-400">{draft.length}/1000</span>
               <button type="submit" disabled={!draft.trim() || sending || !status.data?.ready_sources}
                 className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
                 {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Gửi

@@ -35,7 +35,7 @@ public class AdminAssignmentService {
 
         Assignment assignment = new Assignment();
         assignment.setCourse(course);
-        assignment.setLesson(resolveLesson(request.lessonId()));
+        assignment.setLesson(resolveLesson(courseId, request.lessonId()));
         assignment.setCreatedBy(users.getReferenceById(adminId));
         applyFields(assignment, request.title(), request.instructions(), request.deadline(), request.maxSubmissions(),
                 request.allowLateSubmission(), request.allowText(), request.allowFiles(), request.maxScore(), request.blindGrading());
@@ -51,7 +51,7 @@ public class AdminAssignmentService {
     @Transactional
     public AssignmentResponse update(UUID assignmentId, UpdateAssignmentRequest request) {
         Assignment assignment = findOrThrow(assignmentId);
-        assignment.setLesson(resolveLesson(request.lessonId()));
+        assignment.setLesson(resolveLesson(assignment.getCourse().getId(), request.lessonId()));
         applyFields(assignment, request.title(), request.instructions(), request.deadline(), request.maxSubmissions(),
                 request.allowLateSubmission(), request.allowText(), request.allowFiles(), request.maxScore(), request.blindGrading());
         return AssignmentResponse.from(assignments.saveAndFlush(assignment));
@@ -68,10 +68,14 @@ public class AdminAssignmentService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Assignment not found"));
     }
 
-    private Lesson resolveLesson(UUID lessonId) {
+    private Lesson resolveLesson(UUID courseId, UUID lessonId) {
         if (lessonId == null) return null;
-        return lessons.findById(lessonId)
+        Lesson lesson = lessons.findById(lessonId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Lesson not found"));
+        if (!lesson.getModule().getCourse().getId().equals(courseId)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Lesson does not belong to this course");
+        }
+        return lesson;
     }
 
     private void applyFields(Assignment assignment, String title, String instructions, java.time.Instant deadline,

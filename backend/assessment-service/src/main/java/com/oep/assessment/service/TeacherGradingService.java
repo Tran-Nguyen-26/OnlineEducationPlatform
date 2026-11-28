@@ -66,13 +66,24 @@ public class TeacherGradingService {
     }
 
     @Transactional
-    public SubmissionForGradingResponse grade(UUID submissionId, UUID instructorId, GradeSubmissionRequest request) {
-        AssignmentSubmission submission = submissions.findById(submissionId)
+    public SubmissionForGradingResponse grade(UUID submissionId, UUID instructorId, String role, GradeSubmissionRequest request) {
+        if (!"INSTRUCTOR".equals(role)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ giảng viên được phân công mới được chấm bài");
+        }
+        AssignmentSubmission submission = submissions.findByIdForUpdate(submissionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Submission not found"));
-        requireAssignedInstructor(submission.getAssignment().getCourse().getId(), instructorId);
-        if (request.version() != null && request.version() != submission.getVersion()) {
+        Assignment assignment = submission.getAssignment();
+        requireAssignedInstructor(assignment.getCourse().getId(), instructorId);
+        if (request.version() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Thiếu phiên bản bài nộp (version)");
+        }
+        if (request.version() != submission.getVersion()) {
             throw new BusinessException(ErrorCode.STALE_VERSION,
                     "Bài này vừa được giảng viên khác chấm hoặc học sinh vừa nộp lại. Hãy tải lại danh sách rồi chấm lại.");
+        }
+        if (request.score().compareTo(assignment.getMaxScore()) > 0) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+                    "Điểm (" + request.score() + ") vượt quá điểm tối đa (" + assignment.getMaxScore() + ")");
         }
 
         Optional<AssignmentGrade> existing = assignmentGrades.findBySubmission_Id(submissionId);
@@ -89,9 +100,10 @@ public class TeacherGradingService {
         AssignmentGrade saved = assignmentGrades.saveAndFlush(grade);
 
         submission.setStatus(AssignmentStatus.GRADED);
-        submissions.save(submission);
+        submissions.saveAndFlush(submission);
 
-        audit.record(instructorId, existing.isPresent() ? "ASSIGNMENT_REGRADE" : "ASSIGNMENT_GRADE", "SUBMISSION", submissionId, java.util.Map.of("score", String.valueOf(request.score())));
+        audit.record(instructorId, existing.isPresent() ? "ASSIGNMENT_REGRADE" : "ASSIGNMENT_GRADE", "SUBMISSION", submissionId,
+                java.util.Map.of("score", String.valueOf(request.score())));
         notifyStudent(submission, saved);
         return toResponse(submission);
     }

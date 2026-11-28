@@ -71,19 +71,56 @@ public class VideoTranscoder {
 
     private String capture(List<String> cmd) throws IOException, InterruptedException {
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-        String out = new String(p.getInputStream().readAllBytes());
-        if (!p.waitFor(60, TimeUnit.SECONDS) || p.exitValue() != 0) throw new IOException("ffprobe failed: " + out);
-        return out;
+        StringBuilder tail = new StringBuilder();
+        Thread drainer = drainAsync(p, tail);
+        try {
+            if (!p.waitFor(60, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                throw new IOException("ffprobe timed out after 60s: " + tail);
+            }
+            drainer.join(2000);
+            if (p.exitValue() != 0) throw new IOException("ffprobe failed: " + tail);
+            return tail.toString();
+        } finally {
+            if (p.isAlive()) p.destroyForcibly();
+        }
     }
 
     private void run(List<String> cmd) throws IOException, InterruptedException {
         log.info("ffmpeg: {}", String.join(" ", cmd));
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
-        String out = new String(p.getInputStream().readAllBytes());
-        if (!p.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
-            p.destroyForcibly();
-            throw new IOException("ffmpeg timed out after " + TIMEOUT_MINUTES + " minutes");
+        StringBuilder tail = new StringBuilder();
+        Thread drainer = drainAsync(p, tail);
+        try {
+            if (!p.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                p.destroyForcibly();
+                throw new IOException("ffmpeg timed out after " + TIMEOUT_MINUTES + " minutes: " + tail);
+            }
+            drainer.join(2000);
+            if (p.exitValue() != 0) throw new IOException("ffmpeg exited with " + p.exitValue() + ": " + tail);
+        } finally {
+            if (p.isAlive()) p.destroyForcibly();
         }
-        if (p.exitValue() != 0) throw new IOException("ffmpeg exited with " + p.exitValue() + ": " + out);
+    }
+
+    private static Thread drainAsync(Process p, StringBuilder tail) {
+        Thread t = new Thread(() -> {
+            byte[] buf = new byte[4096];
+            try (var in = p.getInputStream()) {
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    synchronized (tail) {
+                        tail.append(new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8));
+                        if (tail.length() > 65536) {
+                            tail.delete(0, tail.length() - 65536);
+                        }
+                    }
+                }
+            } catch (IOException ignored) {
+            }
+        }, "ffmpeg-drain");
+        t.setDaemon(true);
+        t.start();
+        return t;
     }
 }
