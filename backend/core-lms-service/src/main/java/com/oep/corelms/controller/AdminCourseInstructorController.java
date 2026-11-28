@@ -30,6 +30,7 @@ public class AdminCourseInstructorController {
     private final AuditLogService auditLogService;
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public CourseInstructorResponse assign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                             @Valid @RequestBody AssignInstructorRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -45,6 +46,7 @@ public class AdminCourseInstructorController {
     }
 
     @DeleteMapping("/{instructorId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> unassign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                           @PathVariable UUID instructorId) {
         service.unassign(courseId, instructorId);

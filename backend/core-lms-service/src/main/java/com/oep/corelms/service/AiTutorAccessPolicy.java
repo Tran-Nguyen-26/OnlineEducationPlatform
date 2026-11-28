@@ -58,6 +58,9 @@ public class AiTutorAccessPolicy {
         if (course.currentPhase() == CoursePhase.UPCOMING) {
             throw new BusinessException(ErrorCode.COURSE_NOT_OPEN, "Course learning content is not open yet");
         }
+        if (course.currentPhase() == CoursePhase.ENDED) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "AI Tutor is unavailable after course has ended");
+        }
         if (quizAttempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
                 enrollment.getId(), courseId, QuizAttemptStatus.IN_PROGRESS)) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during a course quiz");

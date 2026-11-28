@@ -146,6 +146,13 @@ public class StudentCourseContentService {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "You are not assigned to this course");
             }
         } else if (!"ADMIN".equals(role)) {
+            var course = content.getLesson().getModule().getCourse();
+            if (course.getLifecycleStatus() != com.oep.coremodel.enums.CourseLifecycleStatus.PUBLISHED) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Course is not published");
+            }
+            if (course.currentPhase() == com.oep.coremodel.enums.CoursePhase.UPCOMING) {
+                throw new BusinessException(ErrorCode.COURSE_NOT_OPEN, "Course has not opened yet");
+            }
             requireUnlocked(content.getLesson(), enrollmentAccess.requireReadableEnrollment(courseId, userId));
             if (content.getUploadStatus() != UploadStatus.AVAILABLE) {
                 throw new BusinessException(ErrorCode.NOT_FOUND, "Content is unavailable");
@@ -201,6 +208,9 @@ public class StudentCourseContentService {
         int elapsedSeconds = (int) Duration.between(progress.getStartedAt(), Instant.now()).getSeconds();
         progress.setTimeSpentSeconds(Math.max(progress.getTimeSpentSeconds(), elapsedSeconds));
 
+        if (progress.getStatus() == LessonProgressStatus.COMPLETED && status != LessonProgressStatus.COMPLETED) {
+            return; // Completed lessons cannot be downgraded back to IN_PROGRESS/NOT_STARTED (LMS-22)
+        }
         if (status == LessonProgressStatus.COMPLETED) {
             completionRules.findByLesson_Id(lessonId).ifPresent(rule -> enforceCompletionRule(rule, enrollment, progress));
             if (progress.getCompletedAt() == null) {

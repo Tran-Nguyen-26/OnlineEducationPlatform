@@ -27,6 +27,7 @@ public class CourseCompletionController {
     }
 
     @PostMapping("/api/courses/{courseId}/complete")
+    @org.springframework.transaction.annotation.Transactional
     public CourseCompletionResponse complete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId) {
         UUID studentId = UUID.fromString(jwt.getSubject());
         CourseCompletionResponse r = completionService.complete(courseId, studentId);

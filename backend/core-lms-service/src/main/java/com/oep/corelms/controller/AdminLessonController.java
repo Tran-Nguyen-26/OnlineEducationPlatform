@@ -24,6 +24,7 @@ public class AdminLessonController {
     private final AuditLogService auditLogService;
 
     @PostMapping("/api/admin/modules/{moduleId}/lessons")
+    @org.springframework.transaction.annotation.Transactional
     public LessonResponse create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID moduleId,
                                   @Valid @RequestBody CreateLessonRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -38,6 +39,7 @@ public class AdminLessonController {
     }
 
     @PatchMapping("/api/admin/lessons/{lessonId}")
+    @org.springframework.transaction.annotation.Transactional
     public LessonResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId,
                                   @Valid @RequestBody UpdateLessonRequest request) {
         LessonResponse response = lessonService.update(lessonId, request);
@@ -46,6 +48,7 @@ public class AdminLessonController {
     }
 
     @DeleteMapping("/api/admin/lessons/{lessonId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId) {
         lessonService.delete(lessonId);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "DELETE_LESSON", "LESSON", lessonId, null);

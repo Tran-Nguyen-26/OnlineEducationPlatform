@@ -119,6 +119,7 @@ class StudentCourseOutlineLessonAccessTest {
         UUID studentId = UUID.randomUUID();
         Course course = new Course();
         course.setId(UUID.randomUUID());
+        course.setLifecycleStatus(com.oep.coremodel.enums.CourseLifecycleStatus.PUBLISHED);
         CourseModule module = new CourseModule();
         module.setCourse(course);
         Lesson locked = lesson(module, "Locked");
@@ -143,6 +144,7 @@ class StudentCourseOutlineLessonAccessTest {
         UUID studentId = UUID.randomUUID();
         Course course = new Course();
         course.setId(UUID.randomUUID());
+        course.setLifecycleStatus(com.oep.coremodel.enums.CourseLifecycleStatus.PUBLISHED);
         CourseModule module = new CourseModule();
         module.setCourse(course);
         Lesson lesson = lesson(module, "Visible lesson");

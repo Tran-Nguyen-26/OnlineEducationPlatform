@@ -86,6 +86,8 @@ public class EnrollmentService {
         e.setStudent(users.getReferenceById(studentId));
         e.setInviteCode(ic);
         e.setStatus(isFull ? EnrollmentStatus.WAITLISTED : EnrollmentStatus.ACTIVE);
+        e.setEnrolledAt(Instant.now());
+        e.setCompletedAt(null);
         e.setWithdrawnAt(null);
         e.setRemovedAt(null);
         Enrollment savedEnrollment = enrollments.save(e);

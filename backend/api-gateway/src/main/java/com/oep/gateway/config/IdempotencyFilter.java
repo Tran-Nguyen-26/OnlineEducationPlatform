@@ -6,6 +6,7 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpMethod;
@@ -50,10 +51,15 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
     private static final Duration RESULT_TTL = Duration.ofHours(24);
     private static final int MAX_BODY = 1024 * 1024;
 
-    private final ReactiveStringRedisTemplate redis;
+    private static final Duration REDIS_TIMEOUT = Duration.ofMillis(800);
+    private static final Set<String> NON_REPLAYABLE_AUTH_PATHS = Set.of("/api/auth/login", "/api/auth/refresh");
 
-    public IdempotencyFilter(ReactiveStringRedisTemplate redis) {
+    private final ReactiveStringRedisTemplate redis;
+    private final ClientIpResolver clientIpResolver;
+
+    public IdempotencyFilter(ReactiveStringRedisTemplate redis, ClientIpResolver clientIpResolver) {
         this.redis = redis;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @Override
@@ -61,7 +67,8 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
         ServerHttpRequest req = exchange.getRequest();
         String idemKey = req.getHeaders().getFirst("Idempotency-Key");
         String path = req.getURI().getPath();
-        if (idemKey == null || !MUTATING.contains(req.getMethod()) || !path.startsWith("/api/")) {
+        if (idemKey == null || !MUTATING.contains(req.getMethod()) || !path.startsWith("/api/")
+                || NON_REPLAYABLE_AUTH_PATHS.contains(path)) {
             return chain.filter(exchange);
         }
         if (idemKey.length() < 8 || idemKey.length() > 128) {
@@ -71,26 +78,37 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
         return owner(exchange).flatMap(owner ->
-                DataBufferUtils.join(req.getBody()).map(buf -> {
-                    byte[] bytes = new byte[buf.readableByteCount()];
-                    buf.read(bytes);
-                    DataBufferUtils.release(buf);
-                    return bytes;
-                }).defaultIfEmpty(new byte[0]).flatMap(body -> {
-                    String hash = sha256(req.getMethod() + " " + req.getURI().getRawPath() + "?" + req.getURI().getRawQuery() + "\n", body);
-                    String redisKey = "oep:idem:" + owner + ":" + idemKey;
-                    // Redis is an optimisation, not a dependency: when it is slow or down the request is processed
-                    // normally (without idempotency protection) instead of failing or hanging.
-                    return redis.opsForValue().setIfAbsent(redisKey, "P:" + hash, LOCK_TTL)
-                            .timeout(Duration.ofMillis(800))
-                            .map(Optional::of)
-                            .onErrorResume(e -> Mono.just(Optional.empty()))
-                            .flatMap(acquired -> {
-                                if (acquired.isEmpty()) return withoutIdempotency(exchange, chain, body);
-                                if (Boolean.TRUE.equals(acquired.get())) return execute(exchange, chain, body, redisKey, hash);
-                                return redis.opsForValue().get(redisKey).defaultIfEmpty("").flatMap(state -> replay(exchange, state, hash));
-                            });
-                }));
+                DataBufferUtils.join(req.getBody(), MAX_BODY)
+                        .doOnDiscard(DataBuffer.class, DataBufferUtils::release)
+                        .map(buf -> {
+                            byte[] bytes = new byte[buf.readableByteCount()];
+                            buf.read(bytes);
+                            DataBufferUtils.release(buf);
+                            return bytes;
+                        })
+                        .defaultIfEmpty(new byte[0])
+                        .flatMap(body -> {
+                            String hash = sha256(req.getMethod() + " " + req.getURI().getRawPath() + "?" + req.getURI().getRawQuery() + "\n", body);
+                            String redisKey = "oep:idem:" + owner + ":" + idemKey;
+                            return redis.opsForValue().setIfAbsent(redisKey, "P:" + hash, LOCK_TTL)
+                                    .timeout(REDIS_TIMEOUT)
+                                    .map(Optional::of)
+                                    .onErrorResume(e -> Mono.just(Optional.empty()))
+                                    .flatMap(acquired -> {
+                                        if (acquired.isEmpty()) return withoutIdempotency(exchange, chain, body);
+                                        if (Boolean.TRUE.equals(acquired.get())) return execute(exchange, chain, body, redisKey, hash);
+                                        return redis.opsForValue().get(redisKey)
+                                                .timeout(REDIS_TIMEOUT)
+                                                .defaultIfEmpty("")
+                                                .map(Optional::of)
+                                                .onErrorResume(e -> Mono.just(Optional.empty()))
+                                                .flatMap(state -> state.isEmpty()
+                                                        ? withoutIdempotency(exchange, chain, body)
+                                                        : replay(exchange, state.get(), hash));
+                                    });
+                        })
+                        .onErrorResume(DataBufferLimitException.class,
+                                e -> error(exchange, HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Dữ liệu yêu cầu vượt quá 1 MB", null)));
     }
 
     /** Redis unavailable: forward the (already buffered) request body untouched. */
@@ -99,7 +117,7 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
         ServerHttpRequest replayable = new ServerHttpRequestDecorator(exchange.getRequest()) {
             @Override
             public Flux<DataBuffer> getBody() {
-                return body.length == 0 ? Flux.empty() : Flux.just(bf.wrap(body));
+                return body.length == 0 ? Flux.empty() : Flux.defer(() -> Flux.just(bf.wrap(body)));
             }
         };
         return chain.filter(exchange.mutate().request(replayable).build());
@@ -113,30 +131,45 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
         ServerHttpRequest replayableRequest = new ServerHttpRequestDecorator(exchange.getRequest()) {
             @Override
             public Flux<DataBuffer> getBody() {
-                return body.length == 0 ? Flux.empty() : Flux.just(bf.wrap(body));
+                return body.length == 0 ? Flux.empty() : Flux.defer(() -> Flux.just(bf.wrap(body)));
             }
         };
         ServerHttpResponse capturing = new ServerHttpResponseDecorator(original) {
             @Override
             public Mono<Void> writeWith(Publisher<? extends DataBuffer> publisher) {
-                return super.writeWith(Flux.from(publisher).collectList().flatMapMany(parts -> {
-                    int total = parts.stream().mapToInt(DataBuffer::readableByteCount).sum();
-                    byte[] all = new byte[total];
-                    int off = 0;
-                    for (DataBuffer p : parts) {
-                        int n = p.readableByteCount();
-                        p.read(all, off, n);
-                        off += n;
-                        DataBufferUtils.release(p);
-                    }
-                    int status = getStatusCode() == null ? 200 : getStatusCode().value();
-                    String ctype = getHeaders().getContentType() == null ? "" : getHeaders().getContentType().toString();
-                    Mono<Boolean> save = (status < 500 && all.length <= MAX_BODY)
-                            ? redis.opsForValue().set(redisKey, "D:" + hash + ":" + status + ":" + ctype + ":" + Base64.getEncoder().encodeToString(all), RESULT_TTL)
-                            : redis.delete(redisKey).thenReturn(true);
-                    stored.set(true);
-                    return save.onErrorReturn(false).thenMany(Flux.just(bf.wrap(all)));
-                }));
+                return super.writeWith(Flux.from(publisher)
+                        .doOnDiscard(DataBuffer.class, DataBufferUtils::release)
+                        .collectList()
+                        .flatMapMany(parts -> {
+                            int total = parts.stream().mapToInt(DataBuffer::readableByteCount).sum();
+                            byte[] all = new byte[total];
+                            int off = 0;
+                            for (DataBuffer p : parts) {
+                                int n = p.readableByteCount();
+                                p.read(all, off, n);
+                                off += n;
+                                DataBufferUtils.release(p);
+                            }
+                            int status = getStatusCode() == null ? 200 : getStatusCode().value();
+                            String ctype = getHeaders().getContentType() == null ? "" : getHeaders().getContentType().toString();
+                            String ctypeB64 = Base64.getEncoder().encodeToString(ctype.getBytes(StandardCharsets.UTF_8));
+                            String bodyB64 = Base64.getEncoder().encodeToString(all);
+                            Mono<Boolean> persist = (status < 500 && all.length <= MAX_BODY)
+                                    ? redis.opsForValue().set(redisKey, "D:" + hash + ":" + status + ":" + ctypeB64 + ":" + bodyB64, RESULT_TTL)
+                                            .timeout(REDIS_TIMEOUT)
+                                            .doOnNext(ok -> { if (Boolean.TRUE.equals(ok)) stored.set(true); })
+                                            .onErrorResume(e -> redis.delete(redisKey).timeout(REDIS_TIMEOUT).onErrorReturn(0L).thenReturn(false))
+                                    : redis.delete(redisKey).timeout(REDIS_TIMEOUT)
+                                            .doOnNext(ignored -> stored.set(true))
+                                            .onErrorReturn(0L)
+                                            .thenReturn(true);
+                            return persist.thenMany(Flux.just(bf.wrap(all)));
+                        }));
+            }
+
+            @Override
+            public Mono<Void> writeAndFlushWith(Publisher<? extends Publisher<? extends DataBuffer>> bodyPublisher) {
+                return writeWith(Flux.from(bodyPublisher).flatMapSequential(p -> p));
             }
         };
         return chain.filter(exchange.mutate().request(replayableRequest).response(capturing).build())
@@ -144,10 +177,12 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
                     if (stored.get()) return Mono.empty();
                     int status = original.getStatusCode() == null ? 200 : original.getStatusCode().value();
                     return (status < 500
-                            ? redis.opsForValue().set(redisKey, "D:" + hash + ":" + status + "::", RESULT_TTL)
-                            : redis.delete(redisKey).thenReturn(true)).onErrorReturn(false).then();
+                            ? redis.opsForValue().set(redisKey, "D:" + hash + ":" + status + "::", RESULT_TTL).timeout(REDIS_TIMEOUT)
+                            : redis.delete(redisKey).timeout(REDIS_TIMEOUT).thenReturn(true))
+                            .onErrorReturn(false)
+                            .then();
                 }))
-                .onErrorResume(e -> redis.delete(redisKey).onErrorReturn(0L).then(Mono.error(e)));
+                .onErrorResume(e -> redis.delete(redisKey).timeout(REDIS_TIMEOUT).onErrorReturn(0L).then(Mono.error(e)));
     }
 
     private Mono<Void> replay(ServerWebExchange exchange, String state, String hash) {
@@ -161,7 +196,10 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
             if (!p[1].equals(hash)) return reused(exchange);
             ServerHttpResponse res = exchange.getResponse();
             res.setStatusCode(HttpStatus.valueOf(Integer.parseInt(p[2])));
-            if (!p[3].isEmpty()) res.getHeaders().setContentType(MediaType.parseMediaType(p[3]));
+            if (!p[3].isEmpty()) {
+                String ctype = new String(Base64.getDecoder().decode(p[3]), StandardCharsets.UTF_8);
+                if (!ctype.isEmpty()) res.getHeaders().setContentType(MediaType.parseMediaType(ctype));
+            }
             res.getHeaders().add("Idempotent-Replay", "true");
             byte[] body = p[4].isEmpty() ? new byte[0] : Base64.getDecoder().decode(p[4]);
             return body.length == 0 ? res.setComplete() : res.writeWith(Mono.just(res.bufferFactory().wrap(body)));
@@ -178,8 +216,7 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
         return exchange.getPrincipal().ofType(Authentication.class)
                 .filter(a -> a instanceof JwtAuthenticationToken)
                 .map(a -> ((JwtAuthenticationToken) a).getToken().getSubject())
-                .switchIfEmpty(Mono.fromSupplier(() -> exchange.getRequest().getRemoteAddress() == null ? "anon"
-                        : exchange.getRequest().getRemoteAddress().getHostString()));
+                .switchIfEmpty(Mono.fromSupplier(() -> clientIpResolver.resolve(exchange)));
     }
 
     private Mono<Void> error(ServerWebExchange exchange, HttpStatus status, String code, String message, String retryAfter) {

@@ -43,8 +43,8 @@ public class ProfileController {
     public record ConfirmAvatarRequest(String objectKey) {}
 
     @org.springframework.web.bind.annotation.PostMapping("/api/users/me/avatar/upload-url")
-    public ProfileService.AvatarUpload avatarUploadUrl(@RequestBody AvatarRequest r) {
-        return profileService.requestAvatarUpload(r.fileName(), r.mimeType(), r.fileSize());
+    public ProfileService.AvatarUpload avatarUploadUrl(@AuthenticationPrincipal Jwt jwt, @RequestBody AvatarRequest r) {
+        return profileService.requestAvatarUpload(UUID.fromString(jwt.getSubject()), r.fileName(), r.mimeType(), r.fileSize());
     }
 
     @org.springframework.web.bind.annotation.PostMapping("/api/users/me/avatar/confirm")

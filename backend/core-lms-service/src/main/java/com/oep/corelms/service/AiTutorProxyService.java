@@ -115,10 +115,12 @@ public class AiTutorProxyService {
     private ResponseEntity<byte[]> execute(UUID courseId, UUID requestId, HttpMethod method,
                                            String suffix, Object body, UUID idempotencyKey, String assertion) {
         try {
+            String correlationId = org.slf4j.MDC.get("requestId");
             RestClient.RequestBodySpec request = client.method(method)
                     .uri(ROOT + courseId + "/" + suffix)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + assertion)
-                    .header("X-Request-Id", requestId.toString());
+                    .header("X-Request-Id", requestId.toString())
+                    .header("X-Correlation-Id", correlationId != null && !correlationId.isBlank() ? correlationId : requestId.toString());
             if (idempotencyKey != null) {
                 request.header("Idempotency-Key", idempotencyKey.toString());
             }

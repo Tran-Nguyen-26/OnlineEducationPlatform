@@ -29,6 +29,7 @@ public class AdminCoursePrerequisiteController {
     }
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public CoursePrerequisiteResponse add(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                            @Valid @RequestBody AddPrerequisiteRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -39,6 +40,7 @@ public class AdminCoursePrerequisiteController {
     }
 
     @DeleteMapping("/{prerequisiteCourseId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> remove(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                         @PathVariable UUID prerequisiteCourseId) {
         prerequisiteService.remove(courseId, prerequisiteCourseId);
