@@ -146,9 +146,17 @@ export interface CertificateResponse {
   certificateNumber: string
   issuedAt: string
   studentFullName: string | null
-  studentEmail: string
+  studentEmail?: string | null
   courseTitle: string
   subjectName: string
+  finalPercent?: number | null
+  revoked?: boolean
+  revocationReason?: string | null
+  signatureValid?: boolean
+  badgeKid?: string | null
+  openBadgeUrl?: string | null
+  openBadgeJson?: Record<string, unknown> | null
+  openBadgeJwt?: string | null
 }
 
 export interface BulkEnrollRowResult {
@@ -925,7 +933,7 @@ export interface CourseCompletionResponse {
   quizzes: number; attemptedQuizzes: number; assignments: number; submittedAssignments: number
   quizPercent: number | null; assignmentPercent: number | null; finalPercent: number | null
   passingPercent: number | null; passed: boolean | null; pendingGrading: number; waived: number; phase: CoursePhase
-  eligible: boolean; completed: boolean
+  eligible: boolean; completed: boolean; surveySubmitted?: boolean
 }
 
 export interface PendingEssay {
@@ -1084,4 +1092,138 @@ export interface OpsStatusResponse {
   examPanicMode?: boolean
   examPanicReason?: string | null
   examPanicSince?: string | null
+}
+
+// ---- Wave 4: Open Badges 3.0, CSAT/NPS Survey & Course Analytics ----
+
+export interface CourseSurveyDto {
+  id: string
+  csatScore: number
+  npsScore: number
+  comment: string | null
+  submittedAt: string
+}
+
+export interface CourseSurveyMeResponse {
+  submitted: boolean
+  eligible: boolean
+  survey: CourseSurveyDto | null
+}
+
+export interface CourseSurveySubmitRequest {
+  csatScore: number
+  npsScore: number
+  comment?: string | null
+}
+
+export interface CourseSurveySubmitResponse {
+  survey: CourseSurveyDto
+  completedNow: boolean
+  certificateNumber: string | null
+}
+
+export type MistakeExplanationSource = 'AI_GENERATED' | 'ADMIN_EDITED'
+
+export interface MistakeCacheEntry {
+  id: string
+  courseId: string
+  questionId: string
+  selectedOptionId: string
+  questionText?: string | null
+  selectedOptionText?: string | null
+  promptVersion: string
+  explanation: string
+  source: MistakeExplanationSource
+  hitCount: number
+  inputTokens?: number | null
+  outputTokens?: number | null
+  model?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface UpsertMistakeCacheRequest {
+  questionId: string
+  selectedOptionId: string
+  promptVersion?: string
+  explanation: string
+}
+
+export interface LessonDropOffItem {
+  lessonId: string
+  moduleTitle: string
+  lessonTitle: string
+  enrolledCount: number
+  startedCount: number
+  completedCount: number
+  avgWatchedPercent: number
+  completionRate: number
+  dropOffRate: number
+}
+
+export interface LearningGainBucket {
+  bucket: string
+  count: number
+}
+
+export interface CourseLearningGain {
+  pairedStudentCount: number
+  avgPrePercent: number | null
+  avgPostPercent: number | null
+  avgLearningGain: number | null
+  normalizedGain: number | null
+  distribution: LearningGainBucket[]
+}
+
+export interface LoMasteryItem {
+  learningOutcomeId: string
+  code: string
+  title: string
+  bloomLevel: BloomLevel
+  questionCount: number
+  answerCount: number
+  correctRate: number
+  masteryLevel: 'HIGH' | 'MEDIUM' | 'LOW'
+}
+
+export interface CourseSurveyCommentItem {
+  csatScore?: number
+  npsScore?: number
+  comment: string | null
+  submittedAt?: string
+}
+
+export interface CourseCsatNpsSummary {
+  responseCount: number
+  avgCsat: number | null
+  npsScore: number | null
+  promoters: number
+  passives: number
+  detractors: number
+  recentComments: (CourseSurveyCommentItem | string)[]
+}
+
+export interface CourseAnalyticsAiFinOps {
+  totalTurns: number
+  answeredTurns: number
+  abstainedTurns: number
+  fallbackTurns: number
+  inputTokens: number
+  outputTokens: number
+  estimatedCostUsd: number
+  avgLatencyMs?: number | null
+  p95LatencyMs?: number | null
+  mistakeCacheEntries: number
+  mistakeCacheHits: number
+  estimatedSavedTokens: number
+  daily?: { date: string; turns: number; inputTokens: number; outputTokens: number; estimatedCostUsd?: number }[]
+}
+
+export interface CourseAnalyticsResponse {
+  courseId?: string
+  lessonDropOff: LessonDropOffItem[]
+  learningGain: CourseLearningGain
+  loMasteryMap: LoMasteryItem[]
+  csatNps: CourseCsatNpsSummary
+  aiFinOps: CourseAnalyticsAiFinOps
 }

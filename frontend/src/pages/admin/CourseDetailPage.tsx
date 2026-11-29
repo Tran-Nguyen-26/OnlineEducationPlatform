@@ -11,6 +11,7 @@ import { ContentTab } from './course-detail/ContentTab'
 import { QuizzesTab } from './course-detail/QuizzesTab'
 import { AssignmentsTab } from './course-detail/AssignmentsTab'
 import { StudentsTab } from './course-detail/StudentsTab'
+import { AnalyticsTab } from './course-detail/AnalyticsTab'
 import { GradebookView } from '../../components/GradebookView'
 import { SessionsPanel } from '../../components/SessionsPanel'
 import { AnnouncementsPanel } from '../../components/AnnouncementsPanel'
@@ -24,6 +25,7 @@ const TABS = [
   { key: 'gradebook', label: 'Bảng điểm' },
   { key: 'sessions', label: 'Lịch học & điểm danh' },
   { key: 'announcements', label: 'Thông báo' },
+  { key: 'analytics', label: 'Phân tích' },
 ] as const
 
 type TabKey = (typeof TABS)[number]['key']
@@ -203,6 +205,7 @@ export function CourseDetailPage() {
       {tab === 'gradebook' && <GradebookView courseId={courseId} />}
       {tab === 'sessions' && <SessionsPanel courseId={courseId} staff={true} />}
       {tab === 'announcements' && <AnnouncementsPanel courseId={courseId} canPost />}
+      {tab === 'analytics' && <AnalyticsTab courseId={courseId} />}
     </div>
   )
 }
