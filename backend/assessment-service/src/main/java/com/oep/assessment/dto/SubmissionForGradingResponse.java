@@ -21,5 +21,10 @@ public record SubmissionForGradingResponse(
         BigDecimal score,
         String feedback,
         long version,
-        boolean anonymous) {
+        boolean anonymous,
+        UUID claimedBy,
+        String claimedByName,
+        Instant claimedAt,
+        Instant claimExpiresAt,
+        List<GradeRubricScoreItem> rubricScores) {
 }
