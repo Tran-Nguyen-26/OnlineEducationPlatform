@@ -1,8 +1,23 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { unzip } from 'fflate'
-import { AlertTriangle, CheckCircle2, FileArchive, FolderOpen, RefreshCw, Subtitles, Trash2, Upload } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  FileArchive,
+  FolderOpen,
+  RefreshCw,
+  Subtitles,
+  Trash2,
+  Upload,
+} from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
+import { SAMPLE_TREE_TEXT, downloadSampleCourseZip } from '../../../lib/sampleCourseZip'
 import { uploadWithProgress } from '../../../lib/uploadWithProgress'
 import type {
   ContentType,
@@ -138,6 +153,8 @@ export function ImportWorkbenchModal({
   const [zipWarning, setZipWarning] = useState<string | null>(null)
   const [parseError, setParseError] = useState<string | null>(null)
   const [extracting, setExtracting] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(true)
+  const [copiedSample, setCopiedSample] = useState(false)
 
   // Move unassigned item target
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({})
@@ -173,6 +190,17 @@ export function ImportWorkbenchModal({
     setStructureResult(null)
     setImportError(null)
     setParseError(null)
+    setGuideOpen(false)
+  }
+
+  async function handleCopySample() {
+    try {
+      await navigator.clipboard?.writeText(SAMPLE_TREE_TEXT)
+      setCopiedSample(true)
+      window.setTimeout(() => setCopiedSample(false), 2000)
+    } catch {
+      // Clipboard unavailable in restricted browser context
+    }
   }
 
   function handleFolderSelect(fileList: FileList | null) {
@@ -416,10 +444,61 @@ export function ImportWorkbenchModal({
   return (
     <Modal title="Import giáo trình từ thư mục / tệp ZIP" open={open} onClose={onClose} size="2xl">
       <div className="max-h-[78vh] space-y-4 overflow-y-auto pr-1">
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-          Cấu trúc chuẩn: <code className="font-semibold">01_Chuong_.../01_Bai_.../video.mp4</code>. Video và phụ đề{' '}
-          <code>.vtt</code>/<code>.srt</code> cùng tên trong bài học sẽ được tự động ghép cặp; các tệp hệ thống (
-          <code>__MACOSX</code>, <code>.DS_Store</code>) và tệp thực thi bị tự động loại bỏ.
+        <div className="rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+            <button
+              type="button"
+              onClick={() => setGuideOpen((v) => !v)}
+              className="flex items-center gap-1.5 font-semibold text-slate-800 hover:text-indigo-700"
+            >
+              {guideOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              Hướng dẫn đặt tên thư mục / file .ZIP
+            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => downloadSampleCourseZip()}
+              >
+                <Download size={14} /> Tải file ZIP mẫu
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => void handleCopySample()}
+              >
+                {copiedSample ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                {copiedSample ? 'Đã sao chép' : 'Sao chép cấu trúc mẫu'}
+              </Button>
+            </div>
+          </div>
+
+          {guideOpen && (
+            <div className="space-y-2.5 border-t border-slate-200 bg-white/80 px-3 py-3">
+              <pre className="overflow-x-auto rounded-md bg-slate-900 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
+                {SAMPLE_TREE_TEXT}
+              </pre>
+              <ol className="list-inside list-decimal space-y-1 text-slate-600">
+                <li>
+                  Dùng tiền tố số <code>01_</code>, <code>02_</code> ở tên Chương, Bài học và Tệp để hệ thống sắp xếp đúng thứ tự (hỗ trợ <code>01, 02, ..., 10</code>).
+                </li>
+                <li>
+                  Giữ đúng 3 tầng <code>Chương / Bài học / Tệp</code> (có thể bọc thêm 1 thư mục gốc tên khóa học); tệp nằm sai tầng sẽ vào khay <strong>Tệp chưa phân loại</strong> để bạn gán lại.
+                </li>
+                <li>
+                  Phụ đề <code>.vtt</code>/<code>.srt</code> đặt cạnh video có cùng tên gốc (ví dụ <code>01_bai_giang.mp4</code> ↔ <code>01_bai_giang.vtt</code> hoặc <code>.vi.srt</code>) sẽ tự động ghép cặp.
+                </li>
+                <li>
+                  Giới hạn: Video <code>.mp4/.mov/.webm/.mkv</code> ≤ 2 GB · Tài liệu <code>.pdf/.docx/.pptx</code> ≤ 20 MB · Phụ đề <code>.vtt/.srt</code> &amp; <code>.md/.json</code> ≤ 5 MB (tự bỏ <code>__MACOSX</code>, <code>.DS_Store</code> và chặn tệp thực thi).
+                </li>
+                <li>
+                  Nên giữ file <code>.zip</code> dưới 500 MB; với khóa học nhiều video dung lượng lớn hãy dùng <strong>Chọn thư mục</strong> để không cần nén.
+                </li>
+              </ol>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { unzipSync } from 'fflate'
 import { apiClient } from '../lib/apiClient'
+import { buildSampleCourseZip, downloadSampleCourseZip } from '../lib/sampleCourseZip'
+import { parseImportEntries } from '../pages/admin/course-detail/ContentTab'
+import { ImportWorkbenchModal } from '../pages/admin/course-detail/ImportWorkbenchModal'
 import { CataloguePage } from '../pages/student/CataloguePage'
 import { CourseViewerPage } from '../pages/student/CourseViewerPage'
 import { LessonView } from '../pages/student/learn/LessonView'
@@ -588,5 +592,43 @@ describe('Wave 2 frontend features', () => {
     fireEvent.change(screen.getByLabelText('Điểm tiêu chí Kiến trúc rõ ràng'), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Điểm tiêu chí Kiểm thử đầy đủ'), { target: { value: '3.5' } })
     expect(screen.getByDisplayValue('8.5')).toBeInTheDocument()
+  })
+
+  it('builds a valid sample course ZIP and exposes template download & naming guide in ImportWorkbenchModal', async () => {
+    const zipBytes = buildSampleCourseZip()
+    const unzipped = unzipSync(zipBytes)
+    const entries = Object.keys(unzipped)
+      .filter((p) => !p.endsWith('/'))
+      .map((path) => ({ path }))
+
+    const parsed = parseImportEntries(entries)
+    expect(parsed.modules).toHaveLength(2)
+    expect(parsed.modules[0].title).toBe('01_Chuong_1_Gioi_thieu')
+    expect(parsed.modules[0].lessons).toHaveLength(2)
+    expect(parsed.modules[1].lessons).toHaveLength(1)
+    expect(parsed.unassigned).toHaveLength(0)
+
+    const createObjectUrlSpy = vi.fn(() => 'blob:mock-sample')
+    const revokeObjectUrlSpy = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createObjectUrlSpy })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revokeObjectUrlSpy })
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    downloadSampleCourseZip()
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:mock-sample')
+
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [] })
+    render(
+      <QueryClientProvider client={makeClient()}>
+        <ImportWorkbenchModal courseId="c1" open onClose={() => {}} />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Hướng dẫn đặt tên thư mục / file .ZIP')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tải file ZIP mẫu' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sao chép cấu trúc mẫu' })).toBeInTheDocument()
+    expect(screen.getByText(/01_Chuong_1_Gioi_thieu/)).toBeInTheDocument()
   })
 })
