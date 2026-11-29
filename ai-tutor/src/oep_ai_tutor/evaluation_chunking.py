@@ -19,7 +19,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from oep_ai_tutor.embeddings import embedding_provider_from_env
-from oep_ai_tutor.evaluation import EvalCase, load_cases
+from oep_ai_tutor.evaluation import EvalCase, evidence_rank, load_cases
 from oep_ai_tutor.parsing import Passage, chunk_passages
 from oep_ai_tutor.retrieval import CURRENT_SOURCE
 
@@ -39,14 +39,17 @@ def score_questions(cases: list[EvalCase], queries: list[list[float]],
     if len(cases) != len(queries) or len(chunks) != len(vectors) or not chunks:
         raise ValueError("Cases, queries and chunks must align")
     ranks = []
+    case_hits = {}
     for case, query in zip(cases, queries, strict=True):
-        gold = {(item.content_id, item.page_number)
-                for item in case.relevant_evidence}
         ordered = sorted(range(len(chunks)),
                          key=lambda index: cosine(query, vectors[index]),
                          reverse=True)[:k]
-        rank = next((position for position, index in enumerate(ordered, 1)
-                     if (chunks[index][0], chunks[index][1]) in gold), None)
+        hits = [{"content_id": str(chunks[index][0]),
+                 "page_number": chunks[index][1],
+                 "score": round(cosine(query, vectors[index]), 6)}
+                for index in ordered]
+        case_hits[case.id] = hits
+        rank = evidence_rank(case, hits)
         ranks.append(rank)
     return {"recall_at_5": round(sum(rank is not None for rank in ranks) /
                                   len(ranks), 4),
@@ -54,8 +57,52 @@ def score_questions(cases: list[EvalCase], queries: list[list[float]],
                               len(ranks), 4),
             "case_ranks": {case.id: rank for case, rank in
                            zip(cases, ranks, strict=True)},
+            "case_hits": case_hits,
             "missed_case_ids": [case.id for case, rank in zip(cases, ranks, strict=True)
                                 if rank is None]}
+
+
+def rescore_saved(cases: list[EvalCase], previous: dict) -> dict:
+    """Rescore saved top-five hits against revised labels without provider calls."""
+    if not cases or any(case.category != "in_scope" for case in cases):
+        raise ValueError("Rescoring needs in-scope cases")
+    ids = {case.id for case in cases}
+    if (set(previous.get("case_questions", {})) != ids or
+            any(previous["case_questions"][case.id] != case.question for case in cases) or
+            str(cases[0].course_id) != previous.get("course_id") or
+            any(case.course_id != cases[0].course_id for case in cases)):
+        raise ValueError("Saved experiment and case questions differ")
+    versions = previous.get("source_versions", {})
+    for case in cases:
+        for gold in case.relevant_evidence:
+            if versions.get(str(gold.content_id)) != gold.version_number:
+                raise ValueError(f"Case {case.id} references a different source version")
+    variants = []
+    for variant in previous.get("variants", []):
+        hits = variant.get("case_hits", {})
+        if set(hits) != ids or any(
+                not isinstance(rows, list) or not rows or len(rows) > 5 or
+                any(not isinstance(row, dict) or row.get("content_id") not in versions or
+                    type(row.get("page_number")) is not int or row["page_number"] < 1
+                    for row in rows)
+                for rows in hits.values()):
+            raise ValueError("Saved experiment lacks valid per-case top-five hits")
+        ranks = {case.id: evidence_rank(case, hits[case.id]) for case in cases}
+        variants.append({**variant,
+                         "recall_at_5": round(sum(rank is not None for rank in ranks.values()) /
+                                              len(cases), 4),
+                         "mrr_at_5": round(sum(1 / rank if rank else 0
+                                               for rank in ranks.values()) / len(cases), 4),
+                         "case_ranks": ranks,
+                         "missed_case_ids": [case.id for case in cases
+                                             if ranks[case.id] is None]})
+    if not variants:
+        raise ValueError("Saved experiment has no variants")
+    return {**previous, "labels_reviewed": all(case.reviewed for case in cases),
+            "variants": variants,
+            "limitations": "Offline rescore of saved top-five hits; source versions match "
+                           "the dataset but current database freshness was not rechecked. "
+                           "No independent holdout."}
 
 
 def _source_pages(connection: psycopg.Connection, course_id: UUID,
@@ -132,6 +179,9 @@ def compare_chunk_sizes(cases: list[EvalCase], *, max_chars: tuple[int, ...],
     labels_reviewed = all(case.reviewed for case in cases)
     report = {"course_id": str(next(iter(courses))),
               "embedding_space": space_key, "cases": len(cases),
+              "case_questions": {case.id: case.question for case in cases},
+              "source_versions": {str(content_id): version
+                                  for content_id, version, _, _ in pages},
               "labels_reviewed": labels_reviewed,
               "source_pages": len(pages), "variants": variants,
               "limitations": "Local exhaustive cosine experiment on current page text; "
@@ -151,15 +201,29 @@ def main() -> None:
     parser.add_argument("--sizes", nargs="+", type=int, default=[1000, 1500, 3000])
     parser.add_argument("--overlap", type=int, default=200)
     parser.add_argument("--query-pause-seconds", type=float, default=1)
+    parser.add_argument("--rescore", type=Path,
+                        help="Rescore a saved top-five report without provider calls")
     args = parser.parse_args()
     cases = [case for case in load_cases(args.dataset)
              if case.category == "in_scope"]
-    report = compare_chunk_sizes(cases,
-                                 max_chars=tuple(args.sizes),
-                                 overlap_chars=args.overlap,
-                                 output=args.output,
-                                 query_pause_seconds=args.query_pause_seconds)
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.rescore:
+        report = rescore_saved(cases, json.loads(args.rescore.read_text(encoding="utf-8")))
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                               encoding="utf-8")
+    else:
+        report = compare_chunk_sizes(cases,
+                                     max_chars=tuple(args.sizes),
+                                     overlap_chars=args.overlap,
+                                     output=args.output,
+                                     query_pause_seconds=args.query_pause_seconds)
+    print(json.dumps({"output": str(args.output), "cases": report["cases"],
+                      "source_pages": report["source_pages"],
+                      "variants": [{key: variant[key] for key in
+                                    ("max_chars", "chunks", "embedding_seconds",
+                                     "recall_at_5", "mrr_at_5", "missed_case_ids")}
+                                   for variant in report["variants"]]},
+                     ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

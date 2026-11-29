@@ -113,16 +113,17 @@ indexed page text** at 1000, 1500 and 3000 characters, embed the variants with
 the configured provider, and rank the same in-scope questions in memory:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_chunking --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/chunk-size-comparison-reviewed.json
+uv run --locked python -m oep_ai_tutor.evaluation_chunking --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/chunk-size-comparison-expanded.json
+uv run --locked python -m oep_ai_tutor.evaluation_chunking --dataset evaluation/benchmark_80_draft.jsonl --rescore evaluation/runs/chunk-size-comparison-expanded.json --output evaluation/runs/chunk-size-comparison-expanded-rescored.json
 ```
 
 This reads M7 metadata and calls the embedding provider; it does not rewrite
 production vectors. It rejects gold pages whose indexed source version has
-changed and reports per-case ranks alongside aggregate scores. It measures
-evidence quality only, not pgvector latency. The saved reviewed report was
-rerun after the owner corrected `in-29` to PDF #15 page 9. Its saved scores
-predate the expanded relevance labels and require rescoring before comparison
-with the latest 40-case baseline.
+changed and reports per-case top-five hits, ranks and aggregate scores. The
+offline rescorer checks saved source versions and questions without provider
+calls. This measures evidence quality only, not pgvector latency. The previous
+report stored ranks only and cannot be rescored against expanded labels; the
+new live-provider comparison is in [CHUNK_SIZE_REVIEW.md](CHUNK_SIZE_REVIEW.md).
 
 For the N1 20,000-chunk database baseline, use the separate disposable-database
 runner and setup in [SCALE_BENCHMARK.md](SCALE_BENCHMARK.md). Its synthetic
