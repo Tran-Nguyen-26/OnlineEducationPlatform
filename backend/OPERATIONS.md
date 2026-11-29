@@ -25,10 +25,20 @@ Theo dõi và xử lý: **Admin → Vận hành** (`/admin/ops`, tự làm mới
 
 | Việc | Cách làm |
 |---|---|
-| Xem tồn đọng | `GET /api/admin/ops/status` → outbox pending/failed, độ tuổi cũ nhất, độ sâu hàng đợi, DLQ |
+| Xem tồn đọng | `GET /api/admin/ops/status` → outbox pending/failed, độ tuổi cũ nhất, độ sâu hàng đợi (`notificationQueue`, `deadLetterQueue`, `examSubmissionQueue`), trạng thái `examPanicMode` |
 | Gửi lại outbox lỗi | nút "Gửi lại" hoặc `POST /api/admin/ops/outbox/retry-failed` |
 | Phát lại DLQ | nút "Phát lại" hoặc `POST /api/admin/ops/dlq/replay?max=200` (sau khi đã sửa nguyên nhân) |
 | Cảnh báo | `monitoring/alerts.yml`: `OutboxBacklog` (>100 trong 5 phút), `DeadLetterQueueNotEmpty` |
+
+### 2b. Vận hành Kỳ thi Đồng loạt (`MASS_EXAM`), Pre-warm, `W01` & Exam Panic Mode (Wave 3)
+
+| Thành phần / Runbook | Chi tiết vận hành |
+|---|---|
+| Pre-warm đề thi (`exam:prewarm:*`) | Trước giờ thi `T_start`, Admin bấm Pre-warm hoặc gọi `POST /api/admin/quizzes/{quizId}/prewarm` để nạp đề công khai (`exam:prewarm:{quizId}`) và đáp án chấm (`exam:prewarm:key:{quizId}`, TTL 24h) vào Redis, giảm tải đọc DB khi 500 CCU vào phòng thi đồng loạt. |
+| Hàng đợi chấm thi `W01` (`oep.worker.exam-submission`) | `QuizAttemptService` đẩy `ExamSubmissionQueuedEvent` qua Outbox khi nộp `MASS_EXAM` (`202 Accepted`); `ExamSubmissionListener` (`4–8` consumer, prefetch `10`, Hikari pool `20`) chấm idempotent từ `exam:draft:{attemptId}` (fallback DB), dọn `active_exam:{userId}` và đẩy tin lỗi vào `oep.worker.exam-submission.dlq`. `MassExamAutoFinalizeScheduler` (`@SchedulerLock`, mỗi 15s) tự chốt các bài còn `IN_PROGRESS` sau `T_end + 30s` sang `AUTO_FINALIZED`. |
+| Exam Panic Mode (`system:exam-panic`) | Khi CPU/DB căng thẳng trong kỳ thi, Admin bật qua **Admin → Vận hành** (`/admin/ops`) hoặc `PUT /api/admin/ops/exam-panic` (`{ enabled, reason, ttlMinutes? }`, ghi `AuditLog(TOGGLE_EXAM_PANIC_MODE)`). `ExamPanicModeFilter` (`Ordered.HIGHEST_PRECEDENCE + 15`, cache 1s, fail-open nếu Redis lỗi) chỉ cho qua `/api/auth/**`, `/api/quizzes/**`, `/api/attempts/**`, `/api/admin/ops/**`, `/actuator/**` và `OPTIONS`; các route khác trả `503 EXAM_PANIC_MODE` + `Retry-After: 15`. |
+| Khóa chấm bài (`ClaimExpiryScheduler`) | `ClaimExpiryScheduler` (`@SchedulerLock`, mỗi 60s trong `assessment-service`) tự giải phóng các bản ghi `assignment_submissions` có `status = CLAIMED` đã quá `claim_expires_at` (30 phút không có heartbeat 5m) về `PENDING_REGRADE` hoặc `SUBMITTED`. |
+| Kiểm thử tải 500 CCU (`k6`) | Kịch bản `backend/loadtest/mass-exam-500.js`: nạp 500 tài khoản (`seed-users.sql -v n=500`), chạy `USERS=500 STUDENTS=500 loadtest/run.sh mass-exam-500` (login warmup → đồng loạt start trúng prewarm → `PUT /draft` → `0–10s` jitter → `200`/`202` submit + poll `/status`). Ngưỡng đạt: start/submit `p95 < 1.5s`, draft/status `p95 < 500ms`, `>= 99%` chấm xong, tỷ lệ lỗi `< 1%`. |
 
 ## 3. Sao lưu và phục hồi
 

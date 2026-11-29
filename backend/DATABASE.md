@@ -281,3 +281,15 @@ Wave 2 giữ nguyên bất biến `V1–V8` và bổ sung `V9__wave2_authoring_a
 | `lesson_completion_rules`, `lesson_progress` | `lesson_completion_rules` thêm `require_doc_read` (default `false`); `lesson_progress` thêm `watched_seconds`, `watched_buckets`, `doc_read_at`, `fast_tracked`, `fast_track_source_quiz_id`. | Lưu bucket 10s chống tua giả video, xác nhận đọc tài liệu và miễn Fast-track (`PRE_TEST >= 85%`). |
 | `messages` | Thêm `video_timestamp_seconds` (`integer`). | Gắn mốc thời gian video trong hỏi đáp theo bài học (`lesson_id != null`). |
 | `content_issue_flags` *(mới)* | `id`, `course_id`, `target_type` (`LESSON`/`LESSON_CONTENT`/`QUIZ`/`ASSIGNMENT`/`RUBRIC`), `target_id`, `reported_by`, `category`, `description`, `status` (`OPEN`/`IN_REVIEW`/`RESOLVED`/`DISMISSED`), `resolved_by`, `resolved_at`, `resolution_note`, `version`, `created_at`, `updated_at`. | Giáo viên báo sai sót nội dung/Rubric cho Admin xử lý và phản hồi qua Outbox. |
+
+## 10. Bổ sung Wave 3 (`V10__wave3_exam_essay_engine.sql`)
+
+Wave 3 giữ nguyên bất biến `V1–V9` và bổ sung `V10__wave3_exam_essay_engine.sql` với các bảng và cột sau:
+
+| Bảng | Thay đổi trong V10 | Mục đích |
+|---|---|---|
+| `quizzes` | Thêm `start_time` (`timestamptz`), `end_time` (`timestamptz`), `module_id` (FK `course_modules` `ON DELETE SET NULL`) + index `idx_quizzes_mass_exam_end(quiz_type, end_time)`. | Cửa sổ thi đồng loạt (`T_start`/`T_end` cho `MASS_EXAM`) và gắn phạm vi module cho `PRE_TEST`/`POST_TEST` (phục vụ Remediation 100% video module). |
+| `quiz_attempts`, `quiz_answers` | `quiz_attempts` thêm `interaction_timestamp`, `queued_at`; `QuizAttemptStatus` thêm `QUEUED`, `AUTO_FINALIZED`. `quiz_answers` thêm `interaction_timestamp`. | Theo dõi mốc tương tác cuối hợp lệ (`<= T_end`), thời điểm đưa vào hàng đợi `W01` (`202 Accepted`) và tự chốt `AUTO_FINALIZED` sau `T_end + 30s`. |
+| `assignment_submissions` | Thêm `claimed_by` (FK `users`), `claimed_at`, `claim_expires_at`, `lock_token` (`uuid`) + index `idx_assignment_submissions_status_claim_expires(status, claim_expires_at)`; `AssignmentStatus` thêm `CLAIMED`. | Khóa chấm bài nguyên tử 30 phút bền vững trên `DS-01` (hỗ trợ gia hạn 5m không tăng `@Version` và thu hồi tự động qua `ClaimExpiryScheduler`). |
+| `assignment_grade_rubric_scores` *(mới)* | `id`, `grade_id` (FK `assignment_grades` `ON DELETE CASCADE`), `criterion_id` (FK `assignment_rubric_criteria` `ON DELETE SET NULL`), `criterion_title`, `max_points`, `awarded_points`, `comment`, `position` + index `idx_grade_rubric_scores_grade(grade_id, position)`. | Snapshot điểm từng tiêu chí Rubric tại thời điểm chấm (bền vững ngay cả khi Admin sửa tiêu chí về sau). |
+| `submission_files` | Thêm `extracted_word_count` (`integer`), `extracted_char_count` (`integer`). | Lưu số từ Unicode & số ký tự đọc được sau khi kiểm tra PDFBox / DOCX text-searchable (`>= 50` từ & `>= 300` ký tự). |
