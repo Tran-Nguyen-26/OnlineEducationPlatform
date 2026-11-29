@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { GraduationCap, KeyRound, Search } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
 import type { MyEnrollmentResponse, StudentCourseResponse } from '../../types/api'
@@ -14,6 +14,7 @@ import { Modal } from '../../components/ui/Modal'
 export function CataloguePage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const coursesQuery = useQuery({
     queryKey: ['student', 'courses'],
     queryFn: () => apiClient.get<StudentCourseResponse[]>('/api/courses').then((r) => r.data),
@@ -25,6 +26,25 @@ export function CataloguePage() {
   const [waitlisted, setWaitlisted] = useState(false)
   const [search, setSearch] = useState('')
   const [subject, setSubject] = useState('')
+  const appliedDeepLinkRef = useRef<string | null>(null)
+
+  const deepCourseId = searchParams.get('courseId')
+  const deepCode = searchParams.get('code')
+
+  useEffect(() => {
+    if (!deepCourseId || !coursesQuery.data) return
+    const key = `${deepCourseId}:${deepCode ?? ''}`
+    if (appliedDeepLinkRef.current === key) return
+    const match = coursesQuery.data.find((c) => c.id === deepCourseId)
+    if (!match) return
+    appliedDeepLinkRef.current = key
+    if (!match.enrolled && !match.waitlisted && !match.completed) {
+      setEnrolling(match)
+      setCode((deepCode ?? '').toUpperCase())
+      setError(null)
+      setWaitlisted(false)
+    }
+  }, [deepCourseId, deepCode, coursesQuery.data])
 
   const enrollMutation = useMutation({
     mutationFn: () => apiClient.post<MyEnrollmentResponse>('/api/enrollments', { courseId: enrolling?.id, inviteCode: code }),
@@ -93,6 +113,11 @@ export function CataloguePage() {
             <h2 className="text-lg font-bold text-slate-900"><Link to={`/student/explore/${course.id}`} className="hover:text-indigo-600">{course.title}</Link></h2>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <PhaseBadge phase={course.phase} />
+              {course.archivedStatic && (
+                <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                  Lưu trữ tĩnh (ARCHIVED_STATIC)
+                </span>
+              )}
               {course.instructors.length > 0 && <span>GV: {course.instructors.join(', ')}</span>}
             </div>
             {course.description && <p className="mt-2 flex-1 text-sm text-slate-500">{course.description}</p>}

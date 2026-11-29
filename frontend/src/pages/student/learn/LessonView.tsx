@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock, Lock, PartyPopper } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock, Lock, PartyPopper, Sparkles } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import type { AssignmentResponseLike, FlatLesson } from './types'
-import type { StudentQuizResponse } from '../../../types/api'
+import type { ContentType, StudentQuizResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { CourseQaTab } from '../../../components/CourseQaTab'
 import { LessonContent } from './LessonContent'
+import type { VideoPlayerController } from './HlsVideo'
+import type { ArchivedQuotaInfo } from './useStreamHeartbeat'
 import { NotesPanel } from './NotesPanel'
 import { useVideoProgress } from './useVideoProgress'
 import { QuizRow } from '../course-viewer/QuizzesTab'
@@ -18,7 +20,7 @@ export function readingMinutes(lesson: FlatLesson) {
   return Math.max(1, Math.round(words / 200))
 }
 
-export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly }: {
+export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly, archived, onArchivedQuotaUpdate }: {
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
@@ -27,6 +29,8 @@ export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assign
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
+  archived?: boolean
+  onArchivedQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }) {
   if (lesson.locked) {
     return (
@@ -41,10 +45,23 @@ export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assign
       </article>
     )
   }
-  return <LessonBody courseId={courseId} lesson={lesson} prev={prev} next={next} onGo={onGo} quizzes={quizzes} assignments={assignments} readOnly={readOnly} />
+  return (
+    <LessonBody
+      courseId={courseId}
+      lesson={lesson}
+      prev={prev}
+      next={next}
+      onGo={onGo}
+      quizzes={quizzes}
+      assignments={assignments}
+      readOnly={readOnly}
+      archived={archived}
+      onArchivedQuotaUpdate={onArchivedQuotaUpdate}
+    />
+  )
 }
 
-function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly }: {
+function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly, archived, onArchivedQuotaUpdate }: {
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
@@ -53,23 +70,41 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
+  archived?: boolean
+  onArchivedQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [finished, setFinished] = useState(false)
   const completed = lesson.progressStatus === 'COMPLETED'
   const started = useRef<string | null>(null)
+  const videoControllerRef = useRef<VideoPlayerController | null>(null)
   const [livePercent, setLivePercent] = useState(0)
   const [elapsed, setElapsed] = useState(0)
-  const reportVideo = useVideoProgress(courseId, lesson.id, !readOnly)
-  const onVideoPercent = (p: number) => { setLivePercent((v) => Math.max(v, Math.floor(p))); reportVideo(p) }
+  const [localDocReadAt, setLocalDocReadAt] = useState<string | null>(lesson.docReadAt ?? null)
+  const hasUploadedVideo = lesson.contents.some((c) => c.contentType === 'VIDEO' || Boolean(c.mimeType?.startsWith('video/')))
+  const reportVideo = useVideoProgress(courseId, lesson.id, !readOnly, hasUploadedVideo)
+  const onVideoPercent = (p: number, contentType?: ContentType) => {
+    setLivePercent((v) => Math.max(v, Math.floor(p)))
+    reportVideo(p, contentType)
+  }
+  const handleVideoController = useCallback((ctrl: VideoPlayerController | null) => {
+    videoControllerRef.current = ctrl
+  }, [])
+  const getVideoTimestamp = useCallback(() => {
+    const ctrl = videoControllerRef.current
+    return ctrl ? Math.floor(ctrl.getCurrentTime()) : null
+  }, [])
+  const handleSeekTimestamp = useCallback((sec: number) => {
+    videoControllerRef.current?.seekTo(sec)
+  }, [])
 
   const progress = useMutation({
     mutationFn: (status: 'IN_PROGRESS' | 'COMPLETED') => apiClient.patch(`/api/lessons/${lesson.id}/progress`, { status }).then(() => status),
     onSuccess: (status) => {
       setError(null)
       queryClient.invalidateQueries({ queryKey: ['student', 'courses', courseId, 'outline'] })
-      queryClient.invalidateQueries({ queryKey: ['student', 'my-progress'] })
+      queryClient.invalidateQueries({ queryKey: ['student', 'progress'] })
       if (status === 'COMPLETED') {
         if (next) onGo(next.id)
         else setFinished(true)
@@ -77,6 +112,10 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
     },
     onError: (e) => setError(getApiErrorMessage(e)),
   })
+
+  useEffect(() => {
+    setLocalDocReadAt(lesson.docReadAt ?? null)
+  }, [lesson.id, lesson.docReadAt])
 
   // First visit marks the lesson IN_PROGRESS so the server starts counting time on it (completion rules, GAPS G2).
   useEffect(() => {
@@ -94,7 +133,9 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
   }, [lesson.id])
 
   const lessonQuizzes = quizzes.filter((q) => q.lessonId === lesson.id)
+  const requiredQuizzes = lessonQuizzes.filter((q) => q.quizType !== 'PRE_TEST')
   const lessonAssignments = assignments.filter((a) => a.lessonId === lesson.id)
+  const effectiveDocReadAt = lesson.docReadAt ?? localDocReadAt
 
   return (
     <article>
@@ -104,12 +145,40 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
       <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-500">
         <span className="flex items-center gap-1"><Clock size={14} /> ~{readingMinutes(lesson)} phút đọc</span>
         <span>{lesson.required ? 'Bài bắt buộc' : 'Bài tham khảo'}</span>
+        {lesson.fastTracked && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
+            <Sparkles size={12} /> Fast-Track (Pre-test ≥ 85%)
+          </span>
+        )}
         {completed && <span className="flex items-center gap-1 font-medium text-green-700"><CheckCircle2 size={14} /> Đã hoàn thành</span>}
       </div>
+      {lesson.fastTracked && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-xs text-teal-900">
+          <Sparkles size={16} className="mt-0.5 shrink-0 text-teal-700" />
+          <div>
+            <span className="font-semibold">Đã mở khóa Fast-Track (Pre-test ≥ 85%):</span> Bạn đã đạt từ 85% trở lên ở bài kiểm tra đầu vào — được miễn khóa tuần tự và yêu cầu phần trăm xem video cho bài học này.
+          </div>
+        </div>
+      )}
       {lesson.description && <p className="mt-5 text-lg leading-8 text-slate-600">{lesson.description}</p>}
 
       <div className="mt-4">
-        {lesson.contents.map((c, i) => <LessonContent key={c.id} content={c} lessonId={lesson.id} idPrefix={`c${i}`} onVideoPercent={onVideoPercent} />)}
+        {lesson.contents.map((c, i) => (
+          <LessonContent
+            key={c.id}
+            courseId={courseId}
+            content={c}
+            lessonId={lesson.id}
+            idPrefix={`c${i}`}
+            onVideoPercent={onVideoPercent}
+            requireDocRead={lesson.completionRequirement?.requireDocRead}
+            docReadAt={effectiveDocReadAt}
+            readOnly={readOnly}
+            onDocReadSuccess={setLocalDocReadAt}
+            onVideoController={handleVideoController}
+            onQuotaUpdate={onArchivedQuotaUpdate}
+          />
+        ))}
         {lesson.contents.length === 0 && <p className="mt-8 text-slate-400">Bài học này chưa có nội dung.</p>}
       </div>
 
@@ -117,8 +186,8 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
         <section className="mt-12">
           <h2 className="mb-3 text-xl font-semibold text-slate-900">Kiểm tra kiến thức</h2>
           <div className="space-y-3">
-            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} />)}
-            {lessonAssignments.map((a) => <AssignmentRow key={a.id} courseId={courseId} assignment={a as never} />)}
+            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} archived={archived} />)}
+            {lessonAssignments.map((a) => <AssignmentRow key={a.id} courseId={courseId} assignment={a as never} readOnly={readOnly} />)}
           </div>
         </section>
       )}
@@ -127,7 +196,14 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
 
       <section className="mt-12 border-t border-slate-200 pt-6">
         <h2 className="mb-2 text-base font-semibold text-slate-800">Hỏi đáp về bài học này</h2>
-        <CourseQaTab courseId={courseId} lessonId={lesson.id} compact readOnly={readOnly} />
+        <CourseQaTab
+          courseId={courseId}
+          lessonId={lesson.id}
+          compact
+          readOnly={readOnly}
+          getVideoTimestamp={hasUploadedVideo ? getVideoTimestamp : undefined}
+          onSeekTimestamp={hasUploadedVideo ? handleSeekTimestamp : undefined}
+        />
       </section>
 
 
@@ -136,7 +212,8 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
           lesson={lesson}
           elapsed={elapsed}
           livePercent={livePercent}
-          quizDone={lessonQuizzes.length === 0 || lessonQuizzes.every((q) => q.passed === true || (q.passed == null && q.attemptsUsed > 0))}
+          docReadAt={effectiveDocReadAt}
+          quizDone={requiredQuizzes.length === 0 || requiredQuizzes.every((q) => q.passed === true || (q.passed == null && q.attemptsUsed > 0))}
           assignmentDone={lessonAssignments.length === 0 || lessonAssignments.every((a) => a.submissionCount > 0)}
         />
       )}
@@ -173,15 +250,16 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
   )
 }
 
-function Requirements({ lesson, elapsed, livePercent, quizDone, assignmentDone }: {
-  lesson: FlatLesson; elapsed: number; livePercent: number; quizDone: boolean; assignmentDone: boolean
+function Requirements({ lesson, elapsed, livePercent, docReadAt, quizDone, assignmentDone }: {
+  lesson: FlatLesson; elapsed: number; livePercent: number; docReadAt: string | null; quizDone: boolean; assignmentDone: boolean
 }) {
   const r = lesson.completionRequirement!
   // Server measures time since the lesson was first opened; local counter is a conservative estimate of that.
   const seconds = Math.max(lesson.timeSpentSeconds, elapsed)
   const items: { ok: boolean; text: string }[] = []
   if (r.minimumTimeSeconds > 0) items.push({ ok: seconds >= r.minimumTimeSeconds, text: `Dành ít nhất ${r.minimumTimeSeconds} giây cho bài học (${Math.min(seconds, r.minimumTimeSeconds)}/${r.minimumTimeSeconds}s)` })
-  if (r.minVideoPercentage) { const w = Math.max(lesson.watchedPercent, livePercent); items.push({ ok: w >= r.minVideoPercentage, text: `Xem ít nhất ${r.minVideoPercentage}% video (hiện ${w}%)` }) }
+  if (r.minVideoPercentage && !lesson.fastTracked) { const w = Math.max(lesson.watchedPercent, livePercent); items.push({ ok: w >= r.minVideoPercentage, text: `Xem ít nhất ${r.minVideoPercentage}% video (hiện ${w}%)` }) }
+  if (r.requireDocRead) items.push({ ok: Boolean(docReadAt), text: 'Xác nhận đã đọc tài liệu bài học' })
   if (r.requireQuiz) items.push({ ok: quizDone, text: 'Làm quiz của bài học' })
   if (r.requireAssignment) items.push({ ok: assignmentDone, text: 'Nộp bài tập của bài học' })
   if (items.length === 0) return null

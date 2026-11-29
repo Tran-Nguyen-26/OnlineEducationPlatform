@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Paperclip } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { SubmissionForGradingResponse, TeacherAssignmentResponse } from '../../../types/api'
+import type { RubricCriterionResponse, SubmissionForGradingResponse, TeacherAssignmentResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Badge } from '../../../components/Badge'
@@ -11,15 +11,31 @@ function GradeForm({
   assignmentId,
   submission,
   maxScore,
+  rubric,
 }: {
   assignmentId: string
   submission: SubmissionForGradingResponse
   maxScore: number
+  rubric?: RubricCriterionResponse[]
 }) {
   const queryClient = useQueryClient()
   const [score, setScore] = useState(submission.score?.toString() ?? '')
   const [feedback, setFeedback] = useState(submission.feedback ?? '')
+  const [criterionScores, setCriterionScores] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
+
+  function handleCriterionChange(criterionId: string, val: string) {
+    setCriterionScores((prev) => {
+      const next = { ...prev, [criterionId]: val }
+      const total = Object.values(next).reduce((sum, v) => {
+        const n = Number(v)
+        return sum + (v.trim() !== '' && Number.isFinite(n) ? n : 0)
+      }, 0)
+      const hasAny = Object.values(next).some((v) => v.trim() !== '')
+      if (hasAny) setScore(String(Math.min(maxScore, total)))
+      return next
+    })
+  }
 
   const gradeMutation = useMutation({
     mutationFn: () =>
@@ -78,6 +94,37 @@ function GradeForm({
           ))}
         </ul>
       )}
+      {rubric && rubric.length > 0 && (
+        <div className="mb-3 rounded border border-slate-200 bg-white p-2.5">
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Chấm điểm theo tiêu chí Rubric
+          </div>
+          <div className="space-y-1.5">
+            {rubric.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0 flex-1">
+                  <span className="font-medium text-slate-800">{c.title}</span>
+                  {c.description && <span className="ml-1.5 text-slate-500">— {c.description}</span>}
+                </div>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={c.maxPoints}
+                    step={0.5}
+                    aria-label={`Điểm tiêu chí ${c.title}`}
+                    value={criterionScores[c.id] ?? ''}
+                    onChange={(e) => handleCriterionChange(c.id, e.target.value)}
+                    placeholder="0"
+                    className="h-7 w-16 rounded border border-slate-300 px-2 text-right text-xs"
+                  />
+                  <span className="text-slate-400">/{c.maxPoints}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="flex items-end gap-2">
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-600">Điểm (/{maxScore})</label>
@@ -103,6 +150,11 @@ function AssignmentRow({ assignment }: { assignment: TeacherAssignmentResponse }
     queryFn: () => apiClient.get<SubmissionForGradingResponse[]>(`/api/assignments/${assignment.id}/submissions`).then((r) => r.data),
     enabled: open,
   })
+  const rubricQuery = useQuery({
+    queryKey: ['assignment-rubric', assignment.id],
+    queryFn: () => apiClient.get<RubricCriterionResponse[]>(`/api/assignments/${assignment.id}/rubric`).then((r) => r.data),
+    enabled: open,
+  })
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -120,10 +172,33 @@ function AssignmentRow({ assignment }: { assignment: TeacherAssignmentResponse }
       </div>
       {open && (
         <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+          {rubricQuery.data && rubricQuery.data.length > 0 && (
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">Tiêu chí chấm điểm (Rubric)</div>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-1 pr-3 font-medium">Tiêu chí</th>
+                    <th className="py-1 pr-3 font-medium">Mô tả</th>
+                    <th className="py-1 text-right font-medium">Điểm tối đa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rubricQuery.data.map((c) => (
+                    <tr key={c.id} className="border-b border-slate-100 last:border-0">
+                      <td className="py-1 pr-3 font-medium text-slate-800">{c.title}</td>
+                      <td className="py-1 pr-3 text-slate-600">{c.description ?? '—'}</td>
+                      <td className="py-1 text-right font-semibold text-slate-800">{c.maxPoints}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {submissionsQuery.isLoading && <p className="text-sm text-slate-400">Đang tải...</p>}
           {submissionsQuery.data?.length === 0 && <p className="text-sm text-slate-400">Chưa có bài nộp nào.</p>}
           {submissionsQuery.data?.map((s) => (
-            <GradeForm key={s.submissionId} assignmentId={assignment.id} submission={s} maxScore={assignment.maxScore} />
+            <GradeForm key={s.submissionId} assignmentId={assignment.id} submission={s} maxScore={assignment.maxScore} rubric={rubricQuery.data} />
           ))}
         </div>
       )}

@@ -1,13 +1,16 @@
-import { useCallback, useRef } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { ExternalLink, FileText, Link2, Maximize2 } from 'lucide-react'
-import { apiClient } from '../../../lib/apiClient'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2, ExternalLink, FileText, Link2, Maximize2 } from 'lucide-react'
+import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import { Markdown } from '../../../lib/markdown'
-import type { OutlineContent, ViewUrlResponse } from '../../../types/api'
+import type { ContentType, OutlineContent, ViewUrlResponse } from '../../../types/api'
+import { Button } from '../../../components/ui/Button'
 import { YouTubePlayer } from './YouTubePlayer'
-import { HlsVideo } from './HlsVideo'
+import { HlsVideo, StreamQuotaBanners, type VideoPlayerController } from './HlsVideo'
 import { DynamicWatermark } from './DynamicWatermark'
-import { useStreamHeartbeat } from './useStreamHeartbeat'
+import { useStreamHeartbeat, type ArchivedQuotaInfo } from './useStreamHeartbeat'
+
+const DOC_CONTENT_TYPES = new Set<ContentType>(['TEXT', 'PDF', 'SLIDE', 'DOCUMENT', 'FILE'])
 
 function youtubeId(url: string): string | null {
   const m = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]{11})/)
@@ -23,17 +26,91 @@ function useViewUrl(contentId: string, enabled: boolean) {
   })
 }
 
+function DocReadConfirmBar({
+  lessonId,
+  courseId,
+  docReadAt,
+  readOnly,
+  onConfirmed,
+}: {
+  lessonId: string
+  courseId?: string
+  docReadAt?: string | null
+  readOnly?: boolean
+  onConfirmed?: (at: string) => void
+}) {
+  const queryClient = useQueryClient()
+  const [localConfirmedAt, setLocalConfirmedAt] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const effectiveDocReadAt = docReadAt ?? localConfirmedAt
+
+  const confirmMutation = useMutation({
+    mutationFn: () => apiClient.post<{ docReadAt?: string }>(`/api/lessons/${lessonId}/doc-read`),
+    onSuccess: (res) => {
+      setError(null)
+      const confirmedAt = res?.data?.docReadAt ?? new Date().toISOString()
+      setLocalConfirmedAt(confirmedAt)
+      onConfirmed?.(confirmedAt)
+      if (courseId) {
+        queryClient.invalidateQueries({ queryKey: ['student', 'courses', courseId, 'outline'] })
+      }
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
+  })
+
+  if (effectiveDocReadAt) {
+    return (
+      <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+        <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />
+        <span>Đã xác nhận đã đọc tài liệu ({new Date(effectiveDocReadAt).toLocaleString('vi-VN')})</span>
+      </div>
+    )
+  }
+
+  if (readOnly) return null
+
+  return (
+    <div className="mt-3">
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        disabled={confirmMutation.isPending}
+        onClick={() => confirmMutation.mutate()}
+      >
+        <CheckCircle2 size={14} />
+        {confirmMutation.isPending ? 'Đang xác nhận...' : 'Xác nhận đã đọc tài liệu'}
+      </Button>
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+    </div>
+  )
+}
+
 /** Renders one lesson block inline (like a docs page): markdown text, embedded video/PDF viewer, link cards, downloads. */
 export function LessonContent({
   content,
   idPrefix,
   onVideoPercent,
   lessonId,
+  courseId,
+  requireDocRead,
+  docReadAt,
+  readOnly,
+  onDocReadSuccess,
+  onVideoController,
+  onQuotaUpdate,
 }: {
   content: OutlineContent
   idPrefix: string
-  onVideoPercent: (percent: number) => void
+  onVideoPercent: (percent: number, contentType?: ContentType) => void
   lessonId?: string
+  courseId?: string
+  requireDocRead?: boolean
+  docReadAt?: string | null
+  readOnly?: boolean
+  onDocReadSuccess?: (docReadAt: string) => void
+  onVideoController?: (controller: VideoPlayerController | null) => void
+  onQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const fallbackVideoRef = useRef<HTMLVideoElement>(null)
@@ -42,23 +119,55 @@ export function LessonContent({
   const ready = hosted && content.uploadStatus === 'AVAILABLE'
   const view = useViewUrl(content.id, ready)
 
-  const handleTakenOver = useCallback(() => {
+  const handlePauseFallback = useCallback(() => {
     fallbackVideoRef.current?.pause()
   }, [])
 
   const isVideo = content.contentType === 'VIDEO' || Boolean(content.mimeType?.startsWith('video/'))
+  const url = view.data?.viewUrl
+  const hlsPath = view.data?.hlsUrl ?? null
   const fallbackHeartbeat = useStreamHeartbeat({
     lessonId,
     contentId: content.id,
-    enabled: Boolean(lessonId && ready && isVideo && view.data?.viewUrl && !view.data?.hlsUrl),
-    onTakenOver: handleTakenOver,
+    enabled: Boolean(lessonId && ready && isVideo && url && !hlsPath),
+    onTakenOver: handlePauseFallback,
+    onQuotaExceeded: handlePauseFallback,
+    onQuotaUpdate,
   })
+
+  useEffect(() => {
+    if (!url || !isVideo || hlsPath || !onVideoController) return
+    const controller: VideoPlayerController = {
+      getCurrentTime: () => fallbackVideoRef.current?.currentTime ?? 0,
+      seekTo: (seconds: number) => {
+        const video = fallbackVideoRef.current
+        if (!video) return
+        const raw = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
+        const target = video.duration > 0 ? Math.min(raw, video.duration) : raw
+        maxSeenRef.current = Math.max(maxSeenRef.current, target)
+        video.currentTime = target
+      },
+    }
+    onVideoController(controller)
+    return () => onVideoController(null)
+  }, [url, isVideo, hlsPath, onVideoController])
+
+  const showDocRead = Boolean(lessonId && requireDocRead && DOC_CONTENT_TYPES.has(content.contentType))
 
   if (content.contentType === 'TEXT') {
     return (
       <section>
         {content.title && <h2 className="mt-8 mb-2 text-xl font-semibold text-slate-900">{content.title}</h2>}
         <Markdown text={content.textContent ?? ''} idPrefix={idPrefix} />
+        {showDocRead && lessonId && (
+          <DocReadConfirmBar
+            lessonId={lessonId}
+            courseId={courseId}
+            docReadAt={docReadAt}
+            readOnly={readOnly}
+            onConfirmed={onDocReadSuccess}
+          />
+        )}
       </section>
     )
   }
@@ -69,7 +178,7 @@ export function LessonContent({
       <section className="my-6">
         {content.title && <h3 className="mb-2 font-semibold text-slate-900">{content.title}</h3>}
         {ytId ? (
-          <YouTubePlayer videoId={ytId} onPercent={onVideoPercent} />
+          <YouTubePlayer videoId={ytId} onPercent={(p) => onVideoPercent(p, 'LINK')} />
         ) : (
           <a href={content.externalUrl} target="_blank" rel="noreferrer noopener" className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400">
             <Link2 size={18} className="text-slate-400" />
@@ -84,8 +193,6 @@ export function LessonContent({
   if (!ready) {
     return <p className="my-6 rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-400">{content.title ?? 'Tài liệu'} — nội dung đang được chuẩn bị...</p>
   }
-  const url = view.data?.viewUrl
-  const hlsPath = view.data?.hlsUrl ?? null
   const subtitleUrl = view.data?.subtitleUrl ?? null
   const watermarkText = view.data?.watermarkText ?? null
   const isPdf = content.contentType === 'PDF' || content.mimeType === 'application/pdf'
@@ -98,11 +205,13 @@ export function LessonContent({
         <HlsVideo
           hlsPath={hlsPath}
           fallbackUrl={url}
-          onPercent={onVideoPercent}
+          onPercent={(p) => onVideoPercent(p, content.contentType)}
           subtitleUrl={subtitleUrl}
           watermarkText={watermarkText}
           lessonId={lessonId}
           contentId={content.id}
+          onControllerReady={onVideoController}
+          onQuotaUpdate={onQuotaUpdate}
         />
       )}
       {url && isVideo && !hlsPath && (
@@ -119,7 +228,7 @@ export function LessonContent({
             onTimeUpdate={(e) => {
               const v = e.currentTarget
               if (v.currentTime > maxSeenRef.current) maxSeenRef.current = v.currentTime
-              if (v.duration > 0) onVideoPercent((v.currentTime / v.duration) * 100)
+              if (v.duration > 0) onVideoPercent((v.currentTime / v.duration) * 100, content.contentType)
             }}
             onSeeking={(e) => {
               const v = e.currentTarget
@@ -127,7 +236,7 @@ export function LessonContent({
             }}
             onEnded={() => {
               fallbackHeartbeat.stop()
-              onVideoPercent(100)
+              onVideoPercent(100, content.contentType)
             }}
           >
             {subtitleUrl && <track kind="subtitles" src={subtitleUrl} srcLang="vi" label="Tiếng Việt" default />}
@@ -148,7 +257,14 @@ export function LessonContent({
           >
             <Maximize2 size={14} />
           </button>
-          {fallbackHeartbeat.takenOver && (
+          <StreamQuotaBanners
+            quotaWarning={fallbackHeartbeat.archivedQuotaWarning}
+            watchedSeconds={fallbackHeartbeat.archivedMonthlyWatchedSeconds}
+            limitSeconds={fallbackHeartbeat.archivedMonthlyLimitSeconds}
+            quotaExceeded={fallbackHeartbeat.quotaExceeded}
+            quotaExceededMessage={fallbackHeartbeat.quotaExceededMessage}
+          />
+          {fallbackHeartbeat.takenOver && !fallbackHeartbeat.quotaExceeded && (
             <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/85 p-6 text-center text-white">
               <p className="mb-3 max-w-md text-sm font-medium">
                 Video đã tạm dừng vì tài khoản của bạn vừa phát video trên một thiết bị hoặc cửa sổ khác.
@@ -179,6 +295,15 @@ export function LessonContent({
         <a href={url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:underline">
           <ExternalLink size={12} /> Mở trong tab mới{content.fileName ? ` (${content.fileName})` : ''}
         </a>
+      )}
+      {showDocRead && lessonId && (
+        <DocReadConfirmBar
+          lessonId={lessonId}
+          courseId={courseId}
+          docReadAt={docReadAt}
+          readOnly={readOnly}
+          onConfirmed={onDocReadSuccess}
+        />
       )}
     </section>
   )
