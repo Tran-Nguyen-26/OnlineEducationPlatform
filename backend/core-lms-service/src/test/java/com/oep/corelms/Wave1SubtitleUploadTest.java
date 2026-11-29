@@ -81,13 +81,13 @@ class Wave1SubtitleUploadTest {
         var m = moduleService.create(c.id(), new CreateModuleRequest("M1", "D", 0));
         var l = lessonService.create(m.id(), new CreateLessonRequest("L1", "D", 0, true));
         var video = contentService.create(l.id(), root.getId(), new CreateLessonContentRequest(ContentType.VIDEO, "Video 1", 0, null, null));
-        courseService.updateStatus(c.id(), CourseLifecycleStatus.PUBLISHED);
 
-        // Prepare video as AVAILABLE
+        // Prepare video as AVAILABLE before publishing (Layer 1 publish validation requires >=1 AVAILABLE content)
         var entity = lessonContents.findById(video.id()).orElseThrow();
         entity.setObjectKey("lesson-contents/" + video.id() + "/video.mp4");
         entity.setUploadStatus(UploadStatus.AVAILABLE);
         lessonContents.save(entity);
+        courseService.updateStatus(c.id(), CourseLifecycleStatus.PUBLISHED);
 
         var courseEntity = courses.getReferenceById(c.id());
         var ic = new CourseInviteCode(); ic.setCourse(courseEntity); ic.setCode("VTT-" + UUID.randomUUID().toString().substring(0, 6)); ic.setCreatedBy(root);
