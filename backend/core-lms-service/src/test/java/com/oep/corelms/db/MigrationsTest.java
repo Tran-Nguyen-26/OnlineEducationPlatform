@@ -29,7 +29,7 @@ class MigrationsTest {
                 .load();
         var result = flyway.migrate();
         assertTrue(result.success);
-        assertEquals("9", flyway.info().current().getVersion().getVersion(), "latest migration is V9");
+        assertEquals("10", flyway.info().current().getVersion().getVersion(), "latest migration is V10");
 
         try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              Statement s = c.createStatement()) {
@@ -56,7 +56,15 @@ class MigrationsTest {
             assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'lesson_completion_rules' and column_name = 'require_doc_read'"));
             assertEquals(5, scalar(s, "select count(*) from information_schema.columns where table_name = 'lesson_progress' and column_name in ('watched_seconds','watched_buckets','doc_read_at','fast_tracked','fast_track_source_quiz_id')"));
             assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'messages' and column_name = 'video_timestamp_seconds'"));
-            assertTrue(scalar(s, "select count(*) from information_schema.tables where table_schema = 'public'") >= 54);
+            // V10 assertions
+            assertEquals(1, scalar(s, "select count(*) from information_schema.tables where table_name = 'assignment_grade_rubric_scores'"));
+            assertEquals(8, scalar(s, "select count(*) from information_schema.columns where table_name = 'assignment_grade_rubric_scores' and column_name in ('id','grade_id','criterion_id','criterion_title','max_points','awarded_points','comment','position')"));
+            assertEquals(3, scalar(s, "select count(*) from information_schema.columns where table_name = 'quizzes' and column_name in ('start_time','end_time','module_id')"));
+            assertEquals(2, scalar(s, "select count(*) from information_schema.columns where table_name = 'quiz_attempts' and column_name in ('interaction_timestamp','queued_at')"));
+            assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'quiz_answers' and column_name = 'interaction_timestamp'"));
+            assertEquals(4, scalar(s, "select count(*) from information_schema.columns where table_name = 'assignment_submissions' and column_name in ('claimed_by','claimed_at','claim_expires_at','lock_token')"));
+            assertEquals(2, scalar(s, "select count(*) from information_schema.columns where table_name = 'submission_files' and column_name in ('extracted_word_count','extracted_char_count')"));
+            assertTrue(scalar(s, "select count(*) from information_schema.tables where table_schema = 'public'") >= 55);
 
             // Verify partial unique index rejects creating a second root admin
             s.executeUpdate("INSERT INTO users (id, email, role, account_status, is_root_admin, created_at, updated_at) " +

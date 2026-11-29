@@ -310,6 +310,9 @@ export interface QuizResponse {
   randomQuestionCount: number | null
   quizType?: QuizType
   weightPercent?: number | null
+  startTime?: string | null
+  endTime?: string | null
+  moduleId?: string | null
 }
 
 export type QuestionType = 'TRUE_FALSE' | 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'KEYWORD_FILL' | 'ESSAY'
@@ -494,6 +497,12 @@ export interface StudentQuizResponse {
   bestScore: number | null
   quizType?: QuizType
   weightPercent?: number | null
+  startTime?: string | null
+  endTime?: string | null
+  lateEntryCutoff?: string | null
+  remediationRequired?: boolean
+  remediationVideoPercent?: number | null
+  cooldownUntil?: string | null
 }
 
 export interface QuestionForAttempt {
@@ -505,6 +514,16 @@ export interface QuestionForAttempt {
   options: { id: string; optionText: string; position: number }[]
 }
 
+export interface DraftAnswerPayload {
+  questionId: string
+  selectedOptionId?: string | null
+  selectedOptionIds?: string[] | null
+  textAnswer?: string | null
+  keywordAnswer?: string | null
+  interactionTimestamp: string
+  clientSeq: number
+}
+
 export interface StartAttemptResponse {
   attemptId: string
   attemptNumber: number
@@ -512,9 +531,14 @@ export interface StartAttemptResponse {
   timeLimitSeconds: number | null
   remainingSeconds?: number | null
   questions: QuestionForAttempt[]
+  quizType?: QuizType
+  serverTime?: string | null
+  endsAt?: string | null
+  graceSeconds?: number | null
+  draftAnswers?: DraftAnswerPayload[]
 }
 
-export type QuizAttemptStatus = 'IN_PROGRESS' | 'SUBMITTED' | 'TIMED_OUT' | 'GRADED'
+export type QuizAttemptStatus = 'IN_PROGRESS' | 'QUEUED' | 'SUBMITTED' | 'TIMED_OUT' | 'AUTO_FINALIZED' | 'GRADED'
 
 export interface AttemptSummaryResponse {
   attemptId: string
@@ -533,6 +557,25 @@ export interface AttemptResultResponse {
   score: number | null
   questionResults: { questionId: string; correct: boolean | null; awardedScore: number | null }[]
   pendingManual: number
+  queued?: boolean
+  socraticHints?: string[]
+}
+
+export interface SyncDraftRequest {
+  interactionTimestamp: string
+  answers: DraftAnswerPayload[]
+}
+
+export interface SyncDraftResponse {
+  attemptId: string
+  syncedCount: number
+  syncedAt: string
+}
+
+export interface AttemptStatusResponse {
+  attemptId: string
+  status: QuizAttemptStatus
+  result?: AttemptResultResponse | null
 }
 
 export interface StudentAssignmentResponse {
@@ -559,9 +602,29 @@ export interface SubmissionFileResponse {
   fileType: string | null
   fileSize: number
   uploadStatus: UploadStatus
+  extractedWordCount?: number | null
+  extractedCharCount?: number | null
 }
 
-export type AssignmentSubmissionStatus = 'SUBMITTED' | 'PENDING_REGRADE' | 'GRADED'
+export type AssignmentSubmissionStatus = 'SUBMITTED' | 'CLAIMED' | 'PENDING_REGRADE' | 'GRADED'
+
+export interface GradeRubricScoreItem {
+  criterionId?: string | null
+  criterionTitle: string
+  maxPoints: number
+  awardedPoints: number
+  comment?: string | null
+  position?: number
+}
+
+export interface ClaimSubmissionResponse {
+  submissionId: string
+  claimedBy: string
+  claimedAt: string
+  claimExpiresAt: string
+  lockToken: string
+  version: number
+}
 
 export interface MySubmissionResponse {
   id: string
@@ -573,6 +636,11 @@ export interface MySubmissionResponse {
   files: SubmissionFileResponse[]
   score: number | null
   feedback: string | null
+  claimedBy?: string | null
+  claimedByName?: string | null
+  claimedAt?: string | null
+  claimExpiresAt?: string | null
+  rubricScores?: GradeRubricScoreItem[]
 }
 
 // ---- Teacher-facing ----
@@ -656,6 +724,11 @@ export interface SubmissionForGradingResponse {
   feedback: string | null
   version: number
   anonymous: boolean
+  claimedBy?: string | null
+  claimedByName?: string | null
+  claimedAt?: string | null
+  claimExpiresAt?: string | null
+  rubricScores?: GradeRubricScoreItem[]
 }
 
 // ---- Shared (Q&A) ----
@@ -721,6 +794,11 @@ export interface PendingGradingResponse {
   late: boolean
   submittedAt: string
   anonymous?: boolean
+  claimedBy?: string | null
+  claimedByName?: string | null
+  claimedAt?: string | null
+  claimExpiresAt?: string | null
+  rubricScores?: GradeRubricScoreItem[]
 }
 
 export interface TeacherDashboardResponse {
@@ -859,6 +937,9 @@ export interface AppealResponse {
   id: string; targetType: 'ASSIGNMENT_SUBMISSION' | 'QUIZ_ATTEMPT'; targetId: string; targetTitle: string; courseId: string; courseTitle: string
   studentName: string; studentEmail: string | null; reason: string; status: 'OPEN' | 'ACCEPTED' | 'REJECTED'; response: string | null
   createdAt: string; resolvedAt: string | null; anonymous?: boolean
+  deltaPercent?: number | null
+  highDeltaAlert?: boolean
+  canResolve?: boolean
 }
 export interface CourseOverview {
   id: string; title: string; description: string | null; subjectName: string; feeAmount: number | null; learningMode: LearningMode
@@ -991,4 +1072,16 @@ export interface StreamHeartbeatResponse {
   archivedMonthlyWatchedSeconds?: number | null
   archivedMonthlyLimitSeconds?: number | null
   archivedQuotaWarning?: boolean
+}
+
+// ---- Wave 3: Exam & Essay Engine ----
+
+export interface OpsStatusResponse {
+  outbox: { pending: number; failed: number }
+  notificationQueue: number
+  deadLetterQueue: number
+  examSubmissionQueue?: number
+  examPanicMode?: boolean
+  examPanicReason?: string | null
+  examPanicSince?: string | null
 }

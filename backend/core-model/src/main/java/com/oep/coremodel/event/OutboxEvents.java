@@ -61,4 +61,17 @@ public final class OutboxEvents {
         }
         return o;
     }
+
+    public static OutboxEvent examSubmission(ExamSubmissionQueuedEvent event, ObjectMapper mapper) {
+        OutboxEvent o = new OutboxEvent();
+        o.setAggregateType("QUIZ_ATTEMPT");
+        o.setAggregateId(event.attemptId());
+        o.setEventType(com.oep.coremodel.constant.MessagingConstants.RK_EXAM_SUBMISSION);
+        try {
+            o.setPayload(mapper.writeValueAsString(event));
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot serialise exam submission event", e);
+        }
+        return o;
+    }
 }

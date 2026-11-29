@@ -2,6 +2,7 @@ package com.oep.coremodel.entity.quiz;
 
 import com.oep.coremodel.entity.BaseEntity;
 import com.oep.coremodel.entity.course.Course;
+import com.oep.coremodel.entity.course.CourseModule;
 import com.oep.coremodel.entity.course.Lesson;
 import com.oep.coremodel.entity.identity.User;
 import jakarta.persistence.*;
@@ -21,7 +22,14 @@ import java.util.UUID;
 @Getter
 @Setter
 @Entity
-@Table(name = "quizzes", indexes = {@Index(name = "idx_quizzes_course_id", columnList = "course_id"), @Index(name = "idx_quizzes_lesson_id", columnList = "lesson_id")})
+@Table(
+        name = "quizzes",
+        indexes = {
+                @Index(name = "idx_quizzes_course_id", columnList = "course_id"),
+                @Index(name = "idx_quizzes_lesson_id", columnList = "lesson_id"),
+                @Index(name = "idx_quizzes_mass_exam_end", columnList = "quiz_type, end_time")
+        }
+)
 public class Quiz extends BaseEntity {
     @jakarta.persistence.Version
     @Column(name = "version", nullable = false)
@@ -35,6 +43,10 @@ public class Quiz extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "lesson_id", nullable = true)
     private Lesson lesson;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "module_id", nullable = true)
+    private CourseModule module;
 
     @Column(name = "title", nullable = false, length = 255)
     private String title;
@@ -50,6 +62,12 @@ public class Quiz extends BaseEntity {
 
     @Column(name = "deadline", nullable = true)
     private Instant deadline;
+
+    @Column(name = "start_time", nullable = true)
+    private Instant startTime;
+
+    @Column(name = "end_time", nullable = true)
+    private Instant endTime;
 
     @Column(name = "max_attempts", nullable = false)
     private int maxAttempts = 1;

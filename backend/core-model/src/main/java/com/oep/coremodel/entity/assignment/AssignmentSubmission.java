@@ -2,6 +2,7 @@ package com.oep.coremodel.entity.assignment;
 
 import com.oep.coremodel.entity.BaseEntity;
 import com.oep.coremodel.entity.enrollment.Enrollment;
+import com.oep.coremodel.entity.identity.User;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -19,7 +20,14 @@ import java.util.UUID;
 @Getter
 @Setter
 @Entity
-@Table(name = "assignment_submissions", uniqueConstraints = {@UniqueConstraint(name = "uq_assignment_submissions_assignment_id_enrollment_id", columnNames = {"assignment_id", "enrollment_id"})}, indexes = {@Index(name = "idx_assignment_submissions_assignment_id_submitted_at", columnList = "assignment_id, submitted_at")})
+@Table(
+        name = "assignment_submissions",
+        uniqueConstraints = {@UniqueConstraint(name = "uq_assignment_submissions_assignment_id_enrollment_id", columnNames = {"assignment_id", "enrollment_id"})},
+        indexes = {
+                @Index(name = "idx_assignment_submissions_assignment_id_submitted_at", columnList = "assignment_id, submitted_at"),
+                @Index(name = "idx_assignment_submissions_status_claim_expires", columnList = "status, claim_expires_at")
+        }
+)
 public class AssignmentSubmission extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -46,8 +54,25 @@ public class AssignmentSubmission extends BaseEntity {
     @Column(name = "is_late", nullable = false)
     private boolean late = false;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "claimed_by", nullable = true)
+    private User claimedBy;
+
+    @Column(name = "claimed_at", nullable = true)
+    private Instant claimedAt;
+
+    @Column(name = "claim_expires_at", nullable = true)
+    private Instant claimExpiresAt;
+
+    @Column(name = "lock_token", nullable = true)
+    private UUID lockToken;
+
     /** Optimistic lock: two instructors grading the same submission at once no longer overwrite each other silently. */
     @jakarta.persistence.Version
     @Column(name = "version", nullable = false)
     private long version;
+
+    public boolean isClaimActive(Instant now) {
+        return status == AssignmentStatus.CLAIMED && claimExpiresAt != null && claimExpiresAt.isAfter(now);
+    }
 }
