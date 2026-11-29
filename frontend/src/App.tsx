@@ -23,6 +23,7 @@ import { ReportsPage } from './pages/admin/ReportsPage'
 import { BroadcastPage } from './pages/admin/BroadcastPage'
 import { PrivacyRequestsPage } from './pages/admin/PrivacyRequestsPage'
 import { UserDetailPage } from './pages/admin/UserDetailPage'
+import { ContentFlagsPage } from './pages/admin/ContentFlagsPage'
 import { StudentLayout } from './layouts/StudentLayout'
 import { CourseOverviewPage } from './pages/student/CourseOverviewPage'
 import { CataloguePage } from './pages/student/CataloguePage'
@@ -81,6 +82,7 @@ function App() {
           <Route path="subjects" element={<SubjectsPage />} />
           <Route path="courses" element={<CoursesPage />} />
           <Route path="courses/:courseId" element={<CourseDetailPage />} />
+          <Route path="content-flags" element={<ContentFlagsPage />} />
           <Route path="teachers" element={<TeachersPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="users/:userId" element={<UserDetailPage />} />

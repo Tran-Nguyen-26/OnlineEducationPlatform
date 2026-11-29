@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { Bell, BookOpen, GraduationCap, LayoutDashboard, LogOut, Menu, Activity, BarChart3, ClipboardCheck, Megaphone, Receipt, ScrollText, ShieldCheck, User, Users as UsersIcon } from 'lucide-react'
+import { Bell, BookOpen, Flag, GraduationCap, LayoutDashboard, LogOut, Menu, Activity, BarChart3, ClipboardCheck, Megaphone, Receipt, ScrollText, ShieldCheck, User, Users as UsersIcon } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { cn } from '../lib/cn'
 import { NotificationBell } from '../components/NotificationBell'
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { to: '/admin', label: 'Tổng quan', icon: LayoutDashboard, end: true },
   { to: '/admin/subjects', label: 'Lĩnh vực', icon: BookOpen },
   { to: '/admin/courses', label: 'Khóa học', icon: GraduationCap },
+  { to: '/admin/content-flags', label: 'Báo lỗi nội dung', icon: Flag },
   { to: '/admin/teachers', label: 'Giáo viên', icon: UsersIcon },
   { to: '/admin/users', label: 'Người dùng', icon: UsersIcon },
   { to: '/admin/privacy-requests', label: 'Yêu cầu xóa dữ liệu', icon: ShieldCheck },

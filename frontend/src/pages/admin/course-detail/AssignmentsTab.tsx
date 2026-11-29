@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ListOrdered, Pencil, Plus, Trash2 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { AssignmentResponse, CourseContentResponse } from '../../../types/api'
+import type { AssignmentResponse, CourseContentResponse, RubricCriterionResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
@@ -12,6 +12,13 @@ function toDatetimeLocal(iso: string | null): string {
   const d = new Date(iso)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+interface RubricDraft {
+  id: string
+  title: string
+  description: string
+  maxPoints: string
 }
 
 export function AssignmentsTab({ courseId }: { courseId: string }) {
@@ -33,6 +40,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   const [instructions, setInstructions] = useState('')
   const [deadline, setDeadline] = useState('')
   const [maxScore, setMaxScore] = useState('100')
+  const [weightPercent, setWeightPercent] = useState('')
   const [maxSubmissions, setMaxSubmissions] = useState('1')
   const [allowLateSubmission, setAllowLateSubmission] = useState(false)
   const [allowText, setAllowText] = useState(true)
@@ -47,10 +55,12 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
     setInstructions('')
     setDeadline('')
     setMaxScore('100')
+    setWeightPercent('')
     setMaxSubmissions('1')
     setAllowLateSubmission(false)
     setAllowText(true)
     setAllowFiles(true)
+    setBlindGrading(true)
     setError(null)
   }
 
@@ -61,6 +71,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
     setInstructions(assignment.instructions ?? '')
     setDeadline(toDatetimeLocal(assignment.deadline))
     setMaxScore(String(assignment.maxScore))
+    setWeightPercent(assignment.weightPercent != null ? String(assignment.weightPercent) : '')
     setMaxSubmissions(String(assignment.maxSubmissions))
     setAllowLateSubmission(assignment.allowLateSubmission)
     setAllowText(assignment.allowText)
@@ -80,12 +91,18 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
     allowFiles,
     blindGrading,
     maxScore: Number(maxScore) || 100,
+    weightPercent: weightPercent !== '' ? Number(weightPercent) : null,
   })
+
+  const invalidateAssignments = () => {
+    queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'assignments'] })
+    queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'publish-validation'] })
+  }
 
   const createMutation = useMutation({
     mutationFn: () => apiClient.post(`/api/admin/courses/${courseId}/assignments`, payload()),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'assignments'] })
+      invalidateAssignments()
       setEditing(null)
     },
     onError: (err) => setError(getApiErrorMessage(err)),
@@ -94,7 +111,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   const updateMutation = useMutation({
     mutationFn: (id: string) => apiClient.patch(`/api/admin/assignments/${id}`, payload()),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'assignments'] })
+      invalidateAssignments()
       setEditing(null)
     },
     onError: (err) => setError(getApiErrorMessage(err)),
@@ -102,7 +119,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/api/admin/assignments/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'assignments'] }),
+    onSuccess: invalidateAssignments,
     onError: (err) => window.alert(getApiErrorMessage(err)),
   })
 
@@ -114,10 +131,72 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
 
   const saving = createMutation.isPending || updateMutation.isPending
 
+  // --- Rubric Editor Modal ---
+  const [rubricFor, setRubricFor] = useState<AssignmentResponse | null>(null)
+  const [criteria, setCriteria] = useState<RubricDraft[]>([])
+  const [rubricError, setRubricError] = useState<string | null>(null)
+
+  const rubricQuery = useQuery({
+    queryKey: ['admin', 'assignments', rubricFor?.id, 'rubric'],
+    queryFn: () =>
+      apiClient.get<RubricCriterionResponse[]>(`/api/admin/assignments/${rubricFor!.id}/rubric`).then((r) => r.data),
+    enabled: Boolean(rubricFor),
+  })
+
+  useEffect(() => {
+    if (!rubricFor) return
+    if (rubricQuery.data) {
+      const sorted = [...rubricQuery.data].sort((a, b) => a.position - b.position)
+      setCriteria(
+        sorted.map((c) => ({
+          id: c.id,
+          title: c.title,
+          description: c.description ?? '',
+          maxPoints: String(c.maxPoints),
+        })),
+      )
+    }
+  }, [rubricFor, rubricQuery.data])
+
+  const saveRubricMutation = useMutation({
+    mutationFn: () =>
+      apiClient.put(
+        `/api/admin/assignments/${rubricFor!.id}/rubric`,
+        criteria.map((c) => ({
+          title: c.title.trim(),
+          description: c.description.trim() || null,
+          maxPoints: Number(c.maxPoints) || 0,
+        })),
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'assignments', rubricFor?.id, 'rubric'] })
+      setRubricFor(null)
+    },
+    onError: (err) => setRubricError(getApiErrorMessage(err)),
+  })
+
+  function addCriterion() {
+    setCriteria((prev) => [
+      ...prev,
+      { id: `draft-${Date.now()}-${prev.length}`, title: '', description: '', maxPoints: '10' },
+    ])
+  }
+
+  function moveCriterion(index: number, delta: -1 | 1) {
+    const nextIndex = index + delta
+    if (nextIndex < 0 || nextIndex >= criteria.length) return
+    const next = [...criteria]
+    const [moved] = next.splice(index, 1)
+    next.splice(nextIndex, 0, moved)
+    setCriteria(next)
+  }
+
+  const totalRubricPoints = criteria.reduce((sum, c) => sum + (Number(c.maxPoints) || 0), 0)
+
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-slate-500">Bài tập học sinh nộp (văn bản và/hoặc file), giáo viên chấm điểm.</p>
+        <p className="text-sm text-slate-500">Bài tập học sinh nộp (văn bản và/hoặc file), giáo viên chấm điểm theo Rubric.</p>
         <Button size="sm" onClick={openCreate}>
           <Plus size={16} /> Tạo bài tập
         </Button>
@@ -135,7 +214,14 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
           <div key={assignment.id} className="rounded-lg border border-slate-200 bg-white px-4 py-3">
             <div className="flex items-start justify-between">
               <div>
-                <div className="font-medium text-slate-900">{assignment.title}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-slate-900">{assignment.title}</span>
+                  {assignment.weightPercent != null && (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                      Trọng số: {assignment.weightPercent}%
+                    </span>
+                  )}
+                </div>
                 {assignment.instructions && <p className="mt-1 text-sm text-slate-500">{assignment.instructions}</p>}
                 <p className="mt-1 text-xs text-slate-400">
                   Điểm tối đa: {assignment.maxScore} · Nộp tối đa {assignment.maxSubmissions} lần
@@ -143,6 +229,17 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
                 </p>
               </div>
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCriteria([])
+                    setRubricError(null)
+                    setRubricFor(assignment)
+                  }}
+                  className="mr-1 inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                >
+                  <ListOrdered size={13} /> Rubric
+                </button>
                 <button onClick={() => openEdit(assignment)} className="p-1 text-slate-400 hover:text-slate-700" aria-label="Sửa">
                   <Pencil size={16} />
                 </button>
@@ -159,6 +256,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
         ))}
       </div>
 
+      {/* Create / Edit Assignment Modal */}
       <Modal title={editing === 'new' ? 'Tạo bài tập' : 'Sửa bài tập'} open={editing !== null} onClose={() => setEditing(null)}>
         <form onSubmit={handleSubmit}>
           <label className="mb-1 block text-sm font-medium text-slate-700">Tên bài tập</label>
@@ -184,8 +282,8 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
             className="mb-4 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
           />
 
-          <div className="mb-4 grid grid-cols-3 gap-3">
-            <div>
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="sm:col-span-2">
               <label className="mb-1 block text-sm font-medium text-slate-700">Hạn nộp</label>
               <Input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
             </div>
@@ -197,6 +295,19 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
               <label className="mb-1 block text-sm font-medium text-slate-700">Số lần nộp</label>
               <Input type="number" min={1} value={maxSubmissions} onChange={(e) => setMaxSubmissions(e.target.value)} />
             </div>
+          </div>
+
+          <div className="mb-4">
+            <label className="mb-1 block text-sm font-medium text-slate-700">Trọng số điểm (% — tùy chọn)</label>
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={weightPercent}
+              onChange={(e) => setWeightPercent(e.target.value)}
+              placeholder="VD: 20"
+            />
           </div>
 
           <div className="mb-4 space-y-2">
@@ -229,6 +340,115 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Rubric Editor Modal */}
+      <Modal
+        title={`Rubric chấm điểm — ${rubricFor?.title ?? ''}`}
+        open={rubricFor !== null}
+        onClose={() => setRubricFor(null)}
+        size="xl"
+      >
+        {rubricQuery.isLoading ? (
+          <p className="py-4 text-sm text-slate-400">Đang tải rubric...</p>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              saveRubricMutation.mutate()
+            }}
+          >
+            <div className="mb-3 flex items-center justify-between text-xs text-slate-600">
+              <span>
+                Tổng điểm tiêu chí: <strong className="text-slate-900">{totalRubricPoints}</strong> / {rubricFor?.maxScore ?? 100}
+              </span>
+              <Button type="button" size="sm" variant="secondary" onClick={addCriterion}>
+                <Plus size={14} /> Thêm tiêu chí
+              </Button>
+            </div>
+
+            <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+              {criteria.map((c, idx) => (
+                <div key={c.id} className="rounded-md border border-slate-200 bg-slate-50 p-3">
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-500">#{idx + 1}</span>
+                    <Input
+                      required
+                      value={c.title}
+                      onChange={(e) =>
+                        setCriteria((prev) => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
+                      }
+                      placeholder="Tên tiêu chí (VD: Cấu trúc & logic)"
+                      className="h-8 flex-1 text-sm"
+                    />
+                    <Input
+                      required
+                      type="number"
+                      min={0.25}
+                      step={0.25}
+                      value={c.maxPoints}
+                      onChange={(e) =>
+                        setCriteria((prev) => prev.map((x, i) => (i === idx ? { ...x, maxPoints: e.target.value } : x)))
+                      }
+                      placeholder="Điểm"
+                      className="h-8 w-24 text-sm"
+                    />
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveCriterion(idx, -1)}
+                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      aria-label="Lên"
+                    >
+                      <ArrowUp size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === criteria.length - 1}
+                      onClick={() => moveCriterion(idx, 1)}
+                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      aria-label="Xuống"
+                    >
+                      <ArrowDown size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCriteria((prev) => prev.filter((_, i) => i !== idx))}
+                      className="p-1 text-slate-400 hover:text-rose-600"
+                      aria-label="Xóa tiêu chí"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                  <Input
+                    value={c.description}
+                    onChange={(e) =>
+                      setCriteria((prev) => prev.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)))
+                    }
+                    placeholder="Mô tả mức đạt điểm (tùy chọn)"
+                    className="h-8 text-xs"
+                  />
+                </div>
+              ))}
+              {criteria.length === 0 && (
+                <p className="rounded border border-dashed border-slate-300 p-4 text-center text-xs text-slate-400">
+                  Chưa có tiêu chí nào. Bấm "Thêm tiêu chí" để thiết lập rubric.
+                </p>
+              )}
+            </div>
+
+            {rubricError && <p className="mt-3 text-sm text-rose-600">{rubricError}</p>}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setRubricFor(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={saveRubricMutation.isPending}>
+                {saveRubricMutation.isPending ? 'Đang lưu...' : 'Lưu Rubric'}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   )
