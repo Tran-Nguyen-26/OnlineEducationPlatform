@@ -86,7 +86,7 @@ def fetch_source(event: IndexEvent, *, base_url: str, secret: str,
             raise ValueError("Source identity differs from the job")
         kind = body["content_type"]
         title = body["source_title"]
-        if kind not in ("TEXT", "PDF", "FILE") or not isinstance(title, str) or not title.strip() or len(title) > 255:
+        if kind not in ("TEXT", "PDF", "FILE", "DOCUMENT", "VIDEO") or not isinstance(title, str) or not title.strip() or len(title) > 255:
             raise ValueError("Invalid source metadata")
         if kind == "TEXT":
             if (not isinstance(body["text_content"], str) or not body["text_content"].strip()

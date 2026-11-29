@@ -120,7 +120,8 @@ def list_messages(request: Request, conversationId: UUID,
         ids = [message["id"] for message in messages]
         citations = connection.execute(
             "SELECT message_id, chunk_id, content_id, lesson_id, source_title, excerpt, "
-            "version_number, page_number, heading, json_path FROM ai_tutor.ai_message_citations "
+            "version_number, page_number, heading, json_path, start_seconds, end_seconds "
+            "FROM ai_tutor.ai_message_citations "
             "WHERE message_id = ANY(%s) ORDER BY message_id, ordinal",
             (ids,),
         ).fetchall() if ids else []

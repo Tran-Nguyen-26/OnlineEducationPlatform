@@ -148,6 +148,55 @@ class AssertionVerifier:
         except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:
             raise InvalidServiceAssertion("Invalid internal index assertion") from exc
 
+    def verify_student_or_indexer(self, token: str, *, request_id: UUID) -> StudentAssertion | UUID:
+        """Accept either a valid ai:student assertion or an ai:index service assertion."""
+        try:
+            claims = jwt.decode(
+                token,
+                self._secret,
+                algorithms=["HS256"],
+                issuer=ISSUER,
+                audience=AUDIENCE,
+                leeway=CLOCK_LEEWAY_SECONDS,
+                options={
+                    "require": [
+                        "iss", "aud", "sub", "iat", "nbf", "exp", "jti",
+                        "request_id", "scope",
+                    ]
+                },
+            )
+            now = datetime.now(timezone.utc).timestamp()
+            issued_at, not_before, expires_at = (claims[k] for k in ("iat", "nbf", "exp"))
+            if not all(type(value) is int for value in (issued_at, not_before, expires_at)):
+                raise ValueError("Invalid assertion timestamps")
+            if not (0 < expires_at - issued_at <= MAX_TTL_SECONDS):
+                raise ValueError("Invalid assertion lifetime")
+            if issued_at > now + CLOCK_LEEWAY_SECONDS or not_before < issued_at:
+                raise ValueError("Invalid assertion time window")
+            if UUID(claims["request_id"]) != request_id:
+                raise ValueError("Assertion request mismatch")
+            scope = claims["scope"]
+            token_id = UUID(claims["jti"])
+            if scope == INDEX_SCOPE:
+                if claims["sub"] != "oep-core-lms":
+                    raise ValueError("Invalid index service identity")
+                self._claim_jti(token_id)
+                return request_id
+            if scope == STUDENT_SCOPE:
+                user_id = UUID(claims["sub"])
+                course_id = UUID(claims["course_id"])
+                lesson_scope_sha256 = claims.get("lesson_scope_sha256")
+                if lesson_scope_sha256 is not None and (
+                    not isinstance(lesson_scope_sha256, str)
+                    or re.fullmatch(r"[0-9a-f]{64}", lesson_scope_sha256) is None
+                ):
+                    raise ValueError("Malformed lesson scope digest")
+                self._claim_jti(token_id)
+                return StudentAssertion(user_id, course_id, request_id, token_id, lesson_scope_sha256)
+            raise ValueError("Unsupported assertion scope")
+        except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:
+            raise InvalidServiceAssertion("Invalid internal service assertion") from exc
+
 
 def require_student_assertion(request: Request, courseId: UUID) -> StudentAssertion:
     """FastAPI dependency for private course-scoped student routes."""
@@ -203,6 +252,25 @@ def require_signed_lesson_scope(assertion: StudentAssertion, lesson_ids: list[st
     try:
         return assertion.require_lesson_scope(lesson_ids)
     except InvalidServiceAssertion as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid internal service assertion",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+
+def require_student_or_index_assertion(request: Request) -> StudentAssertion | UUID:
+    """FastAPI dependency accepting either ai:student or ai:index internal assertions."""
+    authorization = request.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    try:
+        request_id = UUID(request.headers.get("x-request-id", ""))
+        if scheme.lower() != "bearer" or not token or token.strip() != token:
+            raise InvalidServiceAssertion("Missing bearer assertion")
+        return request.app.state.assertion_verifier.verify_student_or_indexer(
+            token, request_id=request_id,
+        )
+    except (InvalidServiceAssertion, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid internal service assertion",

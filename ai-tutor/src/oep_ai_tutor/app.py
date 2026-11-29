@@ -9,6 +9,7 @@ import uuid
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import PlainTextResponse
 
+from oep_ai_tutor.analytics_routes import router as analytics_router
 from oep_ai_tutor.conversations import router as conversations_router
 from oep_ai_tutor.chat_routes import router as chat_router
 from oep_ai_tutor.errors import AiTutorError, handle_ai_tutor_error
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
     app.include_router(chat_router)
     app.include_router(status_router)
     app.include_router(index_router)
+    app.include_router(analytics_router)
 
     metrics_lock = threading.Lock()
     request_counts: dict[int, int] = {}

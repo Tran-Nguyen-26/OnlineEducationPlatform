@@ -5,6 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 import logging
 import os
+from pathlib import PurePath
 import time
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4, uuid5
@@ -69,7 +70,9 @@ def download_source(source: SourceSnapshot, *, client: httpx.Client,
     origin = f"{parsed.scheme}://{parsed.netloc}"
     if not storage_origin or origin != storage_origin.rstrip("/"):
         raise SourceFetchError("Storage grant origin is not configured or does not match")
-    maximum = 20 * 1024 * 1024 if source.content_type == "PDF" else 5 * 1024 * 1024
+    suffix = PurePath(source.file_name or "").suffix.lower()
+    is_large = source.content_type in ("PDF", "DOCUMENT") or suffix == ".docx"
+    maximum = 20 * 1024 * 1024 if is_large else 5 * 1024 * 1024
     if source.file_size is None or source.file_size > maximum:
         raise SourceFetchError("Source file exceeds its format limit")
     parts: list[bytes] = []
@@ -165,11 +168,13 @@ class IndexWorker:
                 connection.execute(
                     "INSERT INTO ai_tutor.ai_source_chunks "
                     "(id, source_revision_id, course_id, lesson_id, chunk_index, chunk_text, "
-                    "token_count, page_number, heading, json_path, embedding_space_key, "
-                    "embedding_dimension) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    "token_count, page_number, heading, json_path, start_seconds, end_seconds, "
+                    "embedding_space_key, embedding_dimension) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (chunk_id, revision_id, event.course_id, event.lesson_id, chunk.index,
                      chunk.text, max(1, len(chunk.text.split())), chunk.page_number,
-                     chunk.heading, chunk.json_path, self.space_key, self.embedding.dimension),
+                     chunk.heading, chunk.json_path, chunk.start_seconds, chunk.end_seconds,
+                     self.space_key, self.embedding.dimension),
                 )
         for start in range(0, len(chunks), 32):
             batch = chunks[start:start + 32]
