@@ -18,6 +18,12 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, UUID> {
     @Query("select e from Enrollment e where e.id = :id")
     Optional<Enrollment> findByIdForUpdate(@Param("id") UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Enrollment e where e.course.id = :courseId and e.student.id = :studentId")
+    Optional<Enrollment> findByCourseIdAndStudentIdForUpdate(
+            @Param("courseId") UUID courseId,
+            @Param("studentId") UUID studentId);
+
     Optional<Enrollment> findByCourseIdAndStudentId(UUID courseId, UUID studentId);
 
     List<Enrollment> findByCourse_IdAndStatus(UUID courseId, EnrollmentStatus status);

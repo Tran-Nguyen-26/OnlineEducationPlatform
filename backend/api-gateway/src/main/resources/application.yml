@@ -37,6 +37,8 @@ spring:
       httpclient:
         connect-timeout: 2000       # ms to open a connection to a service
         response-timeout: 30s       # whole-response budget; slower calls fail fast instead of piling up
+        pool:
+          max-connections: 1000
       # NOTE: exactly ONE RequestRateLimiter per route. Spring keeps the limiter config per route id, so a second
       # (e.g. default-filters) limiter on the same route would silently overwrite the first one's rates.
       routes:

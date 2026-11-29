@@ -124,6 +124,8 @@ services:
     <<: *service
     build: {context: ., args: {MODULE: assessment-service}}
     image: oep/assessment-service:${IMAGE_TAG:-local}
+    deploy:
+      replicas: ${ASSESSMENT_REPLICAS:-1}
     depends_on:
       core-lms-service: {condition: service_healthy}
     environment:

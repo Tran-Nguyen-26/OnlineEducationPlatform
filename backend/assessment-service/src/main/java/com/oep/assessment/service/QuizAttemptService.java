@@ -141,12 +141,23 @@ public class QuizAttemptService {
                 .toList();
     }
 
-    @Transactional
     public StartAttemptResponse startAttempt(UUID quizId, UUID studentId) {
         return startAttempt(quizId, studentId, "default-device", false, null, null);
     }
 
-    @Transactional
+    private record StartTxOutcome(
+            StartAttemptResponse directResponse,
+            UUID attemptId,
+            int attemptNumber,
+            Instant startedAt,
+            String snapshotPayload,
+            QuizType quizType,
+            Integer timeLimitSeconds,
+            Instant endTime,
+            Instant deadline,
+            Instant now,
+            boolean resumed) {}
+
     public StartAttemptResponse startAttempt(
             UUID quizId,
             UUID studentId,
@@ -155,116 +166,142 @@ public class QuizAttemptService {
             String ipAddress,
             String userAgent) {
         String effectiveDeviceId = (deviceId == null || deviceId.isBlank()) ? "default-device" : deviceId.trim();
-        Quiz quiz = findQuiz(quizId);
-        Instant now = Instant.now();
-        Enrollment enrollment = enrollments.findByIdForUpdate(requireAttemptableEnrollment(quiz, studentId).getId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
-        if (enrollment.isEffectivelyArchived(now) && quiz.getQuizType() != QuizType.MINI_QUIZ) {
-            throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
-                    "Thời hạn truy cập khóa học đã kết thúc — chỉ có thể làm Mini Quiz ôn tập");
-        }
-        if (quiz.isLocked()) {
-            throw new BusinessException(ErrorCode.QUIZ_LOCKED, "Quiz is locked");
-        }
-        if (quiz.getQuizType() == QuizType.MASS_EXAM && quiz.getStartTime() != null && now.isBefore(quiz.getStartTime())) {
-            throw new BusinessException(ErrorCode.EXAM_NOT_STARTED, "Kỳ thi chưa đến giờ mở");
-        }
-        if (quiz.getDeadline() != null && now.isAfter(quiz.getDeadline())) {
-            throw new BusinessException(ErrorCode.DEADLINE_PASSED, "Quiz deadline has passed");
-        }
-        CoursePhaseGuard.requireOpen(quiz.getCourse());
-
         PrewarmPublicPayload prewarm = readPrewarmCache(quizId);
-        List<QuizQuestion> dbPool = null;
-        if (prewarm == null) {
-            dbPool = quizQuestions.findByQuiz_IdOrderByPositionAsc(quizId);
-            if (dbPool.isEmpty()) {
-                throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Bài kiểm tra chưa có câu hỏi nào");
+
+        StartTxOutcome outcome = new TransactionTemplate(txManager).execute(status -> {
+            Quiz quiz = quizzes.findWithCourseById(quizId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Quiz not found"));
+            Instant now = Instant.now();
+            Enrollment enrollment = enrollments.findByCourseIdAndStudentIdForUpdate(quiz.getCourse().getId(), studentId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
+            if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.ARCHIVED_STATIC) {
+                throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
             }
-        }
+            if (enrollment.isEffectivelyArchived(now) && quiz.getQuizType() != QuizType.MINI_QUIZ) {
+                throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                        "Thời hạn truy cập khóa học đã kết thúc — chỉ có thể làm Mini Quiz ôn tập");
+            }
+            if (quiz.isLocked()) {
+                throw new BusinessException(ErrorCode.QUIZ_LOCKED, "Quiz is locked");
+            }
+            if (quiz.getQuizType() == QuizType.MASS_EXAM && quiz.getStartTime() != null && now.isBefore(quiz.getStartTime())) {
+                throw new BusinessException(ErrorCode.EXAM_NOT_STARTED, "Kỳ thi chưa đến giờ mở");
+            }
+            if (quiz.getDeadline() != null && now.isAfter(quiz.getDeadline())) {
+                throw new BusinessException(ErrorCode.DEADLINE_PASSED, "Quiz deadline has passed");
+            }
+            CoursePhaseGuard.requireOpen(quiz.getCourse());
 
-        List<QuizAttempt> existing = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(quizId, enrollment.getId());
-        Optional<QuizAttempt> inProgress = existing.stream()
-                .filter(a -> a.getStatus() == QuizAttemptStatus.IN_PROGRESS)
-                .findFirst();
+            List<QuizQuestion> dbPool = null;
+            if (prewarm == null) {
+                dbPool = quizQuestions.findByQuiz_IdOrderByPositionAsc(quizId);
+                if (dbPool.isEmpty()) {
+                    throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Bài kiểm tra chưa có câu hỏi nào");
+                }
+            }
 
-        if (inProgress.isPresent()) {
-            QuizAttempt current = inProgress.get();
-            if (isExpired(current, quiz, now)) {
-                autoTimeoutExpiredAttempt(current, quiz);
-            } else {
-                if (quiz.getQuizType() == QuizType.MASS_EXAM && quiz.getEndTime() != null && !now.isBefore(quiz.getEndTime())) {
+            List<QuizAttempt> existing = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(quizId, enrollment.getId());
+            Optional<QuizAttempt> inProgress = existing.stream()
+                    .filter(a -> a.getStatus() == QuizAttemptStatus.IN_PROGRESS)
+                    .findFirst();
+
+            if (inProgress.isPresent()) {
+                QuizAttempt current = inProgress.get();
+                if (isExpired(current, quiz, now)) {
+                    autoTimeoutExpiredAttempt(current, quiz);
+                } else {
+                    if (quiz.getQuizType() == QuizType.MASS_EXAM && quiz.getEndTime() != null && !now.isBefore(quiz.getEndTime())) {
+                        throw new BusinessException(ErrorCode.DEADLINE_PASSED, "Kỳ thi đã kết thúc");
+                    }
+                    if (requiresExamLock(quiz)) {
+                        activeExamLock.verifyDeviceAccessBeforeStart(studentId, effectiveDeviceId, confirmHandover, ipAddress, userAgent);
+                        activeExamLock.writeLockAfterCommit(studentId, quiz, current, effectiveDeviceId);
+                    }
+                    if (prewarm != null) {
+                        return new StartTxOutcome(
+                                null, current.getId(), current.getAttemptNumber(), current.getStartedAt(),
+                                current.getSnapshotPayload(), quiz.getQuizType(), quiz.getTimeLimitSeconds(),
+                                quiz.getEndTime(), quiz.getDeadline(), now, true);
+                    }
+                    return new StartTxOutcome(
+                            buildStartResponse(current, questionsFor(current, dbPool), quiz, now, true),
+                            null, 0, null, null, null, null, null, null, null, true);
+                }
+            }
+
+            if (quiz.getQuizType() == QuizType.MASS_EXAM) {
+                if (quiz.getStartTime() != null && now.isAfter(quiz.getStartTime().plusSeconds(MASS_EXAM_LATE_ENTRY_SECONDS))) {
+                    throw new BusinessException(ErrorCode.EXAM_LATE_ENTRY_CLOSED, "Đã quá thời hạn 15 phút vào phòng thi");
+                }
+                if (quiz.getEndTime() != null && !now.isBefore(quiz.getEndTime())) {
                     throw new BusinessException(ErrorCode.DEADLINE_PASSED, "Kỳ thi đã kết thúc");
                 }
-                if (requiresExamLock(quiz)) {
-                    activeExamLock.verifyDeviceAccessBeforeStart(studentId, effectiveDeviceId, confirmHandover, ipAddress, userAgent);
-                    activeExamLock.writeLockAfterCommit(studentId, quiz, current, effectiveDeviceId);
+            }
+
+            if (quiz.getQuizType() != QuizType.MINI_QUIZ) {
+                int effectiveMax = effectiveMaxAttempts(quiz);
+                if (existing.size() >= effectiveMax) {
+                    throw new BusinessException(ErrorCode.ATTEMPT_LIMIT_REACHED, "No attempts left for this quiz");
                 }
-                return prewarm != null
-                        ? buildStartResponseFromPrewarm(current, prewarm, quiz, now)
-                        : buildStartResponse(current, questionsFor(current, dbPool), quiz, now);
             }
-        }
 
-        if (quiz.getQuizType() == QuizType.MASS_EXAM) {
-            if (quiz.getStartTime() != null && now.isAfter(quiz.getStartTime().plusSeconds(MASS_EXAM_LATE_ENTRY_SECONDS))) {
-                throw new BusinessException(ErrorCode.EXAM_LATE_ENTRY_CLOSED, "Đã quá thời hạn 15 phút vào phòng thi");
+            if (quiz.getQuizType() == QuizType.POST_TEST) {
+                BigDecimal maxScore = prewarm != null
+                        ? prewarm.questions().stream().map(PrewarmPublicPayload.PrewarmQuestion::points)
+                                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                        : dbPool.stream().map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
+                PostTestGate gate = evaluatePostTestGate(quiz, enrollment, existing, maxScore, now);
+                if (gate.cooldownActive()) {
+                    throw new BusinessException(ErrorCode.RETAKE_COOLDOWN_ACTIVE,
+                            "Bạn cần chờ đủ 24 giờ kể từ lần thi trước để làm lại bài kiểm tra");
+                }
+                if (gate.remediationRequired()) {
+                    throw new BusinessException(ErrorCode.REMEDIATION_REQUIRED,
+                            "Bạn cần xem lại 100% video bài giảng trước khi làm lại bài kiểm tra");
+                }
             }
-            if (quiz.getEndTime() != null && !now.isBefore(quiz.getEndTime())) {
-                throw new BusinessException(ErrorCode.DEADLINE_PASSED, "Kỳ thi đã kết thúc");
+
+            if (requiresExamLock(quiz)) {
+                activeExamLock.verifyDeviceAccessBeforeStart(studentId, effectiveDeviceId, confirmHandover, ipAddress, userAgent);
             }
-        }
 
-        if (quiz.getQuizType() != QuizType.MINI_QUIZ) {
-            int effectiveMax = effectiveMaxAttempts(quiz);
-            if (existing.size() >= effectiveMax) {
-                throw new BusinessException(ErrorCode.ATTEMPT_LIMIT_REACHED, "No attempts left for this quiz");
+            QuizAttempt attempt = new QuizAttempt();
+            attempt.setQuiz(quiz);
+            attempt.setEnrollment(enrollment);
+            attempt.setAttemptNumber(existing.size() + 1);
+            attempt.setStartedAt(now);
+
+            if (prewarm != null) {
+                List<PrewarmPublicPayload.PrewarmQuestion> drawn = drawFromPrewarm(prewarm);
+                attempt.setSnapshotPayload(toSnapshotJsonFromPrewarm(drawn, prewarm));
+                attempt = attempts.save(attempt);
+                if (requiresExamLock(quiz)) {
+                    activeExamLock.writeLockAfterCommit(studentId, quiz, attempt, effectiveDeviceId);
+                }
+                return new StartTxOutcome(
+                        null, attempt.getId(), attempt.getAttemptNumber(), attempt.getStartedAt(),
+                        attempt.getSnapshotPayload(), quiz.getQuizType(), quiz.getTimeLimitSeconds(),
+                        quiz.getEndTime(), quiz.getDeadline(), now, false);
             }
-        }
 
-        if (quiz.getQuizType() == QuizType.POST_TEST) {
-            BigDecimal maxScore = prewarm != null
-                    ? prewarm.questions().stream().map(PrewarmPublicPayload.PrewarmQuestion::points)
-                            .reduce(BigDecimal.ZERO, BigDecimal::add)
-                    : dbPool.stream().map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
-            PostTestGate gate = evaluatePostTestGate(quiz, enrollment, existing, maxScore, now);
-            if (gate.cooldownActive()) {
-                throw new BusinessException(ErrorCode.RETAKE_COOLDOWN_ACTIVE,
-                        "Bạn cần chờ đủ 24 giờ kể từ lần thi trước để làm lại bài kiểm tra");
-            }
-            if (gate.remediationRequired()) {
-                throw new BusinessException(ErrorCode.REMEDIATION_REQUIRED,
-                        "Bạn cần xem lại 100% video bài giảng trước khi làm lại bài kiểm tra");
-            }
-        }
-
-        if (requiresExamLock(quiz)) {
-            activeExamLock.verifyDeviceAccessBeforeStart(studentId, effectiveDeviceId, confirmHandover, ipAddress, userAgent);
-        }
-
-        QuizAttempt attempt = new QuizAttempt();
-        attempt.setQuiz(quiz);
-        attempt.setEnrollment(enrollment);
-        attempt.setAttemptNumber(existing.size() + 1);
-        attempt.setStartedAt(now);
-
-        if (prewarm != null) {
-            List<PrewarmPublicPayload.PrewarmQuestion> drawn = drawFromPrewarm(prewarm);
-            attempt.setSnapshotPayload(toSnapshotJsonFromPrewarm(drawn, prewarm));
+            List<QuizQuestion> drawn = draw(quiz, dbPool);
+            attempt.setSnapshotPayload(toSnapshotJson(drawn, dbPool, quiz));
             attempt = attempts.save(attempt);
             if (requiresExamLock(quiz)) {
                 activeExamLock.writeLockAfterCommit(studentId, quiz, attempt, effectiveDeviceId);
             }
-            return buildStartResponseFromPrewarm(attempt, prewarm, quiz, now);
-        }
+            return new StartTxOutcome(
+                    buildStartResponse(attempt, drawn, quiz, now, false),
+                    null, 0, null, null, null, null, null, null, null, false);
+        });
 
-        List<QuizQuestion> drawn = draw(quiz, dbPool);
-        attempt.setSnapshotPayload(toSnapshotJson(drawn, dbPool, quiz));
-        attempt = attempts.save(attempt);
-        if (requiresExamLock(quiz)) {
-            activeExamLock.writeLockAfterCommit(studentId, quiz, attempt, effectiveDeviceId);
+        if (outcome == null) {
+            throw new IllegalStateException("Attempt transaction did not return an outcome");
         }
-        return buildStartResponse(attempt, drawn, quiz, now);
+        if (outcome.directResponse() != null) {
+            return outcome.directResponse();
+        }
+        return buildStartResponseFromPrewarm(outcome, prewarm);
     }
 
     @Transactional
@@ -829,13 +866,11 @@ public class QuizAttemptService {
     }
 
     private StartAttemptResponse buildStartResponseFromPrewarm(
-            QuizAttempt attempt,
-            PrewarmPublicPayload prewarm,
-            Quiz quiz,
-            Instant now) {
+            StartTxOutcome outcome,
+            PrewarmPublicPayload prewarm) {
         Map<UUID, PrewarmPublicPayload.PrewarmQuestion> byId = prewarm.questions().stream()
                 .collect(Collectors.toMap(PrewarmPublicPayload.PrewarmQuestion::questionId, q -> q, (a, b) -> a));
-        AttemptSnapshot snap = parseSnapshot(attempt.getSnapshotPayload());
+        AttemptSnapshot snap = parseSnapshot(outcome.snapshotPayload());
         List<PrewarmPublicPayload.PrewarmQuestion> ordered = snap == null ? prewarm.questions()
                 : snap.items().stream().map(item -> byId.get(item.questionId())).filter(Objects::nonNull).toList();
         Map<UUID, List<UUID>> snapOrder = snap == null ? Map.of()
@@ -864,7 +899,17 @@ public class QuizAttemptService {
             questionDtos.add(new QuestionForAttempt(
                     pq.questionId(), pq.questionType(), pq.questionText(), index++, pq.points(), options));
         }
-        return assembleStartResponse(attempt, quiz, questionDtos, now);
+        return assembleStartResponse(
+                outcome.attemptId(),
+                outcome.attemptNumber(),
+                outcome.startedAt(),
+                outcome.quizType(),
+                outcome.timeLimitSeconds(),
+                outcome.endTime(),
+                outcome.deadline(),
+                questionDtos,
+                outcome.now(),
+                outcome.resumed());
     }
 
     private Map<UUID, DraftAnswerPayload> readDraftMap(UUID attemptId) {
@@ -1016,7 +1061,8 @@ public class QuizAttemptService {
             QuizAttempt attempt,
             List<QuizQuestion> questions,
             Quiz quiz,
-            Instant now) {
+            Instant now,
+            boolean includeDrafts) {
         List<UUID> questionIds = questions.stream().map(qq -> qq.getQuestion().getId()).toList();
         Map<UUID, List<QuestionOption>> optionsByQuestion = questionOptions.findByQuestion_IdIn(questionIds).stream()
                 .collect(Collectors.groupingBy(o -> o.getQuestion().getId()));
@@ -1047,25 +1093,41 @@ public class QuizAttemptService {
             questionDtos.add(new QuestionForAttempt(question.getId(), question.getQuestionType(), question.getQuestionText(),
                     index++, qq.getPoints(), options));
         }
-        return assembleStartResponse(attempt, quiz, questionDtos, now);
-    }
-
-    private StartAttemptResponse assembleStartResponse(
-            QuizAttempt attempt,
-            Quiz quiz,
-            List<QuestionForAttempt> questionDtos,
-            Instant now) {
-        Instant endsAt = computeEffectiveEnd(quiz, attempt);
-        long remaining = endsAt == null ? 0L : Math.max(0L, Duration.between(now, endsAt).getSeconds());
-        List<DraftAnswerPayload> drafts = readDraftList(attempt.getId());
-        return new StartAttemptResponse(
+        return assembleStartResponse(
                 attempt.getId(),
                 attempt.getAttemptNumber(),
                 attempt.getStartedAt(),
+                quiz.getQuizType(),
                 quiz.getTimeLimitSeconds(),
+                quiz.getEndTime(),
+                quiz.getDeadline(),
+                questionDtos,
+                now,
+                includeDrafts);
+    }
+
+    private StartAttemptResponse assembleStartResponse(
+            UUID attemptId,
+            int attemptNumber,
+            Instant startedAt,
+            QuizType quizType,
+            Integer timeLimitSeconds,
+            Instant endTime,
+            Instant deadline,
+            List<QuestionForAttempt> questionDtos,
+            Instant now,
+            boolean includeDrafts) {
+        Instant endsAt = computeEffectiveEnd(quizType, startedAt, timeLimitSeconds, endTime, deadline);
+        long remaining = endsAt == null ? 0L : Math.max(0L, Duration.between(now, endsAt).getSeconds());
+        List<DraftAnswerPayload> drafts = includeDrafts ? readDraftList(attemptId) : List.of();
+        return new StartAttemptResponse(
+                attemptId,
+                attemptNumber,
+                startedAt,
+                timeLimitSeconds,
                 remaining,
                 questionDtos,
-                quiz.getQuizType(),
+                quizType,
                 now,
                 endsAt,
                 LATE_GRACE_SECONDS,
@@ -1073,19 +1135,33 @@ public class QuizAttemptService {
     }
 
     private Instant computeEffectiveEnd(Quiz quiz, QuizAttempt attempt) {
-        Instant startedAt = attempt.getStartedAt() != null ? attempt.getStartedAt() : Instant.now();
-        if (quiz.getQuizType() == QuizType.MASS_EXAM) {
-            Instant end = quiz.getEndTime();
-            if (quiz.getTimeLimitSeconds() != null) {
-                Instant byLimit = startedAt.plusSeconds(quiz.getTimeLimitSeconds());
+        return computeEffectiveEnd(
+                quiz.getQuizType(),
+                attempt.getStartedAt(),
+                quiz.getTimeLimitSeconds(),
+                quiz.getEndTime(),
+                quiz.getDeadline());
+    }
+
+    private Instant computeEffectiveEnd(
+            QuizType quizType,
+            Instant attemptStartedAt,
+            Integer timeLimitSeconds,
+            Instant endTime,
+            Instant deadline) {
+        Instant startedAt = attemptStartedAt != null ? attemptStartedAt : Instant.now();
+        if (quizType == QuizType.MASS_EXAM) {
+            Instant end = endTime;
+            if (timeLimitSeconds != null) {
+                Instant byLimit = startedAt.plusSeconds(timeLimitSeconds);
                 end = (end == null || byLimit.isBefore(end)) ? byLimit : end;
             }
             return end;
         }
-        if (quiz.getTimeLimitSeconds() != null) {
-            return startedAt.plusSeconds(quiz.getTimeLimitSeconds());
+        if (timeLimitSeconds != null) {
+            return startedAt.plusSeconds(timeLimitSeconds);
         }
-        return quiz.getDeadline();
+        return deadline;
     }
 
     private static boolean requiresExamLock(Quiz quiz) {
