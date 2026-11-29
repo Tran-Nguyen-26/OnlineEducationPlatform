@@ -1,13 +1,28 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { AttemptReviewResponse, AttemptSummaryResponse, StartAttemptResponse, StudentQuizResponse } from '../../../types/api'
+import type { AttemptReviewResponse, AttemptSummaryResponse, QuizType, StartAttemptResponse, StudentQuizResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { QuizTakingModal } from './QuizTakingModal'
 import { AppealModal } from '../../../components/AppealModal'
 import { Modal } from '../../../components/ui/Modal'
 
-export function QuizRow({ courseId, quiz }: { courseId: string; quiz: StudentQuizResponse }) {
+const QUIZ_TYPE_META: Record<QuizType, { label: string; cls: string }> = {
+  PRE_TEST: { label: 'PRE_TEST (Đầu vào)', cls: 'bg-sky-100 text-sky-800' },
+  POST_TEST: { label: 'POST_TEST (Sau bài)', cls: 'bg-indigo-100 text-indigo-800' },
+  MINI_QUIZ: { label: 'MINI_QUIZ (Luyện tập)', cls: 'bg-teal-100 text-teal-800' },
+  MASS_EXAM: { label: 'MASS_EXAM (Kỳ thi)', cls: 'bg-purple-100 text-purple-800' },
+}
+
+export function QuizRow({
+  courseId,
+  quiz,
+  archived,
+}: {
+  courseId: string
+  quiz: StudentQuizResponse
+  archived?: boolean
+}) {
   const [active, setActive] = useState<StartAttemptResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -31,14 +46,27 @@ export function QuizRow({ courseId, quiz }: { courseId: string; quiz: StudentQui
     onError: (err) => setError(getApiErrorMessage(err)),
   })
 
+  const isMiniQuiz = quiz.quizType === 'MINI_QUIZ'
+  const archivedBlocked = Boolean(archived && !isMiniQuiz)
+  const canStart = !archivedBlocked && (quiz.canAttempt || quiz.hasInProgress)
+  const typeMeta = quiz.quizType ? QUIZ_TYPE_META[quiz.quizType] : null
+
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <h3 className="font-medium text-slate-900">{quiz.title}</h3>
-          {quiz.description && <p className="text-sm text-slate-500">{quiz.description}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-medium text-slate-900">{quiz.title}</h3>
+            {typeMeta && (
+              <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${typeMeta.cls}`}>
+                {typeMeta.label}
+              </span>
+            )}
+          </div>
+          {quiz.description && <p className="mt-0.5 text-sm text-slate-500">{quiz.description}</p>}
           <p className="mt-1 text-xs text-slate-400">
             Đã làm {quiz.attemptsUsed}/{quiz.maxAttempts} lần
+            {quiz.weightPercent != null ? ` · Trọng số: ${quiz.weightPercent}%` : ''}
             {quiz.bestScore !== null ? ` · Điểm cao nhất: ${quiz.bestScore}` : ''}
             {quiz.timeLimitSeconds ? ` · ${Math.round(quiz.timeLimitSeconds / 60)} phút` : ''}
           </p>
@@ -47,8 +75,16 @@ export function QuizRow({ courseId, quiz }: { courseId: string; quiz: StudentQui
           <button onClick={() => setShowHistory((v) => !v)} className="text-xs text-slate-500 hover:underline">
             Lịch sử
           </button>
-          <Button size="sm" disabled={(!quiz.canAttempt && !quiz.hasInProgress) || startMutation.isPending} onClick={() => startMutation.mutate()}>
-            {quiz.locked ? 'Đã khóa' : quiz.hasInProgress ? 'Tiếp tục làm bài' : quiz.canAttempt ? 'Làm bài' : 'Hết lượt'}
+          <Button size="sm" disabled={!canStart || startMutation.isPending} onClick={() => startMutation.mutate()}>
+            {archivedBlocked
+              ? 'Đã khóa (Lưu trữ)'
+              : quiz.locked
+                ? 'Đã khóa'
+                : quiz.hasInProgress
+                  ? 'Tiếp tục làm bài'
+                  : quiz.canAttempt
+                    ? 'Làm bài'
+                    : 'Hết lượt'}
           </Button>
         </div>
       </div>
@@ -90,7 +126,7 @@ export function QuizRow({ courseId, quiz }: { courseId: string; quiz: StudentQui
   )
 }
 
-export function QuizzesTab({ courseId }: { courseId: string }) {
+export function QuizzesTab({ courseId, archived, readOnly }: { courseId: string; archived?: boolean; readOnly?: boolean }) {
   const quizzesQuery = useQuery({
     queryKey: ['student', 'quizzes', courseId],
     queryFn: () => apiClient.get<StudentQuizResponse[]>(`/api/quizzes?courseId=${courseId}`).then((r) => r.data),
@@ -98,9 +134,19 @@ export function QuizzesTab({ courseId }: { courseId: string }) {
 
   return (
     <div className="space-y-3">
+      {archived && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Chế độ lưu trữ tĩnh: Bạn có thể làm các bài <strong>MINI_QUIZ</strong> luyện tập; các bài thi chính thức đã tạm khóa.
+        </div>
+      )}
+      {!archived && readOnly && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Khóa học hiện ở chế độ chỉ đọc.
+        </div>
+      )}
       {quizzesQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
       {quizzesQuery.data?.length === 0 && <p className="text-slate-400">Chưa có quiz nào trong khóa học này.</p>}
-      {quizzesQuery.data?.map((quiz) => <QuizRow key={quiz.id} courseId={courseId} quiz={quiz} />)}
+      {quizzesQuery.data?.map((quiz) => <QuizRow key={quiz.id} courseId={courseId} quiz={quiz} archived={archived} />)}
     </div>
   )
 }

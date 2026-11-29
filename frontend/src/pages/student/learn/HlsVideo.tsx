@@ -1,10 +1,54 @@
 import { useCallback, useEffect, useRef } from 'react'
 import Hls from 'hls.js'
-import { Maximize2 } from 'lucide-react'
+import { AlertTriangle, Maximize2 } from 'lucide-react'
 import { API_BASE_URL } from '../../../lib/apiClient'
 import { tokenStore } from '../../../lib/tokenStore'
 import { DynamicWatermark } from './DynamicWatermark'
-import { useStreamHeartbeat } from './useStreamHeartbeat'
+import { useStreamHeartbeat, type ArchivedQuotaInfo } from './useStreamHeartbeat'
+
+export interface VideoPlayerController {
+  getCurrentTime: () => number
+  seekTo: (seconds: number) => void
+}
+
+export function StreamQuotaBanners({
+  quotaWarning,
+  watchedSeconds,
+  limitSeconds,
+  quotaExceeded,
+  quotaExceededMessage,
+}: {
+  quotaWarning: boolean
+  watchedSeconds: number | null
+  limitSeconds: number | null
+  quotaExceeded: boolean
+  quotaExceededMessage: string | null
+}) {
+  return (
+    <>
+      {quotaWarning && !quotaExceeded && (
+        <div role="status" className="flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
+          <AlertTriangle size={14} className="shrink-0 text-amber-600" />
+          <span>
+            Cảnh báo: Bạn đã sử dụng trên 80% hạn mức xem video tháng này ở chế độ lưu trữ
+            {watchedSeconds != null && limitSeconds != null
+              ? ` (${Math.floor(watchedSeconds / 60)}/${Math.floor(limitSeconds / 60)} phút).`
+              : '.'}
+          </span>
+        </div>
+      )}
+      {quotaExceeded && (
+        <div role="alert" className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/90 p-6 text-center text-white">
+          <AlertTriangle size={28} className="mb-2 text-amber-400" />
+          <p className="mb-1 text-sm font-semibold">Đã đạt giới hạn xem video tháng này</p>
+          <p className="max-w-md text-xs text-slate-200">
+            {quotaExceededMessage || 'Bạn đã dùng hết hạn mức 15 giờ/tháng ở chế độ lưu trữ tĩnh.'}
+          </p>
+        </div>
+      )}
+    </>
+  )
+}
 
 interface HlsVideoProps {
   hlsPath: string
@@ -14,6 +58,8 @@ interface HlsVideoProps {
   watermarkText?: string | null
   lessonId?: string
   contentId: string
+  onControllerReady?: (controller: VideoPlayerController | null) => void
+  onQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }
 
 /**
@@ -28,6 +74,8 @@ export function HlsVideo({
   watermarkText,
   lessonId,
   contentId,
+  onControllerReady,
+  onQuotaUpdate,
 }: HlsVideoProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLVideoElement>(null)
@@ -35,7 +83,7 @@ export function HlsVideo({
   const watched = useRef<Set<number>>(new Set())
   const lastTime = useRef(0)
 
-  const handleTakenOver = useCallback(() => {
+  const handlePauseVideo = useCallback(() => {
     ref.current?.pause()
   }, [])
 
@@ -43,8 +91,28 @@ export function HlsVideo({
     lessonId,
     contentId,
     enabled: Boolean(lessonId),
-    onTakenOver: handleTakenOver,
+    onTakenOver: handlePauseVideo,
+    onQuotaExceeded: handlePauseVideo,
+    onQuotaUpdate,
   })
+
+  useEffect(() => {
+    if (!onControllerReady) return
+    const controller: VideoPlayerController = {
+      getCurrentTime: () => ref.current?.currentTime ?? 0,
+      seekTo: (seconds: number) => {
+        const video = ref.current
+        if (!video) return
+        const raw = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
+        const target = video.duration > 0 ? Math.min(raw, video.duration) : raw
+        // Sync lastTime before setting currentTime so anti-seek logic treats subsequent playback cleanly.
+        lastTime.current = target
+        video.currentTime = target
+      },
+    }
+    onControllerReady(controller)
+    return () => onControllerReady(null)
+  }, [onControllerReady])
 
   useEffect(() => {
     const video = ref.current
@@ -121,7 +189,15 @@ export function HlsVideo({
         <Maximize2 size={14} />
       </button>
 
-      {heartbeat.takenOver && (
+      <StreamQuotaBanners
+        quotaWarning={heartbeat.archivedQuotaWarning}
+        watchedSeconds={heartbeat.archivedMonthlyWatchedSeconds}
+        limitSeconds={heartbeat.archivedMonthlyLimitSeconds}
+        quotaExceeded={heartbeat.quotaExceeded}
+        quotaExceededMessage={heartbeat.quotaExceededMessage}
+      />
+
+      {heartbeat.takenOver && !heartbeat.quotaExceeded && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/85 p-6 text-center text-white">
           <p className="mb-3 max-w-md text-sm font-medium">
             Video đã tạm dừng vì tài khoản của bạn vừa phát video trên một thiết bị hoặc cửa sổ khác.

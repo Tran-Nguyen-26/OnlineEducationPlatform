@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Paperclip, Upload } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { MySubmissionResponse, StudentAssignmentResponse, UploadUrlResponse } from '../../../types/api'
+import type { MySubmissionResponse, RubricCriterionResponse, StudentAssignmentResponse, UploadUrlResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Badge } from '../../../components/Badge'
 import { AppealModal } from '../../../components/AppealModal'
 
-export function AssignmentRow({ courseId, assignment }: { courseId: string; assignment: StudentAssignmentResponse }) {
+export function AssignmentRow({ courseId, assignment, readOnly }: { courseId: string; assignment: StudentAssignmentResponse; readOnly?: boolean }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
@@ -28,6 +28,12 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
       apiClient
         .get<MySubmissionResponse>(`/api/assignments/${assignment.id}/my-submission`)
         .then((r) => (r.status === 204 ? null : r.data)),
+    enabled: open,
+  })
+
+  const rubricQuery = useQuery({
+    queryKey: ['assignment-rubric', assignment.id],
+    queryFn: () => apiClient.get<RubricCriterionResponse[]>(`/api/assignments/${assignment.id}/rubric`).then((r) => r.data),
     enabled: open,
   })
 
@@ -107,6 +113,30 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
 
       {open && (
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
+          {rubricQuery.data && rubricQuery.data.length > 0 && (
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">Tiêu chí chấm điểm (Rubric)</div>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-1.5 pr-3 font-medium">Tiêu chí</th>
+                    <th className="py-1.5 pr-3 font-medium">Mô tả</th>
+                    <th className="py-1.5 text-right font-medium">Điểm tối đa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rubricQuery.data.map((c) => (
+                    <tr key={c.id} className="border-b border-slate-100 last:border-0">
+                      <td className="py-1.5 pr-3 font-medium text-slate-800">{c.title}</td>
+                      <td className="py-1.5 pr-3 text-slate-600">{c.description ?? '—'}</td>
+                      <td className="py-1.5 text-right font-semibold text-slate-800">{c.maxPoints}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           {mySubmissionQuery.data && (
             <div className="rounded-md bg-slate-50 p-3 text-sm">
               <p className="font-medium text-slate-700">Bài đã nộp (lần {mySubmissionQuery.data.submissionCount}):</p>
@@ -142,7 +172,9 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
             </div>
           )}
 
-          {assignment.canSubmit ? (
+          {readOnly ? (
+            <p className="text-sm text-slate-500">Khóa học đang ở chế độ chỉ đọc — không thể nộp bài tập.</p>
+          ) : assignment.canSubmit ? (
             <>
               {assignment.allowText && (
                 <textarea
@@ -192,7 +224,7 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
   )
 }
 
-export function AssignmentsTab({ courseId }: { courseId: string }) {
+export function AssignmentsTab({ courseId, readOnly }: { courseId: string; readOnly?: boolean }) {
   const assignmentsQuery = useQuery({
     queryKey: ['student', 'assignments', courseId],
     queryFn: () => apiClient.get<StudentAssignmentResponse[]>(`/api/assignments?courseId=${courseId}`).then((r) => r.data),
@@ -203,7 +235,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
       {assignmentsQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
       {assignmentsQuery.data?.length === 0 && <p className="text-slate-400">Chưa có bài tập nào trong khóa học này.</p>}
       {assignmentsQuery.data?.map((assignment) => (
-        <AssignmentRow key={assignment.id} courseId={courseId} assignment={assignment} />
+        <AssignmentRow key={assignment.id} courseId={courseId} assignment={assignment} readOnly={readOnly} />
       ))}
     </div>
   )
