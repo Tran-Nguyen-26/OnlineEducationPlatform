@@ -23,6 +23,7 @@ import type {
   StartAttemptResponse,
 } from '../../../types/api'
 import { Badge } from '../../../components/Badge'
+import { MistakeExplanationCard } from '../../../components/MistakeExplanationCard'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 
@@ -77,6 +78,7 @@ export function QuizTakingModal({
   courseId,
   start,
   quizType: quizTypeProp,
+  archived,
   onResult,
   onClose,
 }: {
@@ -84,6 +86,7 @@ export function QuizTakingModal({
   courseId: string
   start: StartAttemptResponse
   quizType?: QuizType
+  archived?: boolean
   onResult?: (result: AttemptResultResponse) => void
   onClose: () => void
 }) {
@@ -565,6 +568,7 @@ export function QuizTakingModal({
               <ul className="mb-4 max-h-none space-y-2 overflow-y-auto text-sm">
                 {result.questionResults.map((qr, idx) => {
                   const question = start.questions.find((x) => x.questionId === qr.questionId)
+                  const selectedOptionId = answers[qr.questionId]?.selectedOptionIds?.[0]
                   return (
                     <li
                       key={qr.questionId}
@@ -581,7 +585,7 @@ export function QuizTakingModal({
                       ) : (
                         <XCircle size={16} className="mt-0.5 shrink-0 text-red-600" />
                       )}
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="text-slate-800">
                           Câu {idx + 1}: {question?.questionText}
                         </div>
@@ -589,6 +593,15 @@ export function QuizTakingModal({
                           {qr.correct === null ? 'Chờ chấm' : qr.correct ? 'Đúng' : 'Chưa đúng'} ·{' '}
                           {qr.awardedScore ?? 0}/{question?.points} điểm
                         </div>
+                        {qr.correct === false && selectedOptionId && (
+                          <MistakeExplanationCard
+                            courseId={courseId}
+                            questionId={qr.questionId}
+                            selectedOptionId={selectedOptionId}
+                            attemptId={result.attemptId || start.attemptId}
+                            archived={archived}
+                          />
+                        )}
                       </div>
                     </li>
                   )

@@ -96,6 +96,7 @@ export function LessonContent({
   requireDocRead,
   docReadAt,
   readOnly,
+  initialSeekSeconds,
   onDocReadSuccess,
   onVideoController,
   onQuotaUpdate,
@@ -108,6 +109,7 @@ export function LessonContent({
   requireDocRead?: boolean
   docReadAt?: string | null
   readOnly?: boolean
+  initialSeekSeconds?: number | null
   onDocReadSuccess?: (docReadAt: string) => void
   onVideoController?: (controller: VideoPlayerController | null) => void
   onQuotaUpdate?: (info: ArchivedQuotaInfo) => void
@@ -151,6 +153,22 @@ export function LessonContent({
     onVideoController(controller)
     return () => onVideoController(null)
   }, [url, isVideo, hlsPath, onVideoController])
+
+  useEffect(() => {
+    const video = fallbackVideoRef.current
+    if (!url || !isVideo || hlsPath || !video) return
+    if (initialSeekSeconds == null || !Number.isFinite(initialSeekSeconds) || initialSeekSeconds < 0) return
+    const applySeek = () => {
+      const raw = Math.max(0, initialSeekSeconds)
+      const target = video.duration > 0 ? Math.min(raw, video.duration) : raw
+      maxSeenRef.current = Math.max(maxSeenRef.current, target)
+      video.currentTime = target
+    }
+    applySeek()
+    const onLoadedMetadata = () => applySeek()
+    video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
+    return () => video.removeEventListener('loadedmetadata', onLoadedMetadata)
+  }, [url, isVideo, hlsPath, initialSeekSeconds])
 
   const showDocRead = Boolean(lessonId && requireDocRead && DOC_CONTENT_TYPES.has(content.contentType))
 
@@ -210,6 +228,7 @@ export function LessonContent({
           watermarkText={watermarkText}
           lessonId={lessonId}
           contentId={content.id}
+          initialSeekSeconds={initialSeekSeconds}
           onControllerReady={onVideoController}
           onQuotaUpdate={onQuotaUpdate}
         />

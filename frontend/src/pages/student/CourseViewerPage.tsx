@@ -109,6 +109,9 @@ export function CourseViewerPage() {
 
   const lessonParam = params.get('lesson')
   const viewParam = params.get('view') as ViewKey | null
+  const tParam = params.get('t')
+  const parsedT = tParam !== null ? Number(tParam) : NaN
+  const initialSeekSeconds = Number.isFinite(parsedT) && parsedT >= 0 ? Math.floor(parsedT) : null
   const current = flat.find((l) => l.id === lessonParam) ?? null
   const view = VIEWS.find((v) => v.key === viewParam)?.key ?? null
 
@@ -146,6 +149,13 @@ export function CourseViewerPage() {
 
   const idx = current ? flat.findIndex((l) => l.id === current.id) : -1
   const go = (lessonId: string) => setParams({ lesson: lessonId })
+  const navigateLessonTimestamp = (lessonId: string, seconds?: number | null) => {
+    if (seconds != null && Number.isFinite(seconds) && seconds >= 0) {
+      setParams({ lesson: lessonId, t: String(Math.floor(seconds)) })
+    } else {
+      setParams({ lesson: lessonId })
+    }
+  }
   const q = filter.trim().toLowerCase()
   const isArchived = Boolean(outline.effectivelyArchived || outline.enrollmentStatus === 'ARCHIVED_STATIC')
   const effectiveReadOnly = outline.readOnly || isArchived
@@ -344,6 +354,8 @@ export function CourseViewerPage() {
                   assignments={assignmentsQuery.data ?? []}
                   readOnly={effectiveReadOnly}
                   archived={isArchived}
+                  initialSeekSeconds={initialSeekSeconds}
+                  onNavigateLessonTimestamp={navigateLessonTimestamp}
                   onArchivedQuotaUpdate={setLiveQuota}
                 />
                 </div>
@@ -355,8 +367,12 @@ export function CourseViewerPage() {
               {!current && view === 'announcements' && <ViewShell title="Thông báo của khóa"><AnnouncementsPanel courseId={courseId} canPost={false} /></ViewShell>}
               {!current && view === 'qa' && <ViewShell title="Hỏi đáp chung"><CourseQaTab courseId={courseId} readOnly={effectiveReadOnly} /></ViewShell>}
               {!current && view === 'ai' && !effectiveReadOnly && <AiTutorPanel courseId={courseId} onOpenCitation={(citation) => {
+                if (citation.start_seconds != null && Number.isFinite(citation.start_seconds) && citation.start_seconds >= 0) {
+                  setParams({ lesson: citation.lesson_id, t: String(Math.floor(citation.start_seconds)) })
+                  return
+                }
                 const content = flat.find((lesson) => lesson.id === citation.lesson_id)?.contents.find((item) => item.id === citation.content_id)
-                if (content && content.contentType !== 'TEXT') {
+                if (content && content.contentType !== 'TEXT' && content.contentType !== 'VIDEO') {
                   const opened = window.open('', '_blank')
                   void apiClient.get<{ viewUrl: string }>(`/api/lesson-contents/${citation.content_id}/view-url`)
                     .then(({ data }) => { if (opened) opened.location.href = data.viewUrl })
