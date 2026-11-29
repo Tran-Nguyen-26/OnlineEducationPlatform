@@ -51,8 +51,9 @@ public class CourseCompletionService {
     /** Called after progress changes; never throws, does nothing unless the enrollment is ACTIVE, course ONGOING, and fully eligible. */
     @Transactional
     public void tryAutoComplete(UUID courseId, UUID studentId) {
+        Instant now = Instant.now();
         enrollments.findByCourseIdAndStudentId(courseId, studentId)
-                .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE)
+                .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE && !e.isAccessExpired(now))
                 .filter(e -> e.getCourse().currentPhase() == com.oep.coremodel.enums.CoursePhase.ONGOING)
                 .filter(e -> evaluate(courseId, e).eligible())
                 .ifPresent(e -> finalizeCompletion(courseId, e));
@@ -72,6 +73,10 @@ public class CourseCompletionService {
         Enrollment e = requireEnrollment(courseId, studentId);
         if (e.getStatus() == EnrollmentStatus.COMPLETED) {
             return evaluate(courseId, e);
+        }
+        if (e.isEffectivelyArchived(Instant.now())) {
+            throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                    "Thời hạn truy cập khóa học đã kết thúc — không thể hoàn thành khóa học");
         }
         if (e.getStatus() != EnrollmentStatus.ACTIVE) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");

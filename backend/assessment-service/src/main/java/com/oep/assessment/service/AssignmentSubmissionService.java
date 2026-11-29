@@ -109,9 +109,7 @@ public class AssignmentSubmissionService {
     public UploadUrlResponse requestFileUploadUrl(UUID submissionId, UUID studentId, RequestFileUploadRequest request) {
         AssignmentSubmission submission = findOwnedSubmission(submissionId, studentId);
         Assignment assignment = submission.getAssignment();
-        if (submission.getEnrollment().getStatus() != EnrollmentStatus.ACTIVE) {
-            throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
-        }
+        assertActiveUnexpired(submission.getEnrollment());
         CoursePhaseGuard.requireOpen(assignment.getCourse());
         if (assignment.getDeadline() != null && Instant.now().isAfter(assignment.getDeadline()) && !assignment.isAllowLateSubmission()) {
             throw new BusinessException(ErrorCode.LATE_SUBMISSION_NOT_ALLOWED, "The deadline for this assignment has passed");
@@ -146,6 +144,7 @@ public class AssignmentSubmissionService {
         if (!submission.getEnrollment().getStudent().getId().equals(studentId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "This file does not belong to you");
         }
+        assertActiveUnexpired(submission.getEnrollment());
         if (file.getUploadStatus() != UploadStatus.PENDING) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Upload already completed");
         }
@@ -225,8 +224,11 @@ public class AssignmentSubmissionService {
     private StudentAssignmentResponse toResponse(Assignment assignment, Enrollment enrollment) {
         Optional<AssignmentSubmission> submission = submissions.findByAssignment_IdAndEnrollment_Id(assignment.getId(), enrollment.getId());
         int submissionCount = submission.map(AssignmentSubmission::getSubmissionCount).orElse(0);
-        boolean canSubmit = submissionCount < assignment.getMaxSubmissions()
-                && (assignment.getDeadline() == null || Instant.now().isBefore(assignment.getDeadline()) || assignment.isAllowLateSubmission());
+        Instant now = Instant.now();
+        boolean activeUnexpired = enrollment.getStatus() == EnrollmentStatus.ACTIVE && !enrollment.isAccessExpired(now);
+        boolean canSubmit = activeUnexpired
+                && submissionCount < assignment.getMaxSubmissions()
+                && (assignment.getDeadline() == null || now.isBefore(assignment.getDeadline()) || assignment.isAllowLateSubmission());
         Optional<AssignmentGrade> grade = submission.flatMap(s -> assignmentGrades.findBySubmission_Id(s.getId()));
         return new StudentAssignmentResponse(
                 assignment.getId(),
@@ -254,16 +256,26 @@ public class AssignmentSubmissionService {
     private Enrollment requireActiveEnrollment(UUID courseId, UUID studentId) {
         Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
+        assertActiveUnexpired(enrollment);
+        return enrollment;
+    }
+
+    private void assertActiveUnexpired(Enrollment enrollment) {
+        if (enrollment.isEffectivelyArchived(Instant.now())) {
+            throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                    "Thời hạn truy cập khóa học đã kết thúc — không thể nộp bài tập");
+        }
         if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
         }
-        return enrollment;
     }
 
     private Enrollment requireReadableEnrollment(UUID courseId, UUID studentId) {
         Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
-        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.COMPLETED) {
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE
+                && enrollment.getStatus() != EnrollmentStatus.COMPLETED
+                && enrollment.getStatus() != EnrollmentStatus.ARCHIVED_STATIC) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
         }
         return enrollment;

@@ -28,6 +28,7 @@ import com.oep.coremodel.entity.quiz.QuizResult;
 import com.oep.coremodel.enums.EnrollmentStatus;
 import com.oep.coremodel.enums.QuestionType;
 import com.oep.coremodel.enums.QuizAttemptStatus;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -103,8 +104,12 @@ public class QuizAttemptService {
             String userAgent) {
         String effectiveDeviceId = (deviceId == null || deviceId.isBlank()) ? "default-device" : deviceId.trim();
         Quiz quiz = findQuiz(quizId);
-        Enrollment enrollment = enrollments.findByIdForUpdate(requireActiveEnrollment(quiz.getCourse().getId(), studentId).getId())
+        Enrollment enrollment = enrollments.findByIdForUpdate(requireAttemptableEnrollment(quiz, studentId).getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
+        if (enrollment.isEffectivelyArchived(Instant.now()) && quiz.getQuizType() != QuizType.MINI_QUIZ) {
+            throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                    "Thời hạn truy cập khóa học đã kết thúc — chỉ có thể làm Mini Quiz ôn tập");
+        }
         if (quiz.isLocked()) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "Quiz is locked");
         }
@@ -182,14 +187,19 @@ public class QuizAttemptService {
         if (!attempt.getEnrollment().getStudent().getId().equals(studentId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "This attempt does not belong to you");
         }
-        if (attempt.getEnrollment().getStatus() != EnrollmentStatus.ACTIVE) {
+        Enrollment enrollment = attempt.getEnrollment();
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.ARCHIVED_STATIC) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
+        }
+        Quiz quiz = attempt.getQuiz();
+        if (enrollment.isEffectivelyArchived(Instant.now()) && quiz.getQuizType() != QuizType.MINI_QUIZ) {
+            throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                    "Thời hạn truy cập khóa học đã kết thúc — chỉ có thể làm Mini Quiz ôn tập");
         }
         if (attempt.getStatus() != QuizAttemptStatus.IN_PROGRESS) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Attempt was already submitted");
         }
 
-        Quiz quiz = attempt.getQuiz();
         if (quiz.isLocked()) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "Quiz is locked");
         }
@@ -456,8 +466,12 @@ public class QuizAttemptService {
         List<QuizAttempt> myAttempts = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(quiz.getId(), enrollment.getId());
         int used = myAttempts.size();
         boolean hasInProgress = myAttempts.stream().anyMatch(a -> a.getStatus() == QuizAttemptStatus.IN_PROGRESS && !isExpired(a, quiz));
-        boolean open = enrollment.getStatus() == EnrollmentStatus.ACTIVE && !quiz.isLocked()
-                && (quiz.getDeadline() == null || Instant.now().isBefore(quiz.getDeadline()));
+        Instant now = Instant.now();
+        boolean effectivelyArchived = enrollment.isEffectivelyArchived(now);
+        boolean enrollmentEligible = (enrollment.getStatus() == EnrollmentStatus.ACTIVE && !effectivelyArchived)
+                || (effectivelyArchived && quiz.getQuizType() == QuizType.MINI_QUIZ);
+        boolean open = enrollmentEligible && !quiz.isLocked()
+                && (quiz.getDeadline() == null || now.isBefore(quiz.getDeadline()));
         boolean canAttempt = open && (hasInProgress || used < quiz.getMaxAttempts());
         BigDecimal rawBest = computeBestScore(quiz, myAttempts);
         BigDecimal maxScore = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId()).stream()
@@ -469,7 +483,7 @@ public class QuizAttemptService {
         return new StudentQuizResponse(quiz.getId(), quiz.getCourse().getId(),
                 quiz.getLesson() == null ? null : quiz.getLesson().getId(), quiz.getTitle(), quiz.getDescription(),
                 quiz.getTimeLimitSeconds(), quiz.getDeadline(), quiz.getMaxAttempts(), quiz.getGradingPolicy(),
-                quiz.isLocked(), used, canAttempt, hasInProgress, passed, best);
+                quiz.isLocked(), used, canAttempt, hasInProgress, passed, best, quiz.getQuizType(), quiz.getWeightPercent());
     }
 
     private BigDecimal computeBestScore(Quiz quiz, List<QuizAttempt> myAttempts) {
@@ -492,11 +506,15 @@ public class QuizAttemptService {
         return quizzes.findById(quizId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Quiz not found"));
     }
 
-    private Enrollment requireActiveEnrollment(UUID courseId, UUID studentId) {
-        Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
+    private Enrollment requireAttemptableEnrollment(Quiz quiz, UUID studentId) {
+        Enrollment enrollment = enrollments.findByCourseIdAndStudentId(quiz.getCourse().getId(), studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
-        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.ARCHIVED_STATIC) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
+        }
+        if (enrollment.isEffectivelyArchived(Instant.now()) && quiz.getQuizType() != QuizType.MINI_QUIZ) {
+            throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                    "Thời hạn truy cập khóa học đã kết thúc — chỉ có thể làm Mini Quiz ôn tập");
         }
         return enrollment;
     }
@@ -504,7 +522,9 @@ public class QuizAttemptService {
     private Enrollment requireReadableEnrollment(UUID courseId, UUID studentId) {
         Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
-        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.COMPLETED) {
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE
+                && enrollment.getStatus() != EnrollmentStatus.COMPLETED
+                && enrollment.getStatus() != EnrollmentStatus.ARCHIVED_STATIC) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
         }
         return enrollment;

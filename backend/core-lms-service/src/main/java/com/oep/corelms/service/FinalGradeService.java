@@ -56,10 +56,12 @@ public class FinalGradeService {
         Set<java.util.UUID> waived = waivers.findByEnrollment_Id(e.getId()).stream().map(CompletionWaiver::getTargetId).collect(Collectors.toSet());
         List<Double> quizPercents = new ArrayList<>();
         List<Double> assignmentPercents = new ArrayList<>();
+        List<FinalGrade.WeightedItem> weightedItems = new ArrayList<>();
         int pending = 0, quizzesTotal = 0, quizzesAttempted = 0, assignmentsTotal = 0, assignmentsSubmitted = 0;
 
         for (Quiz q : quizzes.findByCourse_IdOrderByCreatedAtDesc(course.getId())) {
-            if (q.isLocked() || waived.contains(q.getId())) continue;
+            // Exclude PRE_TEST and MINI_QUIZ from official final grade standing.
+            if (q.isLocked() || !q.isOfficialGraded() || waived.contains(q.getId())) continue;
             quizzesTotal++;
             List<QuizAttempt> mine = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(q.getId(), e.getId());
             if (!mine.isEmpty()) quizzesAttempted++;
@@ -67,7 +69,11 @@ public class FinalGradeService {
             BigDecimal max = quizQuestions.findByQuiz_IdOrderByPositionAsc(q.getId()).stream()
                     .map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal best = best(q, mine);
-            quizPercents.add(best == null || max.signum() <= 0 ? 0.0 : best.doubleValue() * 100.0 / max.doubleValue());
+            double pct = best == null || max.signum() <= 0 ? 0.0 : best.doubleValue() * 100.0 / max.doubleValue();
+            quizPercents.add(pct);
+            if (q.getWeightPercent() != null && q.getWeightPercent().compareTo(BigDecimal.ZERO) > 0) {
+                weightedItems.add(new FinalGrade.WeightedItem(pct, q.getWeightPercent()));
+            }
         }
         for (Assignment a : assignments.findByCourse_IdOrderByCreatedAtDesc(course.getId())) {
             if (waived.contains(a.getId())) continue;
@@ -81,9 +87,12 @@ public class FinalGradeService {
                 else if (a.getMaxScore().signum() > 0) pct = score.doubleValue() * 100.0 / a.getMaxScore().doubleValue();
             }
             assignmentPercents.add(pct);
+            if (a.getWeightPercent() != null && a.getWeightPercent().compareTo(BigDecimal.ZERO) > 0) {
+                weightedItems.add(new FinalGrade.WeightedItem(pct, a.getWeightPercent()));
+            }
         }
 
-        FinalGrade.Result r = FinalGrade.compute(quizPercents, assignmentPercents, course.getQuizWeightPercent());
+        FinalGrade.Result r = FinalGrade.computeWeighted(weightedItems, quizPercents, assignmentPercents, course.getQuizWeightPercent());
         Boolean passed = course.getPassingPercent() == null ? null
                 : (pending == 0 && (r.finalPercent() == null || r.finalPercent() >= course.getPassingPercent()));
         return new Standing(r.quizPercent(), r.assignmentPercent(), r.finalPercent(), pending, passed, quizzesTotal, quizzesAttempted,

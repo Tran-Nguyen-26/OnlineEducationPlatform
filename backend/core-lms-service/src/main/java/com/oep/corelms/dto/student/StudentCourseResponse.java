@@ -18,6 +18,7 @@ public record StudentCourseResponse(
         boolean enrolled,
         boolean waitlisted,
         boolean completed,
+        boolean archivedStatic,
         java.util.List<Prerequisite> prerequisites,
         String phase,
         java.time.Instant startAt,
@@ -29,9 +30,15 @@ public record StudentCourseResponse(
 
     public static StudentCourseResponse from(Course course, boolean enrolled, boolean waitlisted, boolean completed, java.util.List<Prerequisite> prerequisites,
                                              java.util.List<String> instructors) {
+        return from(course, enrolled, waitlisted, completed, false, prerequisites, instructors);
+    }
+
+    public static StudentCourseResponse from(Course course, boolean enrolled, boolean waitlisted, boolean completed,
+                                             boolean archivedStatic, java.util.List<Prerequisite> prerequisites,
+                                             java.util.List<String> instructors) {
         return new StudentCourseResponse(course.getId(), course.getTitle(), course.getDescription(),
                 course.getSubject().getName(), course.getCapacity(), course.getLearningMode(),
-                course.getFeeAmount(), enrolled, waitlisted, completed, prerequisites,
+                course.getFeeAmount(), enrolled, waitlisted, completed, archivedStatic, prerequisites,
                 course.currentPhase().name(), course.getStartAt(), course.getEndAt(), instructors);
     }
 }

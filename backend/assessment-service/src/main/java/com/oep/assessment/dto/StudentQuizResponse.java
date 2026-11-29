@@ -1,6 +1,7 @@
 package com.oep.assessment.dto;
 
 import com.oep.coremodel.enums.QuizGradingPolicy;
+import com.oep.coremodel.enums.QuizType;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -21,5 +22,7 @@ public record StudentQuizResponse(
         boolean canAttempt,
         boolean hasInProgress,
         boolean passed,
-        BigDecimal bestScore) {
+        BigDecimal bestScore,
+        QuizType quizType,
+        BigDecimal weightPercent) {
 }

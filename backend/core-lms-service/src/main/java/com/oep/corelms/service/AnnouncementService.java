@@ -47,7 +47,9 @@ public class AnnouncementService {
             case "ADMIN" -> true;
             case "INSTRUCTOR" -> courseInstructors.existsByCourse_IdAndInstructor_Id(courseId, userId);
             default -> enrollments.findByCourseIdAndStudentId(courseId, userId)
-                    .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE || e.getStatus() == EnrollmentStatus.COMPLETED).isPresent();
+                    .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE
+                            || e.getStatus() == EnrollmentStatus.COMPLETED
+                            || e.getStatus() == EnrollmentStatus.ARCHIVED_STATIC).isPresent();
         };
         if (!allowed) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's announcements");

@@ -58,7 +58,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class GradebookService {
 
-    private static final Set<EnrollmentStatus> GRADED_ROSTER = EnumSet.of(EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED);
+    private static final Set<EnrollmentStatus> GRADED_ROSTER = EnumSet.of(
+            EnrollmentStatus.ACTIVE,
+            EnrollmentStatus.COMPLETED,
+            EnrollmentStatus.ARCHIVED_STATIC);
 
     private final QuizRepository quizzes;
     private final QuizQuestionRepository quizQuestions;
@@ -101,6 +104,7 @@ public class GradebookService {
             Set<UUID> waived = waivers.findByEnrollment_Id(e.getId()).stream().map(CompletionWaiver::getTargetId).collect(Collectors.toSet());
             List<Double> quizPercents = new ArrayList<>();
             List<Double> assignmentPercents = new ArrayList<>();
+            List<FinalGrade.WeightedItem> weightedItems = new ArrayList<>();
             boolean pending = false;
 
             for (Quiz q : courseQuizzes) {
@@ -110,9 +114,16 @@ public class GradebookService {
                 boolean essayPending = mine.stream().anyMatch(a -> quizAnswers.hasPendingEssay(a.getId()));
                 String status = mine.isEmpty() ? "NONE" : (best == null || essayPending) ? "SUBMITTED" : "GRADED";
                 cells.put(q.getId(), new GradebookResponse.Cell(best, mine.size(), status));
-                if (essayPending) pending = true;
-                if (!waived.contains(q.getId())) {
-                    quizPercents.add(percentOf(best, maxByColumn.get(q.getId())));
+                // Exclude PRE_TEST and MINI_QUIZ from official final grade calculation.
+                if (q.isOfficialGraded()) {
+                    if (essayPending) pending = true;
+                    if (!waived.contains(q.getId())) {
+                        double pct = percentOf(best, maxByColumn.get(q.getId()));
+                        quizPercents.add(pct);
+                        if (q.getWeightPercent() != null && q.getWeightPercent().compareTo(BigDecimal.ZERO) > 0) {
+                            weightedItems.add(new FinalGrade.WeightedItem(pct, q.getWeightPercent()));
+                        }
+                    }
                 }
             }
             for (Assignment a : courseAssignments) {
@@ -128,11 +139,15 @@ public class GradebookService {
                     if (score == null || waitingRegrade) pending = true;
                 }
                 if (!waived.contains(a.getId())) {
-                    assignmentPercents.add(percentOf(score, a.getMaxScore()));
+                    double pct = percentOf(score, a.getMaxScore());
+                    assignmentPercents.add(pct);
+                    if (a.getWeightPercent() != null && a.getWeightPercent().compareTo(BigDecimal.ZERO) > 0) {
+                        weightedItems.add(new FinalGrade.WeightedItem(pct, a.getWeightPercent()));
+                    }
                 }
             }
 
-            FinalGrade.Result fg = FinalGrade.compute(quizPercents, assignmentPercents, course.getQuizWeightPercent());
+            FinalGrade.Result fg = FinalGrade.computeWeighted(weightedItems, quizPercents, assignmentPercents, course.getQuizWeightPercent());
             Boolean passed = course.getPassingPercent() == null ? null
                     : (!pending && (fg.finalPercent() == null || fg.finalPercent() >= course.getPassingPercent()));
 

@@ -10,5 +10,6 @@ public record LessonCompletionRuleResponse(
         int minimumTimeSeconds,
         BigDecimal minVideoPercentage,
         boolean requireQuiz,
-        boolean requireAssignment) {
+        boolean requireAssignment,
+        boolean requireDocRead) {
 }
