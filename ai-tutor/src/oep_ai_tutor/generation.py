@@ -13,6 +13,12 @@ import httpx
 class GenerationProviderError(RuntimeError):
     """A provider did not return a complete, usable answer."""
 
+    def __init__(self, message: str, *, category: str = "invalid_response",
+                 upstream_status: int | None = None):
+        super().__init__(message)
+        self.category = category
+        self.upstream_status = upstream_status
+
 
 @dataclass(frozen=True)
 class GenerationMessage:
@@ -71,8 +77,23 @@ class _HttpGenerationProvider:
             response = self.client.post(url, json=body, headers=headers)
             response.raise_for_status()
             payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise GenerationProviderError("Generation provider unavailable or returned invalid JSON") from exc
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            category = ("rate_limited" if status == 429 else
+                        "authentication" if status in (401, 403) else
+                        "upstream_error" if status >= 500 else "rejected")
+            raise GenerationProviderError(
+                "Generation provider unavailable", category=category,
+                upstream_status=status) from exc
+        except httpx.TimeoutException as exc:
+            raise GenerationProviderError(
+                "Generation provider unavailable", category="timeout") from exc
+        except httpx.HTTPError as exc:
+            raise GenerationProviderError(
+                "Generation provider unavailable", category="network") from exc
+        except ValueError as exc:
+            raise GenerationProviderError(
+                "Generation provider returned invalid JSON", category="invalid_response") from exc
         if not isinstance(payload, dict):
             raise GenerationProviderError("Malformed generation response")
         return payload

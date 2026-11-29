@@ -97,3 +97,7 @@ The default Jina/Groq document Q&A release is functionally verified. F7 SSE rema
 ## N1 public chat 20-client load — 29/11/2026
 
 - Added a local-gateway load runner with 20 synchronized message sends, per-client status/timing and conversation cleanup. A mocked gateway test passed. The live run created and deleted 20 conversations; one message returned HTTP 201 in 11.240 s and 19 returned HTTP 503. The one completion does not support a p95 estimate, and the ≤10 s target is unmet. The public route groups multiple upstream failures under 503, so the precise cause is still unknown. See `evaluation/CHAT_LOAD_20.md`; raw per-client timings are ignored under `evaluation/runs/`.
+
+## N2 provider-failure classification — 29/11/2026
+
+- Embedding and generation adapters now attach a safe failure category and upstream HTTP status to provider exceptions. M7 chat logs identify the stage and category without recording provider response bodies, prompts or credentials; the public 503 shape is unchanged. Tests cover 429, 401/403, other 4xx, 5xx and timeout. The full M7 suite on a new disposable pgvector database passed 137 tests, with one optional RabbitMQ skip and one upstream Starlette warning. The 20-client failure happened before this instrumentation; its precise upstream cause is still unverified.

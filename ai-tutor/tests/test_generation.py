@@ -101,6 +101,32 @@ def test_rejects_blocked_gemini_response_and_provider_error() -> None:
         with pytest.raises(GenerationProviderError, match="provider unavailable") as error:
             provider.generate("Rules", [GenerationMessage("user", "Question")])
     assert "private detail" not in str(error.value)
+    assert (error.value.category, error.value.upstream_status) == ("rate_limited", 429)
+
+
+@pytest.mark.parametrize("status,category", [
+    (401, "authentication"), (403, "authentication"),
+    (400, "rejected"), (503, "upstream_error"),
+])
+def test_generation_classifies_http_failures_without_provider_body(status, category) -> None:
+    with _client(lambda request: httpx.Response(status, json={"secret": "private detail"})) as client:
+        provider = GroqGenerationProvider("model", "secret", client)
+        with pytest.raises(GenerationProviderError) as error:
+            provider.generate("Rules", [GenerationMessage("user", "Question")])
+    assert (error.value.category, error.value.upstream_status) == (category, status)
+    assert "private detail" not in str(error.value)
+
+
+def test_generation_classifies_timeout() -> None:
+    def respond(request):
+        raise httpx.ReadTimeout("private request detail")
+
+    with _client(respond) as client:
+        provider = GroqGenerationProvider("model", "secret", client)
+        with pytest.raises(GenerationProviderError) as error:
+            provider.generate("Rules", [GenerationMessage("user", "Question")])
+    assert (error.value.category, error.value.upstream_status) == ("timeout", None)
+    assert "private request detail" not in str(error.value)
 
 
 def test_prompt_validation_and_provider_selection(monkeypatch) -> None:

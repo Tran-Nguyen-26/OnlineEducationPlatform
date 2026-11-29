@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from uuid import UUID, uuid4
@@ -32,6 +33,7 @@ from oep_ai_tutor.vector_store import vector_store_from_env
 
 
 router = APIRouter(prefix="/internal/v1/ai/courses/{courseId}", include_in_schema=False)
+LOG = logging.getLogger(__name__)
 ABSTENTION = "Tôi chưa tìm thấy đủ thông tin trong tài liệu của khóa học để trả lời câu hỏi này."
 MIN_COSINE_SIMILARITY = 0.15
 REFUSAL_PHRASES = (
@@ -224,6 +226,12 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                     if isinstance(exc, SourceUnavailable):
                         raise AiTutorError("AI_INDEX_NOT_READY", 409,
                                            "Course materials are no longer available") from exc
+                    if isinstance(exc, (EmbeddingProviderError, GenerationProviderError)):
+                        LOG.warning("Chat provider failure stage=%s category=%s upstream_status=%s",
+                                    "embedding" if isinstance(exc, EmbeddingProviderError)
+                                    else "generation", exc.category, exc.upstream_status)
+                    else:
+                        LOG.warning("Chat source/transport failure type=%s", type(exc).__name__)
                     raise AiTutorError("AI_PROVIDER_UNAVAILABLE", 503,
                                        "AI provider is unavailable") from exc
                 except AiTutorError:

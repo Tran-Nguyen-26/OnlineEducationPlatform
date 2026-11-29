@@ -106,7 +106,21 @@ def test_provider_errors_are_safe_and_empty_inputs_do_not_call_network() -> None
         with pytest.raises(EmbeddingProviderError, match="provider unavailable") as error:
             provider.embed_query("question")
     assert "private provider detail" not in str(error.value)
+    assert (error.value.category, error.value.upstream_status) == ("upstream_error", 503)
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize("status,category", [
+    (429, "rate_limited"), (401, "authentication"),
+    (400, "rejected"), (502, "upstream_error"),
+])
+def test_embedding_classifies_http_failures_without_provider_body(status, category) -> None:
+    with _client(lambda request: httpx.Response(status, json={"secret": "private detail"})) as client:
+        provider = JinaEmbeddingProvider("model", 3, "secret", client)
+        with pytest.raises(EmbeddingProviderError) as error:
+            provider.embed_query("question")
+    assert (error.value.category, error.value.upstream_status) == (category, status)
+    assert "private detail" not in str(error.value)
 
 
 def test_factory_selects_configured_provider_and_rejects_bad_config(monkeypatch) -> None:

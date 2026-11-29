@@ -129,6 +129,7 @@ These targets are retained for a separate milestone; none is claimed met by the 
 
 - [ ] Define total request deadline and provider retry budget; the old 20-second LLM timeout conflicts with a 10-second full-answer p95 target. For SSE, retry only before the first event and send a terminal error afterward.
 - [ ] Add bounded backoff (up to three embedding retries), dead-letter handling, health/readiness, observability, secret management, data-handling controls and deployment/CI checks.
+  - [x] Classify embedding/generation HTTP 429, authentication, other rejection and 5xx responses separately from timeout, network and invalid-response failures. Record only the provider stage, safe category and upstream status in M7 logs while preserving the existing public 503 contract. Focused provider/chat tests passed; the complete M7 suite on fresh disposable pgvector PostgreSQL passed 137 tests with one optional RabbitMQ skip. Upstream cause of the earlier 20-client run remains unknown because that run preceded these logs.
 - [ ] Load-test and enforce the proposed 30 questions/user/hour with 429; complete a 10-case prompt-injection evaluation and 100 cross-course query audit with zero leakage.
 
 ### N3. Cost, retention and provider migration
