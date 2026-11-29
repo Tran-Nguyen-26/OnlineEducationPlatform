@@ -367,6 +367,7 @@ export interface StudentCourseResponse {
   enrolled: boolean
   waitlisted: boolean
   completed: boolean
+  archivedStatic?: boolean
   prerequisites: { courseId: string; title: string; met: boolean }[]
   phase: CoursePhase
   startAt: string | null
@@ -454,6 +455,7 @@ export interface OutlineModule {
 
 export interface CourseOutlineResponse {
   courseId: string
+  enrollmentId?: string
   title: string
   enrollmentStatus: EnrollmentStatus
   readOnly: boolean
@@ -461,6 +463,8 @@ export interface CourseOutlineResponse {
   modules: OutlineModule[]
   accessExpiresAt?: string | null
   effectivelyArchived?: boolean
+  archivedMonthlyWatchedSeconds?: number | null
+  archivedMonthlyLimitSeconds?: number | null
 }
 
 export interface ViewUrlResponse {
@@ -488,6 +492,8 @@ export interface StudentQuizResponse {
   hasInProgress?: boolean
   passed?: boolean
   bestScore: number | null
+  quizType?: QuizType
+  weightPercent?: number | null
 }
 
 export interface QuestionForAttempt {
