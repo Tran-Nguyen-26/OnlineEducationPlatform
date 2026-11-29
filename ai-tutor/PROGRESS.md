@@ -89,3 +89,7 @@ The default Jina/Groq document Q&A release is functionally verified. F7 SSE rema
 ## N1 synthetic 50-page indexing benchmark — 29/11/2026
 
 - Added a guarded runner for a fresh local `n1_pdf_benchmark` database. It sent a generated 50-page text PDF through the production M7 worker, live Jina embedding adapter and pgvector store, with M2 source/download supplied by a local HTTP fake. All 50 pages and 50 chunks reached `SUCCEEDED` in 4.397 seconds; embedding batches were 32 and 18. This measures the indexing core on an easy synthetic document, not real-PDF complexity or full M2/queue timing. See `evaluation/INDEXING_BENCHMARK.md`.
+
+## N1 indexing concurrency cap — 29/11/2026
+
+- The M7 worker now serializes job claims with a transaction-scoped PostgreSQL advisory lock and declines new claims once three `PROCESSING` leases are younger than 15 minutes. Five competing claimers, a rejected fourth claim and stale-lease reclaim passed in an integration test. The full M7 suite on a fresh disposable pgvector database passed 127 tests, with one optional RabbitMQ skip and one upstream warning. A stale worker that continues running beyond its lease can overlap its replacement; the cap applies to live leases. Real document indexing under concurrent load remains to be measured.

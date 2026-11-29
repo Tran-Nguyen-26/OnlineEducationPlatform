@@ -23,6 +23,8 @@ from oep_ai_tutor.vector_store import VectorRecord, VectorStore, vector_store_fr
 LOG = logging.getLogger(__name__)
 CHUNK_NAMESPACE = UUID("d535704f-b2be-486f-b89b-e0ae9d464a4b")
 MAX_ATTEMPTS = 3
+MAX_PARALLEL_JOBS = 3
+CLAIM_LOCK_ID = 0x0AE70002
 
 
 class StaleAttempt(RuntimeError):
@@ -35,8 +37,19 @@ def _event(row: dict) -> IndexEvent:
 
 
 def claim_next_job(connection: psycopg.Connection) -> dict | None:
-    """Lease one job; a crashed PROCESSING lease may be reclaimed after 15 minutes."""
+    """Lease one of at most three live jobs across worker processes."""
     with connection.transaction():
+        # Serialize the count and claim across processes. A busy worker tries
+        # again on its next poll rather than waiting inside the transaction.
+        if not connection.execute("SELECT pg_try_advisory_xact_lock(%s) AS locked",
+                                  (CLAIM_LOCK_ID,)).fetchone()["locked"]:
+            return None
+        active = connection.execute(
+            "SELECT count(*) AS active FROM ai_tutor.ai_index_jobs "
+            "WHERE status = 'PROCESSING' "
+            "AND updated_at >= now() - interval '15 minutes'").fetchone()["active"]
+        if active >= MAX_PARALLEL_JOBS:
+            return None
         row = connection.execute(
             "SELECT id, event_id, content_id, course_id, lesson_id, version_number, "
             "action, attempt_count FROM ai_tutor.ai_index_jobs "

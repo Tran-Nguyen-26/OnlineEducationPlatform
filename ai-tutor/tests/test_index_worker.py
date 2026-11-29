@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -25,7 +26,7 @@ from oep_ai_tutor.embeddings import EmbeddingProviderError
 from oep_ai_tutor import chat_routes
 from oep_ai_tutor.app import create_app
 from oep_ai_tutor.generation import GenerationResult
-from oep_ai_tutor.index_worker import IndexWorker, download_source
+from oep_ai_tutor.index_worker import IndexWorker, claim_next_job, download_source
 from oep_ai_tutor.migrate import migrate
 from oep_ai_tutor.pgvector_store import PgvectorStore
 from oep_ai_tutor.retrieval import retrieve
@@ -103,6 +104,46 @@ def _worker(dsn: str, event: IndexEvent, *, kind: str, payload: str | bytes,
                        service_secret=SECRET, storage_origin="https://storage.test",
                        space_key="test-space", embedding=FakeEmbedding(),
                        store=PgvectorStore(dsn), client=client)
+
+
+@pytest.mark.integration
+def test_parallel_claims_never_exceed_three_live_jobs(worker_dsn: str) -> None:
+    events = [IndexEvent(uuid4(), uuid4(), uuid4(), uuid4(), 1, "UPSERT")
+              for _ in range(5)]
+    with psycopg.connect(worker_dsn, autocommit=True) as connection:
+        for event in events:
+            enqueue_index_event(connection, event)
+
+    def claim():
+        with psycopg.connect(worker_dsn, autocommit=True,
+                             row_factory=dict_row) as connection:
+            return claim_next_job(connection)
+
+    try:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            claimed = list(pool.map(lambda _: claim(), range(5)))
+        claimed = [row for row in claimed if row is not None]
+        assert 1 <= len(claimed) <= 3
+        while len(claimed) < 3:
+            claimed.append(claim())
+        assert len(claimed) == 3
+        assert {row["event_id"] for row in claimed}.issubset(
+            {event.event_id for event in events})
+        assert claim() is None
+        with psycopg.connect(worker_dsn, autocommit=True) as connection:
+            connection.execute(
+                "UPDATE ai_tutor.ai_index_jobs SET updated_at = "
+                "now() - interval '16 minutes' WHERE event_id = %s",
+                (claimed[0]["event_id"],))
+        reclaimed = claim()
+        assert reclaimed is not None
+        assert reclaimed["event_id"] == claimed[0]["event_id"]
+        assert reclaimed["attempt_count"] == 2
+    finally:
+        with psycopg.connect(worker_dsn, autocommit=True) as connection:
+            connection.execute(
+                "DELETE FROM ai_tutor.ai_index_jobs WHERE event_id = ANY(%s)",
+                ([event.event_id for event in events],))
 
 
 @pytest.mark.integration
