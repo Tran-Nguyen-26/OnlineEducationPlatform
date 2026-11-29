@@ -93,3 +93,7 @@ The default Jina/Groq document Q&A release is functionally verified. F7 SSE rema
 ## N1 indexing concurrency cap — 29/11/2026
 
 - The M7 worker now serializes job claims with a transaction-scoped PostgreSQL advisory lock and declines new claims once three `PROCESSING` leases are younger than 15 minutes. Five competing claimers, a rejected fourth claim and stale-lease reclaim passed in an integration test. The full M7 suite on a fresh disposable pgvector database passed 127 tests, with one optional RabbitMQ skip and one upstream warning. A stale worker that continues running beyond its lease can overlap its replacement; the cap applies to live leases. Real document indexing under concurrent load remains to be measured.
+
+## N1 public chat 20-client load — 29/11/2026
+
+- Added a local-gateway load runner with 20 synchronized message sends, per-client status/timing and conversation cleanup. A mocked gateway test passed. The live run created and deleted 20 conversations; one message returned HTTP 201 in 11.240 s and 19 returned HTTP 503. The one completion does not support a p95 estimate, and the ≤10 s target is unmet. The public route groups multiple upstream failures under 503, so the precise cause is still unknown. See `evaluation/CHAT_LOAD_20.md`; raw per-client timings are ignored under `evaluation/runs/`.
