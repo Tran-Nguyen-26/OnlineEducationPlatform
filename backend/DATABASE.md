@@ -264,3 +264,20 @@ Wave 1 giữ nguyên bất biến `V1–V7` và bổ sung `V8__wave1_identity_pr
 | `account_privacy_requests` *(mới)* | `id`, `user_id`, `request_type` (`LOCK` / `DELETE`), `status` (`PENDING` / `APPROVED` / `REJECTED` / `COMPLETED`), `reason`, `processed_by`, `processed_at`, `admin_note`, `created_at`. | Học viên tự khóa ngay (`LOCK`) hoặc yêu cầu xóa/ẩn danh hóa (`DELETE` chờ Admin duyệt). |
 | `video_heartbeat_logs` *(mới)* | `id`, `user_id`, `lesson_id`, `content_id`, `session_id`, `device_id`, `position_seconds`, `reported_at`. | Lưu dấu nhịp tim xem video HLS (Wave 1 ghi log & khóa 1 luồng; Worker Dormant 24m dọn sạch khi tài khoản ngủ đông hoặc ẩn danh). |
 | `lesson_contents` | Thêm `vtt_storage_key`, `vtt_file_name`. | Lưu file phụ đề `.vtt` tùy chọn cho video HLS (tự chuẩn hóa `.srt` → WebVTT khi upload ≤ 5 MB). |
+
+## 9. Bổ sung Wave 2 (`V9__wave2_authoring_access_mastery.sql`)
+
+Wave 2 giữ nguyên bất biến `V1–V8` và bổ sung `V9__wave2_authoring_access_mastery.sql` với các bảng và cột sau:
+
+| Bảng | Thay đổi trong V9 | Mục đích |
+|---|---|---|
+| `courses` | Thêm `access_period_days` (`integer`), đổi mặc định `learning_mode` thành `'SEQUENTIAL'`. | Thời hạn học cá nhân (90/180 ngày…) kết hợp `endAt`; mặc định học tuần tự `SEQUENTIAL`. |
+| `learning_outcomes` *(mới)* | `id`, `course_id` (FK `courses`), `code` (`UNIQUE(course_id, code)`), `title`, `description`, `bloom_level` (`REMEMBER`/`UNDERSTAND`/`APPLY`/`ANALYZE`/`EVALUATE`/`CREATE`), `position`, `created_at`, `updated_at`. | Chuẩn đầu ra (LO) & thang Bloom tùy chọn theo khóa học. |
+| `lessons`, `lesson_contents`, `questions` | Thêm `learning_outcome_id` (FK `learning_outcomes` `ON DELETE SET NULL`); `questions` thêm `bloom_level`. | Gắn LO & mức độ Bloom lên bài học, học liệu và câu hỏi ngân hàng/quiz. |
+| `quizzes`, `assignments` | `quizzes` thêm `quiz_type` (`PRE_TEST`/`POST_TEST`/`MINI_QUIZ`/`MASS_EXAM`, default `'POST_TEST'`) và `weight_percent` (`numeric(5,2)`); `assignments` thêm `weight_percent` (`numeric(5,2)`). | Phân 4 loại Quiz và điểm tổng kết theo trọng số bài thi chính thức (`weight_% = 100%`). |
+| `assignment_rubric_criteria` *(mới)* | `id`, `assignment_id` (FK `assignments`), `title`, `description`, `max_points` (`numeric(6,2)`), `position`, `created_at`. | Tiêu chí Rubric chấm bài tập tự luận. |
+| `course_invite_codes` | Thêm `code_type` (`ENROLLMENT`/`EXTENSION`, default `'ENROLLMENT'`), `extension_days`, `batch_id`, `revoked_at`, `revoked_reason`, `reissued_from_id` (FK tự tham chiếu). | Tạo lô CSV/QR, thu hồi có lý do, cấp lại nguyên tử (`FOR UPDATE`) và mã gia hạn học tập. |
+| `enrollments` | Thêm `access_expires_at`, `archived_at` + index `idx_enrollments_active_expires(status, access_expires_at)`; `EnrollmentStatus` thêm `ARCHIVED_STATIC`. | Theo dõi hạn học cá nhân `min(activated_at + access_period_days, course.endAt)` và chuyển `ACTIVE -> ARCHIVED_STATIC`. |
+| `lesson_completion_rules`, `lesson_progress` | `lesson_completion_rules` thêm `require_doc_read` (default `false`); `lesson_progress` thêm `watched_seconds`, `watched_buckets`, `doc_read_at`, `fast_tracked`, `fast_track_source_quiz_id`. | Lưu bucket 10s chống tua giả video, xác nhận đọc tài liệu và miễn Fast-track (`PRE_TEST >= 85%`). |
+| `messages` | Thêm `video_timestamp_seconds` (`integer`). | Gắn mốc thời gian video trong hỏi đáp theo bài học (`lesson_id != null`). |
+| `content_issue_flags` *(mới)* | `id`, `course_id`, `target_type` (`LESSON`/`LESSON_CONTENT`/`QUIZ`/`ASSIGNMENT`/`RUBRIC`), `target_id`, `reported_by`, `category`, `description`, `status` (`OPEN`/`IN_REVIEW`/`RESOLVED`/`DISMISSED`), `resolved_by`, `resolved_at`, `resolution_note`, `version`, `created_at`, `updated_at`. | Giáo viên báo sai sót nội dung/Rubric cho Admin xử lý và phản hồi qua Outbox. |

@@ -44,7 +44,8 @@ Nên diễn tập khôi phục trước buổi demo. Trên AWS dùng thêm snaps
 - **Xoay khóa:** tạo khóa mới → đặt làm `JWT_PRIVATE_KEY_FILE`, đưa **public key cũ** vào `JWT_PREVIOUS_PUBLIC_KEY_FILES` trong ≥15 phút (TTL access token) → gỡ khóa cũ.
 - **Thu hồi:** vô hiệu hóa user, đổi/đặt lại mật khẩu, ẩn danh → Redis `oep:revoked-after:{userId}`; đá thiết bị cũ khi vượt 3 thiết bị hoặc thu hồi thiết bị lẻ → `oep:revoked-jti:{jti}`; gateway trả 401 `TOKEN_REVOKED` ngay lập tức.
 - **Khóa đăng nhập:** 5 lần sai liên tiếp → khóa 15 phút (429 `TOO_MANY_ATTEMPTS`), ghi `LOGIN_FAILED` / `ACCOUNT_LOCKED` vào nhật ký. Mở khóa sớm: xóa key `oep:login-lock:<email>` trong Redis.
-- **Dev OTP / Mailpit:** Trong profile `dev` cho phép `oep.auth.dev-otp-log-enabled=true` (tự động bị `ProdSecretsGuard` chặn khởi động nếu bật ở `prod`). Dùng `docker compose --profile mail up -d` để bật Mailpit UI (`:8025`, SMTP `:1025`) kiểm tra email OTP/Dormant local.
+- **Dev OTP / Mailpit & Email cấp tài khoản:** Trong profile `dev` cho phép `oep.auth.dev-otp-log-enabled=true` (tự động bị `ProdSecretsGuard` chặn khởi động nếu bật ở `prod`). Dùng `docker compose --profile mail up -d` để bật Mailpit UI (`:8025`, SMTP `:1025`) kiểm tra email OTP/Dormant và email `ACCOUNT_PROVISIONED` (gửi trực tiếp qua `EventNotifier.sendEmailDirect` khi Admin tạo tài khoản ở `AdminUserService.createAccount` hoặc ghi danh hàng loạt `BulkEnrollRowService.processRow`).
+- **Giới hạn Fair-Use `ARCHIVED_STATIC`:** Học viên ở trạng thái `ARCHIVED_STATIC` (hoặc `ACTIVE` đã quá `access_expires_at`) bị giới hạn 15 giờ xem video/tháng (**54.000 giây**) theo key Redis `archived:watch:{userId}:{yyyyMM}` (tháng UTC, TTL 40 ngày). Hệ thống cảnh báo từ 12 giờ (`43.200s`, `archivedQuotaWarning=true`) và trả `429 ARCHIVED_FAIR_USE_EXCEEDED` khi chạm ngưỡng 54.000s (kiểm tra cả trước khi cấp HLS/video URL lẫn khi nhận heartbeat).
 
 ## 5. Giới hạn tốc độ và idempotency (gateway)
 
@@ -66,6 +67,7 @@ Nên diễn tập khôi phục trước buổi demo. Trên AWS dùng thêm snaps
 | Admin ẩn danh tài khoản (không hoàn tác; giữ điểm/ghi danh; cấm áp dụng với Root Admin `is_root_admin=true` theo BRD v1.4) | `POST /api/admin/users/{id}/anonymize` (hoặc duyệt `DELETE` request) |
 | Job lưu giữ dữ liệu 03:00 hằng ngày | `RetentionScheduler`: thông báo >180 ngày, outbox đã gửi >7 ngày, refresh token hết hạn >30 ngày (`oep.retention.*`), bản ghi đăng nhập *thành công* >90 ngày (`oep.retention.login-audit-days`). Không đụng điểm, ghi danh, chứng chỉ, và phần còn lại của nhật ký. |
 | Job ngủ đông 24 tháng (`DormantAccountScheduler`) | `W05` dùng `@SchedulerLock`: chuyển tài khoản không phải Root Admin không hoạt động ≥ 24 tháng (`oep.privacy.dormant-months`) sang `DORMANT`, thu hồi token, xóa `video_heartbeat_logs` theo NĐ 356/2025/NĐ-CP và gửi email qua Outbox. |
+| Job hết hạn thời gian học (`EnrollmentAccessExpiryScheduler`) | `W05` dùng `@SchedulerLock` (`enrollmentAccessExpirySweep`, cron `${oep.enrollment.expiry-cron:0 */5 * * * *}`): chuyển các `ACTIVE` enrollment đã quá `access_expires_at` sang `ARCHIVED_STATIC` (`archived_at = now`), ghi `AuditLog(ENROLLMENT_ARCHIVED_STATIC)` + thông báo `ENROLLMENT_ARCHIVED`; **không bao giờ** đụng enrollment `COMPLETED`. |
 
 ## 6b. Nhật ký hành động (audit)
 

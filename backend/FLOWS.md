@@ -271,3 +271,36 @@ sequenceDiagram
   - `LOCK`: khóa tài khoản ngay lập tức (`ACTIVE -> DISABLED`), thu hồi toàn bộ token + `AuditLog(SELF_LOCK_ACCOUNT)`.
   - `DELETE`: tạo yêu cầu `PENDING` (chống trùng `PENDING`), gửi thông báo tới Admin; Admin duyệt (`POST /api/admin/privacy-requests/{id}/approve`) sẽ gọi `DataPrivacyService.anonymize` + xóa `video_heartbeat_logs` / token xác thực nhưng giữ nguyên điểm số/ghi danh.
 - `DormantAccountScheduler` (`@SchedulerLock`) rà tài khoản không hoạt động quá 24 tháng (`is_root_admin = false`), chuyển sang `DORMANT`, thu hồi token, xóa `video_heartbeat_logs` theo NĐ 356/2025 và gửi email thông báo qua Outbox.
+
+## 17. Authoring 2.0: Import cấu trúc, Thay thế Media & Publish Validation 2 lớp (Wave 2)
+
+- **LO & Rubric & 4 QuizType:** Admin quản lý LO (`/api/admin/courses/{courseId}/learning-outcomes` CRUD + reorder) gắn vào bài học/học liệu/câu hỏi (`bloomLevel`), cấu hình Rubric (`/api/admin/assignments/{assignmentId}/rubric`), và phân loại `QuizType` (`PRE_TEST`, `POST_TEST`, `MINI_QUIZ`, `MASS_EXAM`) cùng `weightPercent` cho quiz/assignment.
+- **Import cây thư mục/ZIP & Sắp xếp:** Frontend (`ImportWorkbenchModal` dùng `fflate`) phân tích cây thư mục hoặc file ZIP, gọi `POST /api/admin/courses/{courseId}/import-structure` để tạo hàng loạt Module/Lesson/Content kèm LO, sau đó upload tuần tự qua presigned URL với tiến trình XHR (`uploadWithProgress.ts`, hỗ trợ hủy) và gọi `/reorder` cho modules/lessons/contents.
+- **Thay thế Media & Dọn HLS an toàn:**
+  - `AdminLessonContentService` và `AiTutorContentDeletionService` xóa `hlsPrefix` (`StorageService.deletePrefix("hls/...")`) khi xóa content; khi thay file qua `completeUpload`, `objectKey`/`hlsPrefix` cũ chỉ bị xóa **post-commit** sau khi giao dịch DB commit thành công.
+  - `worker-service` (`VideoTranscoder.probeDurationSeconds` + `TranscodeListener`) dùng `ffprobe` đo `durationSeconds` thật, kiểm tra stale-job guard theo `objectKey`, upload HLS vào prefix theo phiên bản `hls/{contentId}/{runId}/`, lưu `durationSeconds` + `hlsPrefix`, và xóa `hlsPrefix` cũ post-commit.
+- **Publish Validation 2 lớp (`GET /api/admin/courses/{id}/publish-validation` & `PATCH .../status`):**
+  - *Lớp 1:* Có ≥ 1 Module/Lesson/học liệu khả dụng, tổng `weightPercent` các bài đánh giá chính thức (`POST_TEST`, `MASS_EXAM`, `Assignment` có trọng số) = `100%`, và nếu khóa có bài tự luận (`Assignment` hoặc câu `ESSAY`) phải có ≥ 2 giảng viên được gán (hoặc ≥ 2 GV `ACTIVE` cùng `Subject`).
+  - *Lớp 2 (khi khóa có khai báo LO):* Mỗi LO phải có ≥ 1 học liệu, ≥ 3 câu `MINI_QUIZ`, và ≥ 1 câu thi chính thức (`POST_TEST` / `MASS_EXAM`).
+
+## 18. Thời hạn học linh hoạt, Lô mã CSV/QR/Gia hạn & `ARCHIVED_STATIC` 15h/tháng (Wave 2)
+
+- **Quản lý mã mời & Gia hạn:** Admin tạo lô mã (`POST /api/admin/courses/{courseId}/invite-codes/batch`), xuất CSV UTF-8 BOM (`/export`), hiển thị QR (`qrcode`), thu hồi có lý do (`/revoke`), hoặc cấp lại nguyên tử (`FOR UPDATE` trên `/reissue`), hỗ trợ `InviteCodeType.EXTENSION` (`extensionDays`).
+- **Tính `access_expires_at`:** Khi `EnrollmentService.enroll`, `WaitlistService.promoteNext`, `AdminEnrollmentService.updateStatus`, hoặc `BulkEnrollRowService.processRow` kích hoạt ghi danh, hệ thống tính `access_expires_at = min(now + course.accessPeriodDays, course.endAt)` (nếu cấu hình). Người dùng dùng `POST /api/enrollments/{id}/extend` với mã `EXTENSION` để cộng thêm ngày vào `access_expires_at`.
+- **Chuyển trạng thái `ARCHIVED_STATIC` & Fair-Use 15h/tháng:**
+  - `EnrollmentAccessExpiryScheduler` (`@SchedulerLock`) định kỳ chuyển `ACTIVE` đã quá `access_expires_at` sang `ARCHIVED_STATIC` (không bao giờ chạm `COMPLETED`).
+  - `ARCHIVED_STATIC` được phép xem lại tài liệu/video tĩnh, đọc Q&A/Thông báo/Ghi chú cũ và làm `MINI_QUIZ`, nhưng bị chặn ghi mới (`CourseMessageService`, `LessonNoteController`, `AnnouncementService`, `AiTutorAccessPolicy`, `AssignmentSubmissionService`, và `PRE_TEST`/`POST_TEST`/`MASS_EXAM` trong `QuizAttemptService` trả `ACCESS_EXPIRED`).
+  - `StreamHeartbeatService` & `HlsController` & `StudentCourseContentService` đếm thời lượng xem video theo tháng UTC vào Redis `archived:watch:{userId}:{yyyyMM}` (TTL 40 ngày); cảnh báo ở 12h (`43.200s`) và chặn `429 ARCHIVED_FAIR_USE_EXCEEDED` khi đạt 15h (`54.000s`).
+
+## 19. Học tuần tự, Heartbeat 10s-Bucket, Doc-Read & Fast-Track `PRE_TEST >= 85%` (Wave 2)
+
+- **Mặc định `SEQUENTIAL`:** Khóa mới mặc định `learningMode = SEQUENTIAL`; `LessonAccessService` tiếp tục áp dụng khóa tuần tự cả khi `ARCHIVED_STATIC` (chỉ bỏ qua khi `COMPLETED`).
+- **Heartbeat chống tua giả & Doc-Read:**
+  - `StreamHeartbeatService` chặn `deltaSeconds` theo thời gian thực trôi qua (+5s jitter), đánh dấu các bucket 10 giây (`positionSeconds / 10`) vào `lesson_progress.watched_buckets` để tính `watchedPercent` đơn điệu tăng. `PATCH /api/lessons/{id}/video-progress` chỉ cho phép khi bài học dùng link YouTube và không có video upload.
+  - `AdminLessonCompletionRuleService` hỗ trợ `requireDocRead`; học viên gọi `POST /api/lessons/{lessonId}/doc-read` ghi `doc_read_at` để mở khóa điều kiện hoàn thành bài. `requireQuiz` loại trừ `PRE_TEST`.
+- **Fast-Track & Trọng số điểm:** `FastTrackEvaluationService` (chỉ đọc repo quiz, tuân thủ `INV-03`) miễn khóa tuần tự & ngưỡng % video cho các bài học có LO đạt `>= 85%` trong `PRE_TEST` (hoặc toàn khóa nếu `PRE_TEST` không gắn LO), đánh dấu `fast_tracked = true`, không thay thế `POST_TEST`/`MASS_EXAM`. `FinalGradeService` & `GradebookService` tính điểm tổng kết bằng `FinalGrade.computeWeighted` (loại `PRE_TEST` và `MINI_QUIZ`).
+
+## 20. Q&A gắn mốc giây video & Báo lỗi nội dung/Rubric (Wave 2)
+
+- **Q&A Video Timestamp:** `POST /api/courses/{courseId}/messages` nhận `videoTimestampSeconds` (`>= 0`, bắt buộc đi kèm `lessonId != null`). Giao diện `HlsVideo` + `CourseQaTab` cho phép chèn mốc thời gian đang phát và bấm badge `MM:SS` để tua ngay đến vị trí tương ứng.
+- **Flag Content/Rubric Issue:** Giảng viên được gán khóa gọi `POST /api/instructors/courses/{courseId}/content-flags` (`targetType` thuộc `LESSON`/`LESSON_CONTENT`/`QUIZ`/`ASSIGNMENT`/`RUBRIC`) → lưu `content_issue_flags`, thông báo Admin qua Outbox và ghi `AuditLog(FLAG_CONTENT_ISSUE)`. Admin lọc/xử lý (`IN_REVIEW`/`RESOLVED`/`DISMISSED`) qua `/api/admin/content-flags` kèm `@Version` OCC, gửi thông báo phản hồi người báo và ghi `AuditLog(RESOLVE_CONTENT_ISSUE)`.
