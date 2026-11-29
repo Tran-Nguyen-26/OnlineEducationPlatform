@@ -56,6 +56,7 @@ export function CourseDetailPage() {
       (prev) => {
         const nextParams = new URLSearchParams(prev)
         nextParams.set('tab', next)
+        nextParams.delete('lessonId')
         return nextParams
       },
       { replace: true },

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { apiClient } from '../../../lib/apiClient'
 import type { QuizResponse, QuizType } from '../../../types/api'
@@ -8,13 +9,38 @@ import { QuizItem } from './QuizItem'
 import { QuizFormModal } from './QuizFormModal'
 
 export function QuizzesTab({ courseId }: { courseId: string }) {
+  const [searchParams, setSearchParams] = useSearchParams()
   const quizzesQuery = useQuery({
     queryKey: ['courses', courseId, 'quizzes'],
     queryFn: () => apiClient.get<QuizResponse[]>(`/api/admin/courses/${courseId}/quizzes`).then((r) => r.data),
   })
 
+  const urlLessonId = searchParams.get('lessonId') ?? ''
   const [open, setOpen] = useState(false)
+  const [defaultLessonId, setDefaultLessonId] = useState('')
   const [typeFilter, setTypeFilter] = useState<QuizType | ''>('')
+
+  useEffect(() => {
+    if (urlLessonId) {
+      setDefaultLessonId(urlLessonId)
+      setOpen(true)
+    }
+  }, [urlLessonId])
+
+  function handleClose() {
+    setOpen(false)
+    setDefaultLessonId('')
+    if (searchParams.has('lessonId')) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          next.delete('lessonId')
+          return next
+        },
+        { replace: true },
+      )
+    }
+  }
 
   const filtered = (quizzesQuery.data ?? []).filter((q) => !typeFilter || (q.quizType ?? 'POST_TEST') === typeFilter)
 
@@ -37,7 +63,13 @@ export function QuizzesTab({ courseId }: { courseId: string }) {
             <option value="MINI_QUIZ">Mini-quiz ôn tập</option>
             <option value="MASS_EXAM">Thi tập trung</option>
           </select>
-          <Button size="sm" onClick={() => setOpen(true)}>
+          <Button
+            size="sm"
+            onClick={() => {
+              setDefaultLessonId('')
+              setOpen(true)
+            }}
+          >
             <Plus size={16} /> Tạo quiz
           </Button>
         </div>
@@ -56,7 +88,7 @@ export function QuizzesTab({ courseId }: { courseId: string }) {
         ))}
       </div>
 
-      <QuizFormModal courseId={courseId} open={open} onClose={() => setOpen(false)} />
+      <QuizFormModal courseId={courseId} defaultLessonId={defaultLessonId} open={open} onClose={handleClose} />
     </div>
   )
 }

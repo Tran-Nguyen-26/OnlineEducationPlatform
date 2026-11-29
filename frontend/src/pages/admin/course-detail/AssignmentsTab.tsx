@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ListOrdered, Pencil, Plus, Trash2 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import type { AssignmentResponse, CourseContentResponse, RubricCriterionResponse } from '../../../types/api'
@@ -22,6 +23,8 @@ interface RubricDraft {
 }
 
 export function AssignmentsTab({ courseId }: { courseId: string }) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlLessonId = searchParams.get('lessonId') ?? ''
   const queryClient = useQueryClient()
   const assignmentsQuery = useQuery({
     queryKey: ['courses', courseId, 'assignments'],
@@ -48,10 +51,10 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   const [blindGrading, setBlindGrading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  function openCreate() {
+  const openCreate = useCallback((preselectedLessonId = '') => {
     setEditing('new')
     setTitle('')
-    setLessonId('')
+    setLessonId(preselectedLessonId)
     setInstructions('')
     setDeadline('')
     setMaxScore('100')
@@ -62,7 +65,27 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
     setAllowFiles(true)
     setBlindGrading(true)
     setError(null)
-  }
+  }, [])
+
+  const closeEditingModal = useCallback(() => {
+    setEditing(null)
+    if (searchParams.has('lessonId')) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          next.delete('lessonId')
+          return next
+        },
+        { replace: true },
+      )
+    }
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (urlLessonId) {
+      openCreate(urlLessonId)
+    }
+  }, [urlLessonId, openCreate])
 
   function openEdit(assignment: AssignmentResponse) {
     setEditing(assignment)
@@ -103,7 +126,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
     mutationFn: () => apiClient.post(`/api/admin/courses/${courseId}/assignments`, payload()),
     onSuccess: () => {
       invalidateAssignments()
-      setEditing(null)
+      closeEditingModal()
     },
     onError: (err) => setError(getApiErrorMessage(err)),
   })
@@ -112,7 +135,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
     mutationFn: (id: string) => apiClient.patch(`/api/admin/assignments/${id}`, payload()),
     onSuccess: () => {
       invalidateAssignments()
-      setEditing(null)
+      closeEditingModal()
     },
     onError: (err) => setError(getApiErrorMessage(err)),
   })
@@ -197,7 +220,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
     <div>
       <div className="mb-4 flex items-center justify-between">
         <p className="text-sm text-slate-500">Bài tập học sinh nộp (văn bản và/hoặc file), giáo viên chấm điểm theo Rubric.</p>
-        <Button size="sm" onClick={openCreate}>
+        <Button size="sm" onClick={() => openCreate()}>
           <Plus size={16} /> Tạo bài tập
         </Button>
       </div>
@@ -257,7 +280,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
       </div>
 
       {/* Create / Edit Assignment Modal */}
-      <Modal title={editing === 'new' ? 'Tạo bài tập' : 'Sửa bài tập'} open={editing !== null} onClose={() => setEditing(null)}>
+      <Modal title={editing === 'new' ? 'Tạo bài tập' : 'Sửa bài tập'} open={editing !== null} onClose={closeEditingModal}>
         <form onSubmit={handleSubmit}>
           <label className="mb-1 block text-sm font-medium text-slate-700">Tên bài tập</label>
           <Input required value={title} onChange={(e) => setTitle(e.target.value)} className="mb-4" />
@@ -332,7 +355,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
           {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
+            <Button type="button" variant="secondary" onClick={closeEditingModal}>
               Hủy
             </Button>
             <Button type="submit" disabled={saving}>

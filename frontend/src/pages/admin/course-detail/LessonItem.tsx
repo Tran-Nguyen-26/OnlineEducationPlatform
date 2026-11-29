@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import {
   ArrowDown,
   ArrowUp,
@@ -127,6 +128,7 @@ interface ActiveUploadState extends UploadProgressInfo {
 export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; courseId: string }) {
   const [expanded, setExpanded] = useState(true)
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
 
   const contentsQuery = useQuery({
     queryKey: ['lessons', lesson.id, 'contents'],
@@ -460,7 +462,7 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
 
   return (
     <div className="border-t border-slate-200">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <button
           onClick={() => setExpanded((v) => !v)}
           className="flex flex-1 items-center gap-2 px-3 py-2 text-left text-xs text-slate-500 hover:bg-slate-100"
@@ -468,15 +470,33 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           Nội dung ({orderedContents.length})
         </button>
-        <button
-          onClick={() => {
-            setRuleError(null)
-            setRuleOpen(true)
-          }}
-          className="flex items-center gap-1 px-3 py-2 text-xs text-slate-400 hover:text-slate-700"
-        >
-          <ListChecks size={12} /> Điều kiện hoàn thành
-        </button>
+        <div className="flex items-center gap-1 pr-2">
+          <button
+            type="button"
+            onClick={() => navigate(`?tab=quizzes&lessonId=${lesson.id}`)}
+            className="rounded border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+            title="Tạo quiz gắn với bài học này"
+          >
+            + Quiz
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate(`?tab=assignments&lessonId=${lesson.id}`)}
+            className="rounded border border-emerald-200 bg-emerald-50/70 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+            title="Tạo bài tập gắn với bài học này"
+          >
+            + Bài tập
+          </button>
+          <button
+            onClick={() => {
+              setRuleError(null)
+              setRuleOpen(true)
+            }}
+            className="flex items-center gap-1 px-2 py-2 text-xs text-slate-400 hover:text-slate-700"
+          >
+            <ListChecks size={12} /> Điều kiện hoàn thành
+          </button>
+        </div>
       </div>
 
       {expanded && (
