@@ -33,6 +33,7 @@ import { Badge } from '../../../components/Badge'
 const FILE_BASED_TYPES: ContentType[] = ['VIDEO', 'PDF', 'SLIDE', 'DOCUMENT', 'FILE']
 const PDF_MAX_BYTES = 20 * 1024 * 1024
 const MARKDOWN_JSON_MAX_BYTES = 5 * 1024 * 1024
+const SUBTITLE_MAX_BYTES = 5 * 1024 * 1024
 const VIDEO_MP4_MAX_BYTES = 2 * 1024 * 1024 * 1024
 const DOCX_MAX_BYTES = 20 * 1024 * 1024
 
@@ -131,6 +132,59 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
         next.delete(content.id)
         return next
       })
+    }
+  }
+
+  async function uploadSubtitle(content: LessonContentResponse, subFile: File) {
+    const ext = subFile.name.toLowerCase().split('.').pop()
+    if (ext !== 'vtt' && ext !== 'srt') {
+      setUploadErrors((prev) => ({ ...prev, [content.id]: 'Phụ đề chỉ hỗ trợ tệp .vtt hoặc .srt.' }))
+      return
+    }
+    if (subFile.size > SUBTITLE_MAX_BYTES) {
+      setUploadErrors((prev) => ({ ...prev, [content.id]: 'Phụ đề tối đa 5 MiB.' }))
+      return
+    }
+    setUploadingIds((prev) => new Set(prev).add(content.id))
+    setUploadErrors((prev) => ({ ...prev, [content.id]: '' }))
+    try {
+      const mimeType = ext === 'vtt' ? 'text/vtt' : 'text/plain'
+      const { data } = await apiClient.post<UploadUrlResponse>(`/api/admin/lesson-contents/${content.id}/subtitle/upload-url`, {
+        fileName: subFile.name,
+        mimeType,
+        fileSize: subFile.size,
+      })
+      const putResponse = await fetch(data.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': mimeType },
+        body: subFile,
+      })
+      if (!putResponse.ok) {
+        throw new Error(`Tải phụ đề thất bại (HTTP ${putResponse.status})`)
+      }
+      await apiClient.post(`/api/admin/lesson-contents/${content.id}/subtitle/complete-upload`, {
+        objectKey: data.objectKey,
+        fileName: subFile.name,
+        fileSize: subFile.size,
+      })
+      invalidateContents()
+    } catch (err) {
+      setUploadErrors((prev) => ({ ...prev, [content.id]: getApiErrorMessage(err) }))
+    } finally {
+      setUploadingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(content.id)
+        return next
+      })
+    }
+  }
+
+  async function deleteSubtitle(contentId: string) {
+    try {
+      await apiClient.delete(`/api/admin/lesson-contents/${contentId}/subtitle`)
+      invalidateContents()
+    } catch (err) {
+      setUploadErrors((prev) => ({ ...prev, [contentId]: getApiErrorMessage(err) }))
     }
   }
 
@@ -348,6 +402,42 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
                   <p className="mt-1 text-xs text-slate-400">
                     {content.fileName} · {content.fileSize ? `${Math.round(content.fileSize / 1024)} KB` : ''}
                   </p>
+                )}
+
+                {content.contentType === 'VIDEO' && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    {content.vttFileName ? (
+                      <>
+                        <span>Phụ đề: <strong className="text-slate-700">{content.vttFileName}</strong></span>
+                        <button
+                          type="button"
+                          onClick={() => deleteSubtitle(content.id)}
+                          className="text-red-600 hover:underline"
+                        >
+                          Xóa phụ đề
+                        </button>
+                      </>
+                    ) : (
+                      <span>Chưa có phụ đề</span>
+                    )}
+                    <label className="cursor-pointer text-indigo-600 hover:underline">
+                      {content.vttFileName ? 'Thay phụ đề (.vtt/.srt)' : '+ Tải phụ đề (.vtt/.srt ≤ 5MB)'}
+                      <input
+                        type="file"
+                        accept=".vtt,.srt"
+                        className="hidden"
+                        disabled={isUploading}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0]
+                          if (f) uploadSubtitle(content, f)
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                    {uploadError && content.uploadStatus === 'AVAILABLE' && (
+                      <span className="text-red-600">{uploadError}</span>
+                    )}
+                  </div>
                 )}
 
                 {isFileBased && content.uploadStatus !== 'AVAILABLE' && (

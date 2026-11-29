@@ -412,7 +412,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
 
       <Modal title="Sửa thông tin khóa học" open={editOpen} onClose={() => setEditOpen(false)}>
         <form onSubmit={handleEditSubmit}>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Môn học</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">Lĩnh vực</label>
           <select
             required
             value={editSubjectId}

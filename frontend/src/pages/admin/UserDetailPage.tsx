@@ -69,6 +69,9 @@ export function UserDetailPage() {
       <div className="mb-6 flex items-center gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">{u.fullName ?? u.email}</h1>
         <Badge status={u.accountStatus} />
+        {u.isRootAdmin && (
+          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">Root Admin</span>
+        )}
         <span className="text-sm text-slate-500">{u.role === 'ADMIN' ? 'Admin' : u.role === 'INSTRUCTOR' ? 'Giáo viên' : 'Học sinh'} · {u.email} · tạo ngày {new Date(u.createdAt).toLocaleDateString('vi-VN')}</span>
       </div>
 
@@ -82,7 +85,7 @@ export function UserDetailPage() {
           <div><label className="mb-1 block text-sm text-slate-600">Giới thiệu</label><textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" /></div>
           {msg && <p className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-600'}`}>{msg.text}</p>}
           <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}</Button>
-          {u.role !== 'ADMIN' && !u.email.endsWith('@anonymized.invalid') && (
+          {!u.isRootAdmin && u.role !== 'ADMIN' && !u.email.endsWith('@anonymized.invalid') && (
             <div className="border-t border-slate-200 pt-3">
               <p className="mb-2 text-xs text-slate-500">Quyền được xóa: xóa danh tính (tên, email, liên hệ, thông báo), giữ lại kết quả học tập. Không thể hoàn tác.</p>
               <Button type="button" variant="secondary" disabled={anonymize.isPending}

@@ -36,6 +36,7 @@ class AiTutorAccessPolicyTest {
     private EnrollmentRepository enrollments;
     private QuizAttemptRepository attempts;
     private LessonAccessService lessonAccess;
+    private ExamLockCheckService examLockCheck;
     private AiTutorAccessPolicy policy;
     private Course course;
     private Enrollment enrollment;
@@ -46,7 +47,9 @@ class AiTutorAccessPolicyTest {
         enrollments = mock(EnrollmentRepository.class);
         attempts = mock(QuizAttemptRepository.class);
         lessonAccess = mock(LessonAccessService.class);
-        policy = new AiTutorAccessPolicy(courses, new EnrollmentAccessService(enrollments), attempts, lessonAccess);
+        examLockCheck = mock(ExamLockCheckService.class);
+        when(examLockCheck.inspectActiveExamFailClosed(studentId)).thenReturn(Optional.empty());
+        policy = new AiTutorAccessPolicy(courses, new EnrollmentAccessService(enrollments), attempts, lessonAccess, examLockCheck);
         course = new Course();
         course.setId(courseId);
         course.setLifecycleStatus(CourseLifecycleStatus.PUBLISHED);

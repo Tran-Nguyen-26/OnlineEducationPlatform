@@ -36,6 +36,19 @@ public final class OutboxEvents {
         return o;
     }
 
+    public static OutboxEvent email(NotificationRequestedEvent event, ObjectMapper mapper) {
+        OutboxEvent o = new OutboxEvent();
+        o.setAggregateType("EMAIL");
+        o.setAggregateId(event.userId() != null ? event.userId() : UUID.randomUUID());
+        o.setEventType(com.oep.coremodel.constant.MessagingConstants.RK_EMAIL);
+        try {
+            o.setPayload(mapper.writeValueAsString(event));
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot serialise email event", e);
+        }
+        return o;
+    }
+
     public static OutboxEvent aiIndex(AiIndexRequestedEvent event, ObjectMapper mapper) {
         OutboxEvent o = new OutboxEvent();
         o.setAggregateType("LESSON_CONTENT");

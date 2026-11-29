@@ -68,6 +68,7 @@ public class StudentCourseContentService {
     private final AssignmentSubmissionRepository assignmentSubmissions;
     private final TuitionPaymentService tuitionPaymentService;
     private final CourseCompletionService courseCompletion;
+    private final com.oep.corelms.repository.UserRepository users;
 
     @Transactional(readOnly = true)
     public CourseOutlineResponse getOutline(UUID courseId, UUID studentId) {
@@ -131,7 +132,13 @@ public class StudentCourseContentService {
         }
         String hls = content.getTranscodeStatus() == com.oep.coremodel.enums.TranscodeStatus.READY
                 ? "/api/lesson-contents/" + contentId + "/hls/master.m3u8" : null;
-        return new ViewUrlResponse(storageService.presignView(content.getObjectKey()), storageService.viewUrlTtlSeconds(), hls);
+        String subtitleUrl = content.getVttStorageKey() != null && !content.getVttStorageKey().isBlank()
+                ? storageService.presignView(content.getVttStorageKey()) : null;
+        String email = users.findById(userId).map(com.oep.coremodel.entity.identity.User::getEmail).orElse(null);
+        String shortId = userId.toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
+        String watermarkText = (email != null ? email + " · #" + shortId : "#" + shortId);
+        return new ViewUrlResponse(storageService.presignView(content.getObjectKey()),
+                storageService.viewUrlTtlSeconds(), hls, subtitleUrl, watermarkText);
     }
 
     /** Same access rule as the file view URL, reused by the HLS playlists. */

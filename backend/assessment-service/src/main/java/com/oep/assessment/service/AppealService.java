@@ -162,10 +162,15 @@ public class AppealService {
                         : "Bạn là giảng viên duy nhất của môn học này và là người chấm lần đầu — chỉ Quản trị viên mới được xử lý fallback");
             }
         } else if ("ADMIN".equals(role)) {
+            User actor = users.findById(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+            if (!actor.isRootAdmin()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ Root Admin mới được xử lý phúc khảo ngoại lệ cuối cùng");
+            }
             allowed = !otherInstructorExists;
             adminFallback = allowed;
             if (!allowed) {
-                throw new BusinessException(ErrorCode.FORBIDDEN, "Môn học vẫn còn giảng viên độc lập khác — Admin không được xử lý phúc khảo");
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Môn học vẫn còn giảng viên độc lập khác — Root Admin không được xử lý phúc khảo");
             }
         } else {
             allowed = false;
@@ -196,6 +201,10 @@ public class AppealService {
         auditMeta.put("role", role);
         auditMeta.put("accepted", req.accepted());
         auditMeta.put("adminFallback", adminFallback);
+        if (adminFallback) {
+            auditMeta.put("severity", "HIGH");
+            auditMeta.put("rootAdminFallback", true);
+        }
         if (change != null) {
             auditMeta.put("oldScore", String.valueOf(change.oldScore()));
             auditMeta.put("newScore", String.valueOf(change.newScore()));

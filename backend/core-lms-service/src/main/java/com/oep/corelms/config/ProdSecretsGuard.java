@@ -17,6 +17,7 @@ public class ProdSecretsGuard {
     @Value("${oep.datasource.primary.password:}") private String dbPassword;
     @Value("${spring.rabbitmq.password:}") private String rabbitPassword;
     @Value("${oep.storage.secret-key:}") private String storageSecret;
+    @Value("${oep.auth.dev-otp-log-enabled:false}") private boolean devOtpLogEnabled;
 
     @PostConstruct
     void check() {
@@ -26,6 +27,7 @@ public class ProdSecretsGuard {
         if (weak(rabbitPassword, "oep")) bad.add("RABBIT_PASSWORD");
         // empty is legitimate on AWS (IAM role credentials); a non-empty value must not be the dev default
         if (!storageSecret.isBlank() && weak(storageSecret, "oep_secret")) bad.add("STORAGE_SECRET_KEY");
+        if (devOtpLogEnabled) bad.add("DEV_OTP_LOG_ENABLED");
         if (!bad.isEmpty()) {
             throw new IllegalStateException("Refusing to start in 'prod' with default/empty secrets: " + String.join(", ", bad));
         }

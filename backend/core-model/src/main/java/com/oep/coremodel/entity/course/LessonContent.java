@@ -67,6 +67,12 @@ public class LessonContent extends BaseEntity {
     @Column(name = "hls_prefix", length = 500)
     private String hlsPrefix;
 
+    @Column(name = "vtt_storage_key", length = 500)
+    private String vttStorageKey;
+
+    @Column(name = "vtt_file_name", length = 255)
+    private String vttFileName;
+
     @Column(name = "position", nullable = false)
     private int position = 0;
 

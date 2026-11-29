@@ -1,5 +1,5 @@
 export type UserRole = 'STUDENT' | 'INSTRUCTOR' | 'ADMIN'
-export type AccountStatus = 'ACTIVE' | 'DISABLED'
+export type AccountStatus = 'PENDING_VERIFICATION' | 'ACTIVE' | 'DORMANT' | 'DISABLED'
 export type CourseLifecycleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'DISABLED'
 export type LearningMode = 'FREE_NAVIGATION' | 'SEQUENTIAL'
 
@@ -11,6 +11,40 @@ export interface AuthResponse {
   mustChangePassword: boolean
 }
 
+export interface RegisterResponse {
+  userId: string
+  email: string
+  accountStatus: AccountStatus
+  verificationExpiresInSeconds: number
+  resendCooldownSeconds: number
+}
+
+export interface DeviceSessionResponse {
+  id: string
+  deviceId: string | null
+  deviceInfo: string | null
+  ipAddress: string | null
+  createdAt: string
+  lastUsedAt: string
+  current: boolean
+}
+
+export type PrivacyRequestType = 'LOCK' | 'DELETE'
+export type PrivacyRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+
+export interface PrivacyRequestResponse {
+  id: string
+  userId: string
+  userEmail: string
+  requestType: PrivacyRequestType
+  status: PrivacyRequestStatus
+  reason: string | null
+  requestedAt: string
+  processedBy: string | null
+  processedAt: string | null
+  adminNote: string | null
+}
+
 export interface MeResponse {
   id: string
   email: string
@@ -18,6 +52,7 @@ export interface MeResponse {
   fullName: string | null
   mustChangePassword: boolean
   accountStatus: AccountStatus
+  isRootAdmin: boolean
 }
 
 export interface NotificationResponse {
@@ -148,6 +183,7 @@ export interface AdminUserResponse {
   email: string
   role: UserRole
   accountStatus: AccountStatus
+  isRootAdmin: boolean
   fullName: string | null
   createdAt: string
 }
@@ -224,6 +260,7 @@ export interface LessonContentResponse {
   uploadStatus: UploadStatus
   position: number
   transcodeStatus: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED' | null
+  vttFileName?: string | null
 }
 
 export interface UploadUrlResponse {
@@ -391,6 +428,8 @@ export interface ViewUrlResponse {
   expiresInSeconds: number
   /** API path of the adaptive-stream master playlist once the video has been transcoded */
   hlsUrl: string | null
+  subtitleUrl?: string | null
+  watermarkText?: string | null
 }
 
 export interface StudentQuizResponse {
@@ -661,6 +700,7 @@ export interface AdminUserDetailResponse {
   email: string
   role: UserRole
   accountStatus: AccountStatus
+  isRootAdmin: boolean
   createdAt: string
   fullName: string | null
   phone: string | null

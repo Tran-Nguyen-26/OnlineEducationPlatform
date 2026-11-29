@@ -1,6 +1,10 @@
 import { cn } from '../lib/cn'
 
 const COLORS: Record<string, string> = {
+  PENDING_VERIFICATION: 'bg-sky-100 text-sky-700',
+  DORMANT: 'bg-slate-200 text-slate-700',
+  CANCELLED: 'bg-slate-100 text-slate-600',
+  APPROVED: 'bg-green-100 text-green-700',
   ACTIVE: 'bg-green-100 text-green-700',
   PUBLISHED: 'bg-green-100 text-green-700',
   AVAILABLE: 'bg-green-100 text-green-700',
@@ -26,6 +30,7 @@ const COLORS: Record<string, string> = {
 }
 
 const LABELS: Record<string, string> = {
+  PENDING_VERIFICATION: 'Chờ xác thực', DORMANT: 'Ngủ đông', CANCELLED: 'Đã hủy', APPROVED: 'Đã phê duyệt',
   OPEN: 'Đang chờ xử lý', ACCEPTED: 'Được chấp nhận', REJECTED: 'Không chấp nhận',
   ACTIVE: 'Đang hoạt động', PUBLISHED: 'Công khai', DRAFT: 'Lưu nháp', ARCHIVED: 'Lưu trữ', DISABLED: 'Vô hiệu hóa',
   COMPLETED: 'Hoàn thành', WITHDRAWN: 'Đã rút', REMOVED: 'Đã loại', WAITLISTED: 'Danh sách chờ',

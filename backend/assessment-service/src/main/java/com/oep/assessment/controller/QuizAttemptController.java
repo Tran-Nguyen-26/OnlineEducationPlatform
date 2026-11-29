@@ -32,8 +32,20 @@ public class QuizAttemptController {
     }
 
     @PostMapping("/api/quizzes/{quizId}/attempts")
-    public StartAttemptResponse start(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID quizId) {
-        return quizAttemptService.startAttempt(quizId, UUID.fromString(jwt.getSubject()));
+    public StartAttemptResponse start(@AuthenticationPrincipal Jwt jwt,
+                                      @PathVariable UUID quizId,
+                                      @RequestHeader(value = "X-Device-Id", required = false) String deviceId,
+                                      @RequestParam(defaultValue = "false") boolean confirmHandover,
+                                      jakarta.servlet.http.HttpServletRequest httpReq) {
+        String xff = httpReq.getHeader("X-Forwarded-For");
+        String ip = (xff != null && !xff.isBlank()) ? xff.split(",")[0].trim() : httpReq.getRemoteAddr();
+        return quizAttemptService.startAttempt(
+                quizId,
+                UUID.fromString(jwt.getSubject()),
+                deviceId,
+                confirmHandover,
+                ip,
+                httpReq.getHeader("User-Agent"));
     }
 
     @PostMapping("/api/attempts/{attemptId}/submit")

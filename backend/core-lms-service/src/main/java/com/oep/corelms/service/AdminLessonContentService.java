@@ -106,15 +106,16 @@ public class AdminLessonContentService {
     public void delete(UUID contentId) {
         LessonContent content = findOrThrow(contentId);
         String objectKey = content.getObjectKey();
+        String vttKey = content.getVttStorageKey();
         changeLogs.deleteByContent_Id(contentId);
         contents.deleteById(contentId);
-        if (objectKey != null && !objectKey.isBlank()
-                && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override
                         public void afterCommit() {
-                            storageService.deleteObject(objectKey);
+                            if (objectKey != null && !objectKey.isBlank()) storageService.deleteObject(objectKey);
+                            if (vttKey != null && !vttKey.isBlank()) storageService.deleteObject(vttKey);
                         }
                     });
         }
@@ -208,6 +209,126 @@ public class AdminLessonContentService {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Only uploaded videos can be transcoded");
         }
         return LessonContentResponse.from(contents.saveAndFlush(content));
+    }
+
+    public record CompleteSubtitleRequest(
+            @jakarta.validation.constraints.NotBlank String objectKey,
+            @jakarta.validation.constraints.NotBlank String fileName,
+            @jakarta.validation.constraints.Positive long fileSize) {}
+
+    @Transactional
+    public UploadUrlResponse requestSubtitleUploadUrl(UUID contentId, RequestUploadUrlRequest request) {
+        LessonContent content = findOrThrow(contentId);
+        requireNotDeleting(content);
+        if (content.getContentType() != ContentType.VIDEO) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Chỉ bài học loại Video mới hỗ trợ phụ đề .vtt/.srt");
+        }
+        String name = request.fileName() == null ? "" : request.fileName().trim().toLowerCase(java.util.Locale.ROOT);
+        if (!name.endsWith(".vtt") && !name.endsWith(".srt")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Định dạng phụ đề không hợp lệ (chỉ chấp nhận .vtt hoặc .srt)");
+        }
+        if (request.fileSize() != null && request.fileSize() > MAX_SUBTITLE_BYTES) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tệp quá lớn: phụ đề (.vtt/.srt) tối đa 5 MB");
+        }
+        String key = storageService.newSubtitleKey(contentId, request.fileName());
+        String uploadMime = (request.mimeType() == null || request.mimeType().isBlank()) ? "text/vtt" : request.mimeType();
+        String uploadUrl = storageService.presignUpload(key, uploadMime);
+        return new UploadUrlResponse(uploadUrl, key, uploadUrlTtlSeconds);
+    }
+
+    @Transactional
+    public LessonContentResponse completeSubtitleUpload(UUID contentId, CompleteSubtitleRequest request) {
+        LessonContent content = findOrThrow(contentId);
+        requireNotDeleting(content);
+        if (content.getContentType() != ContentType.VIDEO) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Chỉ bài học loại Video mới hỗ trợ phụ đề .vtt/.srt");
+        }
+        String key = request.objectKey().trim();
+        if (!key.startsWith("subtitles/" + contentId + "/")) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Object key phụ đề không thuộc nội dung này");
+        }
+
+        StorageService.StoredObjectInfo stored;
+        try {
+            stored = storageService.inspectObject(key);
+        } catch (RuntimeException e) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Không tìm thấy tệp phụ đề vừa tải lên trên bộ nhớ");
+        }
+        if (stored.sizeBytes() <= 0 || stored.sizeBytes() > MAX_SUBTITLE_BYTES) {
+            storageService.deleteObject(key);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tệp phụ đề vượt quá giới hạn 5 MB hoặc rỗng");
+        }
+
+        String rawText;
+        try {
+            rawText = storageService.readText(key);
+        } catch (RuntimeException e) {
+            storageService.deleteObject(key);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Không thể đọc nội dung tệp phụ đề");
+        }
+
+        String lowerName = request.fileName().trim().toLowerCase(java.util.Locale.ROOT);
+        if (rawText == null || !rawText.contains("-->")) {
+            storageService.deleteObject(key);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Nội dung phụ đề không đúng định dạng WebVTT/SRT");
+        }
+
+        String finalKey = key;
+        String finalFileName = request.fileName().trim();
+        String oldVttKey = content.getVttStorageKey();
+
+        if (lowerName.endsWith(".srt") || !rawText.stripLeading().startsWith("WEBVTT")) {
+            String normalized = convertSrtToWebVtt(rawText);
+            finalKey = storageService.newSubtitleKey(contentId, finalFileName.replaceAll("\\.(srt|vtt)$", "") + ".vtt");
+            storageService.putText(finalKey, "text/vtt", normalized);
+            final String uploadedRawKey = key;
+            registerAfterCommitDelete(uploadedRawKey);
+        }
+
+        if (oldVttKey != null && !oldVttKey.isBlank() && !oldVttKey.equals(finalKey)) {
+            registerAfterCommitDelete(oldVttKey);
+        }
+
+        content.setVttStorageKey(finalKey);
+        content.setVttFileName(finalFileName.length() <= 255 ? finalFileName : finalFileName.substring(0, 255));
+        return LessonContentResponse.from(contents.saveAndFlush(content));
+    }
+
+    @Transactional
+    public LessonContentResponse deleteSubtitle(UUID contentId) {
+        LessonContent content = findOrThrow(contentId);
+        requireNotDeleting(content);
+        String oldKey = content.getVttStorageKey();
+        content.setVttStorageKey(null);
+        content.setVttFileName(null);
+        LessonContent saved = contents.saveAndFlush(content);
+        if (oldKey != null && !oldKey.isBlank()) {
+            registerAfterCommitDelete(oldKey);
+        }
+        return LessonContentResponse.from(saved);
+    }
+
+    private void registerAfterCommitDelete(String objectKey) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            storageService.deleteObject(objectKey);
+                        }
+                    });
+        } else {
+            storageService.deleteObject(objectKey);
+        }
+    }
+
+    static String convertSrtToWebVtt(String srt) {
+        String body = srt.replace("\uFEFF", "").replace("\r\n", "\n").replace("\r", "\n");
+        body = body.replaceAll("(\\d{2}:\\d{2}:\\d{2}),(\\d{3})\\s*-->\\s*(\\d{2}:\\d{2}:\\d{2}),(\\d{3})", "$1.$2 --> $3.$4");
+        if (body.stripLeading().startsWith("WEBVTT")) {
+            return body;
+        }
+        return "WEBVTT\n\n" + body.stripLeading();
     }
 
     // BRD v1.3 upload limits: video 2 GB, subtitles (.vtt/.srt) 5 MB, documents (PDF/DOCX/...) 20 MB.

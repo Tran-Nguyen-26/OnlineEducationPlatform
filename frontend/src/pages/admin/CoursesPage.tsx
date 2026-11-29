@@ -87,7 +87,7 @@ export function CoursesPage() {
       </div>
 
       {!subjects?.length && (
-        <p className="mb-4 text-sm text-amber-600">Hãy tạo ít nhất một môn học trước khi tạo khóa học.</p>
+        <p className="mb-4 text-sm text-amber-600">Hãy tạo ít nhất một lĩnh vực trước khi tạo khóa học.</p>
       )}
 
       <div className="mb-4 flex flex-wrap gap-3">
@@ -111,7 +111,7 @@ export function CoursesPage() {
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="px-4 py-3 font-medium">Tên khóa học</th>
-              <th className="px-4 py-3 font-medium">Môn học</th>
+              <th className="px-4 py-3 font-medium">Lĩnh vực</th>
               <th className="px-4 py-3 font-medium">Trạng thái</th>
               <th className="px-4 py-3 font-medium">Sĩ số</th>
               <th className="px-4 py-3 font-medium">Học phí</th>
@@ -155,7 +155,7 @@ export function CoursesPage() {
 
       <Modal title="Tạo khóa học" open={open} onClose={() => setOpen(false)}>
         <form onSubmit={handleSubmit}>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Môn học</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">Lĩnh vực</label>
           <select
             required
             value={subjectId}

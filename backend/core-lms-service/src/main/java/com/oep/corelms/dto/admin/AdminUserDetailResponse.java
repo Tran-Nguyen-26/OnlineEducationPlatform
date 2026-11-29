@@ -15,6 +15,7 @@ public record AdminUserDetailResponse(
         String email,
         UserRole role,
         AccountStatus accountStatus,
+        boolean isRootAdmin,
         Instant createdAt,
         String fullName,
         String phone,

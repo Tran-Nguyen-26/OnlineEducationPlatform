@@ -69,7 +69,7 @@ export function CataloguePage() {
           className="h-11 min-w-0 flex-1 bg-transparent text-[15px] text-slate-900 outline-none placeholder:text-slate-400"
         />
         <select value={subject} onChange={(e) => setSubject(e.target.value)} className="h-11 rounded-xl bg-white px-3 text-sm text-slate-700 ring-1 ring-slate-200 outline-none focus:ring-indigo-400">
-          <option value="">Tất cả môn học</option>
+          <option value="">Tất cả lĩnh vực</option>
           {[...new Set((coursesQuery.data ?? []).map((c) => c.subjectName))].map((n) => (
             <option key={n} value={n}>{n}</option>
           ))}

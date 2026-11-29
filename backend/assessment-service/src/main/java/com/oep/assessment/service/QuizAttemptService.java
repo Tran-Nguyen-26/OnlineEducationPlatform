@@ -62,6 +62,7 @@ public class QuizAttemptService {
     private final QuizAnswerRepository quizAnswers;
     private final QuizResultRepository quizResults;
     private final EnrollmentRepository enrollments;
+    private final ActiveExamLockService activeExamLock;
     private static final long LATE_GRACE_SECONDS = 30;
 
     private final ObjectMapper objectMapper;
@@ -89,6 +90,18 @@ public class QuizAttemptService {
 
     @Transactional
     public StartAttemptResponse startAttempt(UUID quizId, UUID studentId) {
+        return startAttempt(quizId, studentId, "default-device", false, null, null);
+    }
+
+    @Transactional
+    public StartAttemptResponse startAttempt(
+            UUID quizId,
+            UUID studentId,
+            String deviceId,
+            boolean confirmHandover,
+            String ipAddress,
+            String userAgent) {
+        String effectiveDeviceId = (deviceId == null || deviceId.isBlank()) ? "default-device" : deviceId.trim();
         Quiz quiz = findQuiz(quizId);
         Enrollment enrollment = enrollments.findByIdForUpdate(requireActiveEnrollment(quiz.getCourse().getId(), studentId).getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
@@ -113,11 +126,18 @@ public class QuizAttemptService {
             if (isExpired(current, quiz)) {
                 autoTimeoutExpiredAttempt(current, quiz, pool);
             } else {
+                if (quiz.getTimeLimitSeconds() != null) {
+                    activeExamLock.verifyDeviceAccessBeforeStart(studentId, effectiveDeviceId, confirmHandover, ipAddress, userAgent);
+                    activeExamLock.writeLockAfterCommit(studentId, quiz, current, effectiveDeviceId);
+                }
                 return buildStartResponse(current, questionsFor(current, pool), quiz);
             }
         }
         if (existing.size() >= quiz.getMaxAttempts()) {
             throw new BusinessException(ErrorCode.ATTEMPT_LIMIT_REACHED, "No attempts left for this quiz");
+        }
+        if (quiz.getTimeLimitSeconds() != null) {
+            activeExamLock.verifyDeviceAccessBeforeStart(studentId, effectiveDeviceId, confirmHandover, ipAddress, userAgent);
         }
 
         QuizAttempt attempt = new QuizAttempt();
@@ -127,6 +147,9 @@ public class QuizAttemptService {
         List<QuizQuestion> drawn = draw(quiz, pool);
         attempt.setSnapshotPayload(toSnapshotJson(drawn, pool, quiz));
         attempt = attempts.save(attempt);
+        if (quiz.getTimeLimitSeconds() != null) {
+            activeExamLock.writeLockAfterCommit(studentId, quiz, attempt, effectiveDeviceId);
+        }
         return buildStartResponse(attempt, drawn, quiz);
     }
 
@@ -147,6 +170,9 @@ public class QuizAttemptService {
         r.setAutoScore(BigDecimal.ZERO);
         r.setFinalScore(BigDecimal.ZERO);
         quizResults.save(r);
+        if (quiz.getTimeLimitSeconds() != null) {
+            activeExamLock.releaseAfterCommit(attempt.getEnrollment().getStudent().getId(), attempt.getId());
+        }
     }
 
     @Transactional
@@ -260,6 +286,9 @@ public class QuizAttemptService {
             meters.counter("oep.quiz.submitted").increment();
         }
         audit.record(studentId, "QUIZ_SUBMIT", "QUIZ_ATTEMPT", attempt.getId(), java.util.Map.of("quizId", String.valueOf(attempt.getQuiz().getId())));
+        if (quiz.getTimeLimitSeconds() != null) {
+            activeExamLock.releaseAfterCommit(studentId, attempt.getId());
+        }
         return new AttemptResultResponse(attempt.getId(), attempt.getAttemptNumber(), attempt.getStatus(),
                 attempt.getSubmittedAt(), shownScore, shownDetails, pendingManual);
     }

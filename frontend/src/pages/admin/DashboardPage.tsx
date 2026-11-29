@@ -45,7 +45,7 @@ export function DashboardPage() {
       <h1 className="mb-6 text-2xl font-extrabold tracking-tight text-slate-900">Tổng quan</h1>
 
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
-        <AdminStat label="Môn học" value={s?.totalSubjects} icon={Library} tone="indigo" />
+        <AdminStat label="Lĩnh vực" value={s?.totalSubjects} icon={Library} tone="indigo" />
         <AdminStat label="Khóa học" value={s?.totalCourses} icon={BookOpen} tone="sky" />
         <AdminStat label="Giáo viên" value={s?.totalTeachers} icon={Users} tone="teal" />
         <AdminStat label="Học sinh" value={s?.totalStudents} icon={GraduationCap} tone="amber" />

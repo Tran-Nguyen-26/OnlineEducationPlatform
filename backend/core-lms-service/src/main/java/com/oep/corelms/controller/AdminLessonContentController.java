@@ -109,4 +109,33 @@ public class AdminLessonContentController {
     public List<com.oep.corelms.service.ContentChangeLogService.Entry> history(@PathVariable UUID contentId) {
         return changeLog.history(contentId);
     }
+
+    @PostMapping("/api/admin/lesson-contents/{contentId}/subtitle/upload-url")
+    @org.springframework.transaction.annotation.Transactional
+    public UploadUrlResponse requestSubtitleUploadUrl(@PathVariable UUID contentId,
+                                                      @Valid @RequestBody RequestUploadUrlRequest request) {
+        return contentService.requestSubtitleUploadUrl(contentId, request);
+    }
+
+    @PostMapping("/api/admin/lesson-contents/{contentId}/subtitle/complete-upload")
+    @org.springframework.transaction.annotation.Transactional
+    public LessonContentResponse completeSubtitleUpload(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID contentId,
+            @Valid @RequestBody AdminLessonContentService.CompleteSubtitleRequest request) {
+        UUID adminId = UUID.fromString(jwt.getSubject());
+        LessonContentResponse response = contentService.completeSubtitleUpload(contentId, request);
+        auditLogService.record(adminId, "UPLOAD_SUBTITLE", "LESSON_CONTENT", contentId,
+                Map.of("fileName", response.vttFileName() == null ? "" : response.vttFileName()));
+        return response;
+    }
+
+    @DeleteMapping("/api/admin/lesson-contents/{contentId}/subtitle")
+    @org.springframework.transaction.annotation.Transactional
+    public LessonContentResponse deleteSubtitle(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contentId) {
+        UUID adminId = UUID.fromString(jwt.getSubject());
+        LessonContentResponse response = contentService.deleteSubtitle(contentId);
+        auditLogService.record(adminId, "DELETE_SUBTITLE", "LESSON_CONTENT", contentId, Map.of());
+        return response;
+    }
 }

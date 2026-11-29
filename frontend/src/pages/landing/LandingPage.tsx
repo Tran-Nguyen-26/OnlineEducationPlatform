@@ -34,7 +34,7 @@ const STEPS = [
 const ROLES = [
   { icon: GraduationCap, name: 'Học sinh', tone: 'from-indigo-500 to-violet-500', points: ['Trang học liền mạch, nhớ bài đang học dở', 'Quiz, bài tập, điểm số và tiến độ ở một nơi', 'Lịch học, thông báo, hỏi đáp với giáo viên', 'Chứng chỉ và lịch sử học phí của riêng mình'] },
   { icon: Users, name: 'Giáo viên', tone: 'from-sky-500 to-indigo-500', points: ['Tổng quan các khóa đang phụ trách', 'Hàng đợi bài cần chấm gom từ mọi khóa', 'Bảng điểm theo khóa, phân tích từng câu quiz', 'Đăng thông báo, lên lịch, điểm danh'] },
-  { icon: ShieldCheck, name: 'Quản trị', tone: 'from-teal-500 to-emerald-500', points: ['Môn học, khóa học, mã mời, ghi danh hàng loạt', 'Học phí, công nợ, hoàn tiền, biên lai', 'Báo cáo hoàn thành / bỏ học theo khóa', 'Thông báo toàn hệ thống, nhật ký thao tác'] },
+  { icon: ShieldCheck, name: 'Quản trị', tone: 'from-teal-500 to-emerald-500', points: ['Lĩnh vực, khóa học, mã mời, ghi danh hàng loạt', 'Học phí, công nợ, hoàn tiền, biên lai', 'Báo cáo hoàn thành / bỏ học theo khóa', 'Thông báo toàn hệ thống, nhật ký thao tác'] },
 ]
 
 const FAQ = [

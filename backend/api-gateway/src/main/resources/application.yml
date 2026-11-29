@@ -44,7 +44,7 @@ spring:
         - id: auth-sensitive         # brute-force / enumeration surface: per client IP
           uri: ${CORE_LMS_URL:http://localhost:8081}
           predicates:
-            - Path=/api/auth/login,/api/auth/register,/api/auth/forgot-password,/api/auth/reset-password,/api/auth/refresh
+            - Path=/api/auth/login,/api/auth/register,/api/auth/verify-email,/api/auth/resend-verification,/api/auth/dormant/**,/api/auth/forgot-password,/api/auth/reset-password,/api/auth/refresh
           filters:
             - name: RequestRateLimiter
               args:
@@ -133,7 +133,7 @@ spring:
         - id: core-lms
           uri: ${CORE_LMS_URL:http://localhost:8081}
           predicates:
-            - Path=/api/auth/**,/api/admin/**,/api/users/**,/api/courses/**,/api/enrollments/**,/api/notifications/**,/api/lessons/**,/api/lesson-contents/**,/api/instructors/**,/api/certificates/**,/api/public/**
+            - Path=/api/auth/**,/api/admin/**,/api/users/**,/api/courses/**,/api/enrollments/**,/api/notifications/**,/api/lessons/**,/api/lesson-contents/**,/api/media/**,/api/instructors/**,/api/certificates/**,/api/public/**
           filters:
             - name: RequestRateLimiter   # generic limit: 20 req/s per user (per client IP when anonymous)
               args:

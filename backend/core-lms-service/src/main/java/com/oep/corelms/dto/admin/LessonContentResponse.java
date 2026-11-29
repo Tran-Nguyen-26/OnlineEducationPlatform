@@ -19,7 +19,8 @@ public record LessonContentResponse(
         Integer durationSeconds,
         UploadStatus uploadStatus,
         int position,
-        com.oep.coremodel.enums.TranscodeStatus transcodeStatus) {
+        com.oep.coremodel.enums.TranscodeStatus transcodeStatus,
+        String vttFileName) {
 
     public static LessonContentResponse from(LessonContent content) {
         return new LessonContentResponse(
@@ -35,6 +36,7 @@ public record LessonContentResponse(
                 content.getDurationSeconds(),
                 content.getUploadStatus(),
                 content.getPosition(),
-                content.getTranscodeStatus());
+                content.getTranscodeStatus(),
+                content.getVttFileName());
     }
 }

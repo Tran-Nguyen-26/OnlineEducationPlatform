@@ -26,7 +26,7 @@ const ACTION_LABEL: Record<string, string> = {
   OPS_RETRY_FAILED_OUTBOX: 'Gửi lại outbox lỗi',
   OPS_REPLAY_DLQ: 'Phát lại hàng đợi lỗi',
   CREATE_COURSE: 'Tạo khóa học', UPDATE_COURSE: 'Sửa khóa học', UPDATE_COURSE_STATUS: 'Đổi trạng thái khóa học',
-  CREATE_SUBJECT: 'Tạo môn học', UPDATE_SUBJECT: 'Sửa môn học', CREATE_MODULE: 'Tạo chương', CREATE_LESSON: 'Tạo bài học',
+  CREATE_SUBJECT: 'Tạo lĩnh vực', UPDATE_SUBJECT: 'Sửa lĩnh vực', CREATE_MODULE: 'Tạo chương', CREATE_LESSON: 'Tạo bài học',
   CREATE_LESSON_CONTENT: 'Thêm nội dung bài', UPDATE_LESSON_CONTENT: 'Sửa nội dung bài', DELETE_LESSON_CONTENT: 'Xóa nội dung bài',
   SET_LESSON_COMPLETION_RULE: 'Đặt quy tắc hoàn thành bài', DELETE_LESSON_COMPLETION_RULE: 'Bỏ quy tắc hoàn thành bài',
   CREATE_QUIZ: 'Tạo quiz', DELETE_QUIZ: 'Xóa quiz', ADD_QUESTION: 'Thêm câu hỏi', ADD_QUESTION_FROM_BANK: 'Thêm câu hỏi từ ngân hàng',

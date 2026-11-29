@@ -80,8 +80,10 @@ class Wave0CoreLmsHardeningTest {
     @Test
     void authNormalizesEmailCaseAndBroadcastWritesOutbox() {
         var reg = authService.register(new RegisterRequest("  Student.Wave0@Example.COM ", "StrongPass123!", "Wave Zero", true));
-        assertNotNull(reg.accessToken());
-        assertTrue(users.findByEmail("student.wave0@example.com").isPresent());
+        assertEquals("PENDING_VERIFICATION", reg.accountStatus());
+        var u = users.findByEmail("student.wave0@example.com").orElseThrow();
+        u.setAccountStatus(com.oep.coremodel.enums.AccountStatus.ACTIVE);
+        users.save(u);
 
         var login = authService.login(new LoginRequest("STUDENT.WAVE0@example.com", "StrongPass123!"));
         assertNotNull(login.accessToken());

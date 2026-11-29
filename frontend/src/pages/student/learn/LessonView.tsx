@@ -109,7 +109,7 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
       {lesson.description && <p className="mt-5 text-lg leading-8 text-slate-600">{lesson.description}</p>}
 
       <div className="mt-4">
-        {lesson.contents.map((c, i) => <LessonContent key={c.id} content={c} idPrefix={`c${i}`} onVideoPercent={onVideoPercent} />)}
+        {lesson.contents.map((c, i) => <LessonContent key={c.id} content={c} lessonId={lesson.id} idPrefix={`c${i}`} onVideoPercent={onVideoPercent} />)}
         {lesson.contents.length === 0 && <p className="mt-8 text-slate-400">Bài học này chưa có nội dung.</p>}
       </div>
 

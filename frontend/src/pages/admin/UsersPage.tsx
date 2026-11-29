@@ -65,12 +65,16 @@ export function UsersPage() {
   const resetUrl = resetLink ? `${window.location.origin}/reset-password?token=${resetLink.link.token}` : ''
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [createRole, setCreateRole] = useState<'STUDENT' | 'ADMIN'>('STUDENT')
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
   const [created, setCreated] = useState<CreateTeacherResponse | null>(null)
-  const createStudent = useMutation({
-    mutationFn: () => apiClient.post<CreateTeacherResponse>('/api/admin/students', { email, fullName }).then((r) => r.data),
+  const createAccount = useMutation({
+    mutationFn: () =>
+      apiClient
+        .post<CreateTeacherResponse>(createRole === 'ADMIN' ? '/api/admin/admins' : '/api/admin/students', { email, fullName })
+        .then((r) => r.data),
     onSuccess: (res) => {
       setCreated(res)
       queryClient.invalidateQueries({ queryKey: ['users'] })
@@ -79,24 +83,42 @@ export function UsersPage() {
   })
   function submitCreate(e: FormEvent) {
     e.preventDefault()
-    createStudent.mutate()
+    createAccount.mutate()
   }
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between gap-2">
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Người dùng</h1>
-        <Button
-          onClick={() => {
-            setEmail('')
-            setFullName('')
-            setCreateError(null)
-            setCreated(null)
-            setCreateOpen(true)
-          }}
-        >
-          <Plus size={16} /> Thêm học sinh
-        </Button>
+        <div className="flex gap-2">
+          {currentUser?.isRootAdmin && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCreateRole('ADMIN')
+                setEmail('')
+                setFullName('')
+                setCreateError(null)
+                setCreated(null)
+                setCreateOpen(true)
+              }}
+            >
+              <Plus size={16} /> Thêm Quản trị viên
+            </Button>
+          )}
+          <Button
+            onClick={() => {
+              setCreateRole('STUDENT')
+              setEmail('')
+              setFullName('')
+              setCreateError(null)
+              setCreated(null)
+              setCreateOpen(true)
+            }}
+          >
+            <Plus size={16} /> Thêm học sinh
+          </Button>
+        </div>
       </div>
 
       <div className="mb-4 flex flex-wrap gap-3">
@@ -120,7 +142,9 @@ export function UsersPage() {
           className="h-9 rounded-md border border-slate-300 px-3 text-sm"
         >
           <option value="">Tất cả trạng thái</option>
+          <option value="PENDING_VERIFICATION">Chờ xác thực</option>
           <option value="ACTIVE">Đang hoạt động</option>
+          <option value="DORMANT">Ngủ đông</option>
           <option value="DISABLED">Đã vô hiệu hóa</option>
         </select>
       </div>
@@ -147,6 +171,11 @@ export function UsersPage() {
               <tr key={user.id}>
                 <td className="px-4 py-3 font-medium text-slate-900">
                   <Link to={`/admin/users/${user.id}`} className="hover:underline">{user.fullName ?? '—'}</Link>
+                  {user.isRootAdmin && (
+                    <span className="ml-2 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                      Root Admin
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-slate-500">{user.email}</td>
                 <td className="px-4 py-3 text-slate-500">{ROLE_LABEL[user.role]}</td>
@@ -157,7 +186,7 @@ export function UsersPage() {
                     <Button size="sm" variant="secondary" disabled={resetLinkMutation.isPending} onClick={() => resetLinkMutation.mutate(user)}>
                       Tạo link đặt lại MK
                     </Button>
-                    {user.id !== currentUser?.id && (
+                    {user.id !== currentUser?.id && !user.isRootAdmin && user.accountStatus !== 'PENDING_VERIFICATION' && (user.role !== 'ADMIN' || currentUser?.isRootAdmin) && (
                       <Button
                         size="sm"
                         variant={user.accountStatus === 'ACTIVE' ? 'danger' : 'secondary'}
@@ -200,11 +229,11 @@ export function UsersPage() {
         </div>
       </Modal>
 
-      <Modal title="Thêm học sinh" open={createOpen} onClose={() => setCreateOpen(false)}>
+      <Modal title={createRole === 'ADMIN' ? 'Thêm Quản trị viên' : 'Thêm học sinh'} open={createOpen} onClose={() => setCreateOpen(false)}>
         {created ? (
           <div>
             <p className="mb-3 text-sm text-slate-600">
-              Đã tạo tài khoản cho <strong>{created.fullName}</strong> ({created.email}). Mật khẩu tạm chỉ hiện một lần — hãy gửi cho học sinh; học sinh phải đổi mật khẩu ở lần đăng nhập đầu.
+              Đã tạo tài khoản cho <strong>{created.fullName}</strong> ({created.email}). Mật khẩu tạm chỉ hiện một lần — hãy gửi cho người dùng; bắt buộc đổi mật khẩu ở lần đăng nhập đầu.
             </p>
             <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-sm">{created.temporaryPassword}</div>
             <div className="flex justify-end"><Button onClick={() => setCreateOpen(false)}>Đóng</Button></div>
@@ -218,7 +247,7 @@ export function UsersPage() {
             {createError && <p className="mb-4 text-sm text-red-600">{createError}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Hủy</Button>
-              <Button type="submit" disabled={createStudent.isPending}>{createStudent.isPending ? 'Đang tạo...' : 'Tạo tài khoản'}</Button>
+              <Button type="submit" disabled={createAccount.isPending}>{createAccount.isPending ? 'Đang tạo...' : 'Tạo tài khoản'}</Button>
             </div>
           </form>
         )}

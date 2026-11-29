@@ -13,3 +13,6 @@ management:
 springdoc:
   swagger-ui:
     enabled: true
+oep:
+  auth:
+    dev-otp-log-enabled: true

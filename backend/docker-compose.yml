@@ -89,6 +89,11 @@ services:
       COLLECTOR_OTLP_ENABLED: "true"
     ports: ["16686:16686", "4318:4318"]   # UI + OTLP/HTTP traces
 
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: ["mail"]
+    ports: ["1025:1025", "8025:8025"]   # SMTP + local email inbox UI
+
 volumes:
   pgdata:
   pgdata-replica:

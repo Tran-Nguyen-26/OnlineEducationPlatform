@@ -72,9 +72,9 @@ export function SubjectsPage() {
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Môn học</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Lĩnh vực</h1>
         <Button onClick={openCreate}>
-          <Plus size={16} /> Thêm môn học
+          <Plus size={16} /> Thêm lĩnh vực
         </Button>
       </div>
 
@@ -82,7 +82,7 @@ export function SubjectsPage() {
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
-              <th className="px-4 py-3 font-medium">Tên môn học</th>
+              <th className="px-4 py-3 font-medium">Tên lĩnh vực</th>
               <th className="px-4 py-3 font-medium">Mô tả</th>
               <th className="px-4 py-3 font-medium">Trạng thái</th>
               <th className="px-4 py-3" />
@@ -113,7 +113,7 @@ export function SubjectsPage() {
             {subjects?.length === 0 && (
               <tr>
                 <td className="px-4 py-6 text-slate-400" colSpan={4}>
-                  Chưa có môn học nào.
+                  Chưa có lĩnh vực nào.
                 </td>
               </tr>
             )}
@@ -121,9 +121,9 @@ export function SubjectsPage() {
         </table>
       </div>
 
-      <Modal title={editing === 'new' ? 'Thêm môn học' : 'Sửa môn học'} open={editing !== null} onClose={() => setEditing(null)}>
+      <Modal title={editing === 'new' ? 'Thêm lĩnh vực' : 'Sửa lĩnh vực'} open={editing !== null} onClose={() => setEditing(null)}>
         <form onSubmit={handleSubmit}>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Tên môn học</label>
+          <label className="mb-1 block text-sm font-medium text-slate-700">Tên lĩnh vực</label>
           <Input required value={name} onChange={(e) => setName(e.target.value)} className="mb-4" />
 
           <label className="mb-1 block text-sm font-medium text-slate-700">Mô tả</label>
@@ -148,7 +148,7 @@ export function SubjectsPage() {
           </div>
         </form>
       </Modal>
-      <Pager page={pgd.page} pages={pgd.pages} total={pgd.total} setPage={pgd.setPage} label="môn học" />
+      <Pager page={pgd.page} pages={pgd.pages} total={pgd.total} setPage={pgd.setPage} label="lĩnh vực" />
     </div>
   )
 }

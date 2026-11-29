@@ -27,6 +27,7 @@ public class AiTutorAccessPolicy {
     private final EnrollmentAccessService enrollmentAccess;
     private final QuizAttemptRepository quizAttempts;
     private final LessonAccessService lessonAccess;
+    private final ExamLockCheckService examLockCheck;
 
     public record AuthorizedLessonScope(UUID userId, UUID courseId, List<UUID> lessonIds) {
     }
@@ -60,6 +61,9 @@ public class AiTutorAccessPolicy {
         }
         if (course.currentPhase() == CoursePhase.ENDED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "AI Tutor is unavailable after course has ended");
+        }
+        if (examLockCheck != null && examLockCheck.inspectActiveExamFailClosed(userId).isPresent()) {
+            throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor bị khóa trên toàn hệ thống khi bạn đang làm bài kiểm tra");
         }
         if (quizAttempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
                 enrollment.getId(), courseId, QuizAttemptStatus.IN_PROGRESS)) {

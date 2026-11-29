@@ -2,6 +2,7 @@ package com.oep.corelms.service;
 
 import com.oep.corelms.dto.admin.AdminUserDetailResponse;
 import com.oep.corelms.dto.admin.AdminUserResponse;
+import com.oep.corelms.dto.admin.CreateAdminRequest;
 import com.oep.corelms.dto.admin.CreateStudentRequest;
 import com.oep.corelms.dto.admin.PageResponse;
 import com.oep.corelms.repository.CourseInstructorRepository;
@@ -51,6 +52,17 @@ public class AdminUserService {
         return createAccount(request.email(), request.fullName(), UserRole.INSTRUCTOR);
     }
 
+    /** Only Root Admin may provision another ADMIN account (INV-01). */
+    @Transactional
+    public CreateTeacherResponse createAdmin(CreateAdminRequest request, UUID actingAdminId) {
+        User acting = users.findById(actingAdminId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Acting admin not found"));
+        if (!acting.isRootAdmin()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ Root Admin mới có quyền tạo tài khoản Quản trị viên");
+        }
+        return createAccount(request.email(), request.fullName(), UserRole.ADMIN);
+    }
+
     private CreateTeacherResponse createAccount(String rawEmail, String fullName, UserRole role) {
         String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase(java.util.Locale.ROOT);
         if (users.findByEmailIgnoreCase(email).isPresent()) {
@@ -61,6 +73,8 @@ public class AdminUserService {
         user.setEmail(email);
         user.setRole(role);
         user.setAccountStatus(AccountStatus.ACTIVE);
+        user.setRootAdmin(false);
+        user.setEmailVerifiedAt(java.time.Instant.now());
         user = users.save(user);
 
         String temporaryPassword = RandomPasswordGenerator.generate();
@@ -105,7 +119,8 @@ public class AdminUserService {
         var assigned = courseInstructors.findByInstructor_IdOrderByAddedAtDesc(id).stream()
                 .map(ci -> new AdminUserDetailResponse.AssignedCourse(ci.getCourse().getId(), ci.getCourse().getTitle(),
                         ci.getCourse().getLifecycleStatus().name())).toList();
-        return new AdminUserDetailResponse(user.getId(), user.getEmail(), user.getRole(), user.getAccountStatus(), user.getCreatedAt(),
+        return new AdminUserDetailResponse(user.getId(), user.getEmail(), user.getRole(), user.getAccountStatus(),
+                user.isRootAdmin(), user.getCreatedAt(),
                 p == null ? null : p.getFullName(), p == null ? null : p.getPhone(), p == null ? null : p.getDateOfBirth(),
                 p == null ? null : p.getOrganization(), p == null ? null : p.getBio(), enrollmentRows, assigned);
     }
@@ -127,15 +142,30 @@ public class AdminUserService {
 
     @Transactional
     public AdminUserResponse updateStatus(UUID targetUserId, AccountStatus newStatus, UUID actingAdminId) {
+        if (newStatus == AccountStatus.PENDING_VERIFICATION) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Không thể đặt trạng thái PENDING_VERIFICATION");
+        }
         if (targetUserId.equals(actingAdminId)) {
             throw new BusinessException(ErrorCode.CANNOT_MODIFY_SELF, "Admin cannot change their own account status");
         }
         User user = users.findById(targetUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+        if (user.isRootAdmin()) {
+            throw new BusinessException(ErrorCode.ROOT_ADMIN_PROTECTED, "Không thể thay đổi trạng thái tài khoản Root Admin");
+        }
+        if (user.getRole() == UserRole.ADMIN) {
+            User acting = users.findById(actingAdminId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Acting admin not found"));
+            if (!acting.isRootAdmin()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ Root Admin mới có quyền khóa/mở khóa tài khoản Quản trị viên");
+            }
+        }
         user.setAccountStatus(newStatus);
         if (newStatus != AccountStatus.ACTIVE) {
             tokenRevocation.revokeAllAccessTokens(user.getId());
             refreshTokens.revokeAllForUser(user.getId());
+        } else {
+            user.setDormantAt(null);
         }
         return toResponse(users.save(user));
     }
@@ -143,6 +173,6 @@ public class AdminUserService {
     private AdminUserResponse toResponse(User user) {
         String fullName = userProfiles.findById(user.getId()).map(UserProfile::getFullName).orElse(null);
         return new AdminUserResponse(user.getId(), user.getEmail(), user.getRole(), user.getAccountStatus(),
-                fullName, user.getCreatedAt());
+                user.isRootAdmin(), fullName, user.getCreatedAt());
     }
 }

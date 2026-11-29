@@ -251,3 +251,16 @@ Chi tiết:
 - **`AdminSeeder`**: DB trống thì tự tạo 1 tài khoản ADMIN (`oep.admin.seed.email`/`oep.admin.seed.password`, mặc định `admin@oep.local` / `Admin@12345`, `must_change_password=true`) — nếu không có cách nào khác để đăng nhập lần đầu. Dev-only, giống các shortcut dev khác đã ghi trong `CLAUDE.md`; production phải seed qua kênh khác và đổi ngay.
 - Giới hạn biết trước (dev-only, đã ghi trong code): RSA keypair sinh lại mỗi lần restart service → access token phát trước khi restart hết hiệu lực ngay (refresh token trong DB vẫn còn, user chỉ cần gọi `/refresh` hoặc login lại).
 - Đã verify thật bằng curl trên DB chạy thật: JWKS, 401 khi không có token, 403 khi sai role, đăng ký/đăng nhập/đổi mật khẩu/logout/rotate refresh token đều đúng hành vi.
+
+## 8. Bổ sung Wave 1 (`V8__wave1_identity_privacy.sql`)
+
+Wave 1 giữ nguyên bất biến `V1–V7` và bổ sung `V8__wave1_identity_privacy.sql` với các thay đổi sau:
+
+| Bảng | Thay đổi trong V8 | Mục đích |
+|---|---|---|
+| `users` | Thêm `is_root_admin` (boolean, partial unique index `uq_users_single_root_admin` chỉ cho phép tối đa 1 dòng `true`), `email_verified_at`, `last_login_at`, `dormant_at`; `AccountStatus` thêm `PENDING_VERIFICATION`, `DORMANT`. Backfill user `ACTIVE` hiện hữu và gán `is_root_admin = true` cho `ADMIN` sớm nhất. | Root Admin duy nhất bất khả xâm phạm; vòng đời xác thực email và ngủ đông 24 tháng. |
+| `email_verification_tokens` *(mới)* | `id`, `user_id`, `purpose` (`REGISTER_VERIFY` / `DORMANT_REACTIVATE`), `otp_hash`, `token_hash` (SHA-256), `attempt_count`, `expires_at` (15 phút), `used_at`, `created_at`. | Xác thực OTP 6 số / Link token (tối đa 5 lần nhập sai). |
+| `refresh_tokens` | Thêm `device_id`, `last_used_at`, `ip_address`, `access_jti`. | Kiểm soát tối đa 3 thiết bị / tài khoản (LRU eviction) và thu hồi tức thì `access_jti` qua Redis `oep:revoked-jti:{jti}`. |
+| `account_privacy_requests` *(mới)* | `id`, `user_id`, `request_type` (`LOCK` / `DELETE`), `status` (`PENDING` / `APPROVED` / `REJECTED` / `COMPLETED`), `reason`, `processed_by`, `processed_at`, `admin_note`, `created_at`. | Học viên tự khóa ngay (`LOCK`) hoặc yêu cầu xóa/ẩn danh hóa (`DELETE` chờ Admin duyệt). |
+| `video_heartbeat_logs` *(mới)* | `id`, `user_id`, `lesson_id`, `content_id`, `session_id`, `device_id`, `position_seconds`, `reported_at`. | Lưu dấu nhịp tim xem video HLS (Wave 1 ghi log & khóa 1 luồng; Worker Dormant 24m dọn sạch khi tài khoản ngủ đông hoặc ẩn danh). |
+| `lesson_contents` | Thêm `vtt_storage_key`, `vtt_file_name`. | Lưu file phụ đề `.vtt` tùy chọn cho video HLS (tự chuẩn hóa `.srt` → WebVTT khi upload ≤ 5 MB). |
