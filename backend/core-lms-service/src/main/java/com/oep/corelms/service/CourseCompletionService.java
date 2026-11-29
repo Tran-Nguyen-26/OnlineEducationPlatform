@@ -1,16 +1,14 @@
 package com.oep.corelms.service;
 
 import com.oep.corelms.dto.student.CourseCompletionResponse;
-import com.oep.corelms.repository.AssignmentRepository;
-import com.oep.corelms.repository.AssignmentSubmissionRepository;
 import com.oep.corelms.repository.CourseModuleRepository;
+import com.oep.corelms.repository.CourseSurveyRepository;
 import com.oep.corelms.repository.EnrollmentRepository;
 import com.oep.corelms.repository.LessonProgressRepository;
 import com.oep.corelms.repository.LessonRepository;
-import com.oep.corelms.repository.QuizAttemptRepository;
-import com.oep.corelms.repository.QuizRepository;
 import com.oep.coremodel.entity.course.Lesson;
 import com.oep.coremodel.entity.enrollment.Enrollment;
+import com.oep.coremodel.enums.CoursePhase;
 import com.oep.coremodel.enums.EnrollmentStatus;
 import com.oep.coremodel.enums.LessonProgressStatus;
 import com.oep.coremodel.exception.BusinessException;
@@ -37,6 +35,7 @@ public class CourseCompletionService {
     private final CourseModuleRepository modules;
     private final LessonRepository lessons;
     private final LessonProgressRepository lessonProgress;
+    private final CourseSurveyRepository courseSurveys;
     private final FinalGradeService finalGrades;
     private final CertificateService certificateService;
     private final WaitlistService waitlistService;
@@ -54,9 +53,27 @@ public class CourseCompletionService {
         Instant now = Instant.now();
         enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE && !e.isAccessExpired(now))
-                .filter(e -> e.getCourse().currentPhase() == com.oep.coremodel.enums.CoursePhase.ONGOING)
+                .filter(e -> e.getCourse().currentPhase() == CoursePhase.ONGOING)
                 .filter(e -> evaluate(courseId, e).eligible())
                 .ifPresent(e -> finalizeCompletion(courseId, e));
+    }
+
+    /** Called after survey submission; completes and issues Open Badge 3.0 certificate if ACTIVE and academically eligible. */
+    @Transactional
+    public boolean tryCompleteFromSurvey(UUID courseId, UUID studentId) {
+        Instant now = Instant.now();
+        Enrollment e = enrollments.findByCourseIdAndStudentId(courseId, studentId).orElse(null);
+        if (e == null || e.getStatus() != EnrollmentStatus.ACTIVE || e.isAccessExpired(now)) {
+            return false;
+        }
+        if (e.getCourse().currentPhase() != CoursePhase.ONGOING) {
+            return false;
+        }
+        if (!evaluate(courseId, e).eligible()) {
+            return false;
+        }
+        finalizeCompletion(courseId, e);
+        return true;
     }
 
     private CourseCompletionResponse finalizeCompletion(UUID courseId, Enrollment e) {
@@ -81,7 +98,7 @@ public class CourseCompletionService {
         if (e.getStatus() != EnrollmentStatus.ACTIVE) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
         }
-        if (e.getCourse().currentPhase() != com.oep.coremodel.enums.CoursePhase.ONGOING) {
+        if (e.getCourse().currentPhase() != CoursePhase.ONGOING) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Course is not currently ongoing");
         }
         CourseCompletionResponse check = evaluate(courseId, e);
@@ -116,8 +133,10 @@ public class CourseCompletionService {
         boolean eligible = doneRequired == required.size() && !required.isEmpty()
                 && st.quizzesAttempted() == st.quizzesTotal() && st.assignmentsSubmitted() == st.assignmentsTotal()
                 && st.pendingCount() == 0 && passOk;
+        boolean surveySubmitted = courseSurveys.existsByEnrollment_Id(e.getId());
         return new CourseCompletionResponse(e.getStatus().name(), required.size(), doneRequired, st.quizzesTotal(), st.quizzesAttempted(),
                 st.assignmentsTotal(), st.assignmentsSubmitted(), st.quizPercent(), st.assignmentPercent(), st.finalPercent(),
-                course.getPassingPercent(), st.passed(), st.pendingCount(), st.waivedCount(), course.currentPhase().name(), eligible, completed);
+                course.getPassingPercent(), st.passed(), st.pendingCount(), st.waivedCount(), course.currentPhase().name(),
+                eligible, completed, surveySubmitted);
     }
 }

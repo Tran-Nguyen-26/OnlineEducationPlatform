@@ -19,6 +19,7 @@ import com.oep.coremodel.entity.quiz.QuizAttempt;
 import com.oep.coremodel.entity.quiz.QuizQuestion;
 import com.oep.coremodel.entity.quiz.QuizResult;
 import com.oep.coremodel.enums.AssignmentStatus;
+import com.oep.coremodel.enums.QuizAttemptStatus;
 import com.oep.coremodel.grading.FinalGrade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -66,7 +67,7 @@ public class FinalGradeService {
             quizzesTotal++;
             List<QuizAttempt> mine = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(q.getId(), e.getId());
             if (!mine.isEmpty()) quizzesAttempted++;
-            if (mine.stream().anyMatch(a -> quizAnswers.hasPendingEssay(a.getId()))) pending++;
+            if (mine.stream().anyMatch(this::isAttemptPending)) pending++;
             BigDecimal max = quizQuestions.findByQuiz_IdOrderByPositionAsc(q.getId()).stream()
                     .map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal best = best(q, mine);
@@ -104,6 +105,17 @@ public class FinalGradeService {
                 : (pending == 0 && (r.finalPercent() == null || r.finalPercent() >= course.getPassingPercent()));
         return new Standing(r.quizPercent(), r.assignmentPercent(), r.finalPercent(), pending, passed, quizzesTotal, quizzesAttempted,
                 assignmentsTotal, assignmentsSubmitted, waived.size());
+    }
+
+    private boolean isAttemptPending(QuizAttempt a) {
+        if (a.getStatus() == QuizAttemptStatus.QUEUED) {
+            return true;
+        }
+        if ((a.getStatus() == QuizAttemptStatus.SUBMITTED || a.getStatus() == QuizAttemptStatus.AUTO_FINALIZED)
+                && quizResults.findByAttempt_Id(a.getId()).isEmpty()) {
+            return true;
+        }
+        return quizAnswers.hasPendingEssay(a.getId());
     }
 
     private BigDecimal best(Quiz quiz, List<QuizAttempt> mine) {

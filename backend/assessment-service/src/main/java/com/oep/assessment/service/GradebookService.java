@@ -32,6 +32,7 @@ import com.oep.coremodel.entity.quiz.QuizQuestion;
 import com.oep.coremodel.entity.quiz.QuizResult;
 import com.oep.coremodel.enums.AssignmentStatus;
 import com.oep.coremodel.enums.EnrollmentStatus;
+import com.oep.coremodel.enums.QuizAttemptStatus;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -114,24 +115,25 @@ public class GradebookService {
                 if (q.isLocked()) continue;
                 List<QuizAttempt> mine = attempts.findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(q.getId(), e.getId());
                 BigDecimal best = bestScore(q, mine);
-                boolean essayPending = mine.stream().anyMatch(a -> quizAnswers.hasPendingEssay(a.getId()));
-                String status = mine.isEmpty() ? "NONE" : (best == null || essayPending) ? "SUBMITTED" : "GRADED";
+                boolean isWaived = waived.contains(q.getId());
+                // Skip pending checks on waived items so waived ungraded/queued attempts never block passing.
+                boolean attemptPending = !isWaived && mine.stream().anyMatch(this::isAttemptPending);
+                String status = mine.isEmpty() ? "NONE" : (best == null || attemptPending) ? "SUBMITTED" : "GRADED";
                 cells.put(q.getId(), new GradebookResponse.Cell(best, mine.size(), status));
                 // Exclude PRE_TEST and MINI_QUIZ from official final grade calculation.
-                if (q.isOfficialGraded()) {
-                    if (essayPending) pending = true;
-                    if (!waived.contains(q.getId())) {
-                        double pct = percentOf(best, maxByColumn.get(q.getId()));
-                        quizPercents.add(pct);
-                        if (q.getWeightPercent() != null && q.getWeightPercent().compareTo(BigDecimal.ZERO) > 0) {
-                            weightedItems.add(new FinalGrade.WeightedItem(pct, q.getWeightPercent()));
-                        }
+                if (q.isOfficialGraded() && !isWaived) {
+                    if (attemptPending) pending = true;
+                    double pct = percentOf(best, maxByColumn.get(q.getId()));
+                    quizPercents.add(pct);
+                    if (q.getWeightPercent() != null && q.getWeightPercent().compareTo(BigDecimal.ZERO) > 0) {
+                        weightedItems.add(new FinalGrade.WeightedItem(pct, q.getWeightPercent()));
                     }
                 }
             }
             for (Assignment a : courseAssignments) {
                 AssignmentSubmission sub = submissions.findByAssignment_IdAndEnrollment_Id(a.getId(), e.getId()).orElse(null);
                 BigDecimal score = null;
+                boolean isWaived = waived.contains(a.getId());
                 if (sub == null) {
                     cells.put(a.getId(), new GradebookResponse.Cell(null, 0, "NONE"));
                 } else {
@@ -140,9 +142,9 @@ public class GradebookService {
                             || sub.getStatus() == AssignmentStatus.CLAIMED;
                     cells.put(a.getId(), new GradebookResponse.Cell(score, sub.getSubmissionCount(),
                             (score == null || waitingRegrade) ? "SUBMITTED" : "GRADED"));
-                    if (score == null || waitingRegrade) pending = true;
+                    if (!isWaived && (score == null || waitingRegrade)) pending = true;
                 }
-                if (!waived.contains(a.getId())) {
+                if (!isWaived) {
                     double pct = percentOf(score, a.getMaxScore());
                     assignmentPercents.add(pct);
                     if (a.getWeightPercent() != null && a.getWeightPercent().compareTo(BigDecimal.ZERO) > 0) {
@@ -232,6 +234,17 @@ public class GradebookService {
         if (score != null && max != null && max.signum() > 0) {
             percents.add(score.multiply(BigDecimal.valueOf(100)).divide(max, 1, RoundingMode.HALF_UP));
         }
+    }
+
+    private boolean isAttemptPending(QuizAttempt a) {
+        if (a.getStatus() == QuizAttemptStatus.QUEUED) {
+            return true;
+        }
+        if ((a.getStatus() == QuizAttemptStatus.SUBMITTED || a.getStatus() == QuizAttemptStatus.AUTO_FINALIZED)
+                && quizResults.findByAttempt_Id(a.getId()).isEmpty()) {
+            return true;
+        }
+        return quizAnswers.hasPendingEssay(a.getId());
     }
 
     private BigDecimal bestScore(Quiz quiz, List<QuizAttempt> mine) {
