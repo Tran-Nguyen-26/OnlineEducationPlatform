@@ -67,7 +67,7 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
         ServerHttpRequest req = exchange.getRequest();
         String idemKey = req.getHeaders().getFirst("Idempotency-Key");
         String path = req.getURI().getPath();
-        if (idemKey == null || !MUTATING.contains(req.getMethod()) || !path.startsWith("/api/")
+        if (isSseRequest(req, path) || idemKey == null || !MUTATING.contains(req.getMethod()) || !path.startsWith("/api/")
                 || NON_REPLAYABLE_AUTH_PATHS.contains(path)) {
             return chain.filter(exchange);
         }
@@ -237,6 +237,14 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static boolean isSseRequest(ServerHttpRequest req, String path) {
+        if (path != null && path.endsWith("/messages/stream")) {
+            return true;
+        }
+        String accept = req.getHeaders().getFirst("Accept");
+        return accept != null && accept.toLowerCase(java.util.Locale.ROOT).contains("text/event-stream");
     }
 
     @Override

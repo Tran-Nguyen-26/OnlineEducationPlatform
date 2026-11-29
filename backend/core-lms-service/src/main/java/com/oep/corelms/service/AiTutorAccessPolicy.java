@@ -68,8 +68,11 @@ public class AiTutorAccessPolicy {
         if (course.currentPhase() == CoursePhase.ENDED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "AI Tutor is unavailable after course has ended");
         }
-        if (examLockCheck != null && examLockCheck.inspectActiveExamFailClosed(userId).isPresent()) {
-            throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor bị khóa trên toàn hệ thống khi bạn đang làm bài kiểm tra");
+        if (examLockCheck != null) {
+            var activeExam = examLockCheck.inspectActiveExamFailClosed(userId);
+            if (activeExam.isPresent() && !"MINI_QUIZ".equals(activeExam.get().quizType())) {
+                throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor bị khóa trên toàn hệ thống khi bạn đang làm bài kiểm tra");
+            }
         }
         if (quizAttempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
                 enrollment.getId(), courseId, QuizAttemptStatus.IN_PROGRESS)) {

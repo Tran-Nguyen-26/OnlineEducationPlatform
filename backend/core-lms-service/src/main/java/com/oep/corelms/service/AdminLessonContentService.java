@@ -50,6 +50,18 @@ public class AdminLessonContentService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private AdminLearningOutcomeService learningOutcomeService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.oep.corelms.security.AiTutorAssertionIssuer aiAssertionIssuer;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.web.client.RestClient.Builder restClientBuilder;
+
+    @Value("${oep.ai-tutor.enabled:false}")
+    private boolean aiTutorEnabled;
+
+    @Value("${oep.ai-tutor.base-url:}")
+    private String aiTutorBaseUrl;
+
     private record PendingUpload(String objectKey, String fileName, String mimeType) {}
 
     private final java.util.concurrent.ConcurrentMap<UUID, PendingUpload> pendingUploads =
@@ -368,6 +380,8 @@ public class AdminLessonContentService {
         String finalKey = key;
         String finalFileName = request.fileName().trim();
         String oldVttKey = content.getVttStorageKey();
+        boolean hadSubtitle = oldVttKey != null && !oldVttKey.isBlank();
+        int oldVersion = content.getVersionNumber();
 
         if (lowerName.endsWith(".srt") || !rawText.stripLeading().startsWith("WEBVTT")) {
             String normalized = convertSrtToWebVtt(rawText);
@@ -377,13 +391,22 @@ public class AdminLessonContentService {
             registerAfterCommitDelete(uploadedRawKey);
         }
 
-        if (oldVttKey != null && !oldVttKey.isBlank() && !oldVttKey.equals(finalKey)) {
+        if (hadSubtitle && content.getUploadStatus() == UploadStatus.AVAILABLE) {
+            deactivateSubtitleSourceIfEnabled(content, oldVersion);
+        }
+
+        if (hadSubtitle && !oldVttKey.equals(finalKey)) {
             registerAfterCommitDelete(oldVttKey);
         }
 
         content.setVttStorageKey(finalKey);
         content.setVttFileName(finalFileName.length() <= 255 ? finalFileName : finalFileName.substring(0, 255));
-        return LessonContentResponse.from(contents.saveAndFlush(content));
+        content.setVersionNumber(oldVersion + 1);
+        LessonContent saved = contents.saveAndFlush(content);
+        if (aiIndexOutbox != null) {
+            aiIndexOutbox.publishIfEligible(saved);
+        }
+        return LessonContentResponse.from(saved);
     }
 
     @Transactional
@@ -391,13 +414,59 @@ public class AdminLessonContentService {
         LessonContent content = findOrThrow(contentId);
         requireNotDeleting(content);
         String oldKey = content.getVttStorageKey();
+        boolean hadSubtitle = oldKey != null && !oldKey.isBlank();
+        int oldVersion = content.getVersionNumber();
+        if (content.getContentType() == ContentType.VIDEO && hadSubtitle) {
+            if (content.getUploadStatus() == UploadStatus.AVAILABLE) {
+                deactivateSubtitleSourceIfEnabled(content, oldVersion);
+            }
+            content.setVersionNumber(oldVersion + 1);
+        }
         content.setVttStorageKey(null);
         content.setVttFileName(null);
         LessonContent saved = contents.saveAndFlush(content);
-        if (oldKey != null && !oldKey.isBlank()) {
+        if (content.getContentType() == ContentType.VIDEO && hadSubtitle && aiIndexOutbox != null) {
+            aiIndexOutbox.publishDeactivate(saved);
+        }
+        if (hadSubtitle) {
             registerAfterCommitDelete(oldKey);
         }
         return LessonContentResponse.from(saved);
+    }
+
+    private void deactivateSubtitleSourceIfEnabled(LessonContent content, int versionNumber) {
+        if (!aiTutorEnabled || aiAssertionIssuer == null || aiTutorBaseUrl == null || aiTutorBaseUrl.isBlank()) {
+            return;
+        }
+        if (content.getLesson() == null || content.getLesson().getModule() == null
+                || content.getLesson().getModule().getCourse() == null) {
+            return;
+        }
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2_000);
+        factory.setReadTimeout(10_000);
+        var builder = restClientBuilder != null ? restClientBuilder : org.springframework.web.client.RestClient.builder();
+        var client = builder.baseUrl(aiTutorBaseUrl).requestFactory(factory).build();
+        UUID requestId = UUID.randomUUID();
+        try {
+            var response = client.post()
+                    .uri("/internal/v1/ai/sources/{contentId}/deactivate", content.getId())
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .header("Authorization", "Bearer " + aiAssertionIssuer.issueIndexer(requestId))
+                    .header("X-Request-Id", requestId.toString())
+                    .body(java.util.Map.of(
+                            "course_id", content.getLesson().getModule().getCourse().getId(),
+                            "lesson_id", content.getLesson().getId(),
+                            "version_number", versionNumber))
+                    .retrieve().toBodilessEntity();
+            if (response.getStatusCode() != org.springframework.http.HttpStatus.NO_CONTENT) {
+                throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
+                        "AI Tutor did not acknowledge subtitle invalidation");
+            }
+        } catch (org.springframework.web.client.RestClientException e) {
+            throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
+                    "AI Tutor could not acknowledge subtitle invalidation");
+        }
     }
 
     private void registerAfterCommitDelete(String objectKey) {
