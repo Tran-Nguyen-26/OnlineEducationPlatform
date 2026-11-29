@@ -3,9 +3,11 @@ package com.oep.corelms.controller;
 import com.oep.corelms.dto.admin.CompleteUploadRequest;
 import com.oep.corelms.dto.admin.CreateLessonContentRequest;
 import com.oep.corelms.dto.admin.LessonContentResponse;
+import com.oep.corelms.dto.admin.ReorderRequest;
 import com.oep.corelms.dto.admin.RequestUploadUrlRequest;
 import com.oep.corelms.dto.admin.UpdateLessonContentRequest;
 import com.oep.corelms.dto.admin.UploadUrlResponse;
+import com.oep.corelms.dto.student.ViewUrlResponse;
 import com.oep.corelms.service.AdminLessonContentService;
 import com.oep.corelms.service.AiTutorContentDeletionService;
 import com.oep.corelms.service.AiTutorContentUpdateService;
@@ -54,6 +56,21 @@ public class AdminLessonContentController {
     @GetMapping("/api/admin/lessons/{lessonId}/contents")
     public List<LessonContentResponse> list(@PathVariable UUID lessonId) {
         return contentService.list(lessonId);
+    }
+
+    @PatchMapping("/api/admin/lessons/{lessonId}/contents/reorder")
+    @org.springframework.transaction.annotation.Transactional
+    public List<LessonContentResponse> reorder(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId,
+                                               @Valid @RequestBody ReorderRequest request) {
+        List<LessonContentResponse> response = contentService.reorder(lessonId, request.orderedIds());
+        auditLogService.record(UUID.fromString(jwt.getSubject()), "REORDER_LESSON_CONTENTS", "LESSON", lessonId,
+                Map.of("count", response.size()));
+        return response;
+    }
+
+    @GetMapping("/api/admin/lesson-contents/{contentId}/preview-url")
+    public ViewUrlResponse previewUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contentId) {
+        return contentService.previewUrl(contentId, UUID.fromString(jwt.getSubject()));
     }
 
     @PatchMapping("/api/admin/lesson-contents/{contentId}")

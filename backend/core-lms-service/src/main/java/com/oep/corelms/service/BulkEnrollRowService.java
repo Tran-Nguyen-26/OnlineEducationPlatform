@@ -22,11 +22,13 @@ import com.oep.coremodel.enums.AuthProvider;
 import com.oep.coremodel.enums.EnrollmentStatus;
 import com.oep.coremodel.enums.UserRole;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -45,6 +47,10 @@ public class BulkEnrollRowService {
     private final UserProfileRepository userProfiles;
     private final EnrollmentRepository enrollments;
     private final PasswordEncoder passwordEncoder;
+    private final EventNotifier eventNotifier;
+
+    @Value("${oep.auth.frontend-base-url:http://localhost:5173}")
+    private String frontendBaseUrl = "http://localhost:5173";
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public BulkEnrollRowResult processRow(UUID courseId, UUID inviteCodeId, String email) {
@@ -74,6 +80,7 @@ public class BulkEnrollRowService {
             user.setEmail(email);
             user.setRole(UserRole.STUDENT);
             user.setAccountStatus(AccountStatus.ACTIVE);
+            user.setEmailVerifiedAt(Instant.now());
             user = users.save(user);
 
             temporaryPassword = RandomPasswordGenerator.generate();
@@ -84,10 +91,13 @@ public class BulkEnrollRowService {
             identity.setMustChangePassword(true);
             authIdentities.save(identity);
 
+            String defaultFullName = email.substring(0, email.indexOf('@'));
             UserProfile profile = new UserProfile();
             profile.setUser(user);
-            profile.setFullName(email.substring(0, email.indexOf('@')));
+            profile.setFullName(defaultFullName);
             userProfiles.save(profile);
+
+            AdminUserService.enqueueProvisioningEmail(eventNotifier, frontendBaseUrl, user, defaultFullName, temporaryPassword);
         }
 
         Optional<Enrollment> existing = enrollments.findByCourseIdAndStudentId(courseId, user.getId());
@@ -100,12 +110,16 @@ public class BulkEnrollRowService {
         boolean isFull = course.getCapacity() != null
                 && enrollments.countByCourseIdAndStatus(courseId, EnrollmentStatus.ACTIVE) >= course.getCapacity();
 
+        Instant now = Instant.now();
+        EnrollmentStatus targetStatus = isFull ? EnrollmentStatus.WAITLISTED : EnrollmentStatus.ACTIVE;
         Enrollment e = existing.orElseGet(Enrollment::new);
         e.setCourse(course);
         e.setStudent(user);
         e.setInviteCode(inviteCode);
-        e.setStatus(isFull ? EnrollmentStatus.WAITLISTED : EnrollmentStatus.ACTIVE);
-        e.setEnrolledAt(java.time.Instant.now());
+        e.setStatus(targetStatus);
+        e.setEnrolledAt(now);
+        e.setAccessExpiresAt(targetStatus == EnrollmentStatus.ACTIVE ? course.computeAccessExpiresAt(now) : null);
+        e.setArchivedAt(null);
         e.setCompletedAt(null);
         e.setWithdrawnAt(null);
         e.setRemovedAt(null);

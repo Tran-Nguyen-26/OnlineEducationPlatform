@@ -25,6 +25,7 @@ import com.oep.coremodel.enums.UserRole;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +47,10 @@ public class AdminUserService {
     private final EnrollmentRepository enrollments;
     private final CourseInstructorRepository courseInstructors;
     private final TuitionPaymentService tuitionPaymentService;
+    private final EventNotifier eventNotifier;
+
+    @Value("${oep.auth.frontend-base-url:http://localhost:5173}")
+    private String frontendBaseUrl = "http://localhost:5173";
 
     @Transactional
     public CreateTeacherResponse createTeacher(CreateTeacherRequest request) {
@@ -90,7 +95,31 @@ public class AdminUserService {
         profile.setFullName(fullName);
         userProfiles.save(profile);
 
+        enqueueProvisioningEmail(eventNotifier, frontendBaseUrl, user, fullName, temporaryPassword);
+
         return new CreateTeacherResponse(user.getId(), user.getEmail(), fullName, temporaryPassword);
+    }
+
+    static void enqueueProvisioningEmail(EventNotifier eventNotifier, String frontendBaseUrl,
+                                         User user, String fullName, String temporaryPassword) {
+        String base = (frontendBaseUrl == null || frontendBaseUrl.isBlank())
+                ? "http://localhost:5173"
+                : (frontendBaseUrl.endsWith("/") ? frontendBaseUrl.substring(0, frontendBaseUrl.length() - 1) : frontendBaseUrl);
+        String loginUrl = base + "/login";
+        String displayName = (fullName == null || fullName.isBlank()) ? user.getEmail() : fullName;
+        String title = "Tài khoản OEP của bạn đã được tạo";
+        String body = "Xin chào " + displayName + ",\n\n"
+                + "Tài khoản của bạn đã được tạo trên hệ thống OEP.\n"
+                + "Đăng nhập tại: " + loginUrl + "\n"
+                + "Email: " + user.getEmail() + "\n"
+                + "Mật khẩu tạm thời: " + temporaryPassword + "\n\n"
+                + "Vui lòng đăng nhập và đổi mật khẩu ở lần đầu truy cập.";
+        eventNotifier.sendEmailDirect(
+                user.getId(),
+                "ACCOUNT_PROVISIONED",
+                title,
+                body,
+                "account_provisioned:" + user.getId());
     }
 
     /** Same temporary-password flow as teachers: shown once to the admin, user must change it at first login. */

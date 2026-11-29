@@ -4,14 +4,17 @@ import com.oep.corelms.dto.admin.OptionInput;
 import com.oep.corelms.dto.admin.QuestionImportResult;
 import com.oep.corelms.dto.admin.QuestionTransferItem;
 import com.oep.corelms.repository.CourseRepository;
+import com.oep.corelms.repository.LearningOutcomeRepository;
 import com.oep.corelms.repository.QuestionBankRepository;
 import com.oep.corelms.repository.QuestionOptionRepository;
 import com.oep.corelms.repository.QuestionRepository;
 import com.oep.corelms.repository.UserRepository;
 import com.oep.coremodel.entity.course.Course;
+import com.oep.coremodel.entity.course.LearningOutcome;
 import com.oep.coremodel.entity.quiz.Question;
 import com.oep.coremodel.entity.quiz.QuestionBank;
 import com.oep.coremodel.entity.quiz.QuestionOption;
+import com.oep.coremodel.enums.BloomLevel;
 import com.oep.coremodel.enums.QuestionType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
@@ -43,13 +46,21 @@ public class QuestionBankTransferService {
     private final QuestionOptionRepository options;
     private final UserRepository users;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LearningOutcomeRepository learningOutcomes;
+
     @Transactional(readOnly = true)
     public List<QuestionTransferItem> export(UUID courseId) {
         return banks.findFirstByCourse_IdOrderByCreatedAtAsc(courseId)
                 .map(b -> questions.findByQuestionBank_IdOrderByCreatedAtDesc(b.getId()).stream()
-                        .map(q -> new QuestionTransferItem(q.getQuestionType(), q.getQuestionText(), q.getKeywordAnswer(),
+                        .map(q -> new QuestionTransferItem(
+                                q.getQuestionType(),
+                                q.getQuestionText(),
+                                q.getKeywordAnswer(),
                                 options.findByQuestion_IdOrderByPositionAsc(q.getId()).stream()
-                                        .map(o -> new OptionInput(o.getOptionText(), o.isCorrect(), o.getPosition())).toList()))
+                                        .map(o -> new OptionInput(o.getOptionText(), o.isCorrect(), o.getPosition())).toList(),
+                                q.getBloomLevel(),
+                                q.getLearningOutcome() == null ? null : q.getLearningOutcome().getCode()))
                         .toList())
                 .orElse(List.of());
     }
@@ -69,6 +80,13 @@ public class QuestionBankTransferService {
             b.setName("Ngân hàng câu hỏi");
             return banks.save(b);
         });
+        java.util.Map<String, LearningOutcome> outcomesByCode = learningOutcomes == null
+                ? java.util.Map.of()
+                : learningOutcomes.findByCourse_IdOrderByPositionAsc(courseId).stream()
+                        .collect(java.util.stream.Collectors.toMap(
+                                lo -> lo.getCode().trim().toLowerCase(java.util.Locale.ROOT),
+                                java.util.function.Function.identity(),
+                                (a, b) -> a));
         int imported = 0;
         List<String> errors = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
@@ -78,10 +96,20 @@ public class QuestionBankTransferService {
                 errors.add("Câu " + (i + 1) + ": " + problem);
                 continue;
             }
+            LearningOutcome lo = null;
+            if (item.learningOutcomeCode() != null && !item.learningOutcomeCode().isBlank()) {
+                lo = outcomesByCode.get(item.learningOutcomeCode().trim().toLowerCase(java.util.Locale.ROOT));
+                if (lo == null) {
+                    errors.add("Câu " + (i + 1) + ": không tìm thấy chuẩn đầu ra '" + item.learningOutcomeCode().trim() + "'");
+                    continue;
+                }
+            }
             Question q = new Question();
             q.setQuestionType(item.questionType());
             q.setQuestionText(item.questionText().trim());
             q.setKeywordAnswer(item.questionType() == QuestionType.KEYWORD_FILL ? item.keywordAnswer().trim() : null);
+            q.setBloomLevel(item.bloomLevel());
+            q.setLearningOutcome(lo);
             q.setCreatedBy(users.getReferenceById(adminId));
             q.setQuestionBank(bank);
             Question saved = questions.save(q);
@@ -122,8 +150,9 @@ public class QuestionBankTransferService {
     // ---- CSV ----
 
     public String toCsv(List<QuestionTransferItem> items) {
-        StringBuilder sb = new StringBuilder("﻿type,question,keyword_answer,correct");
+        StringBuilder sb = new StringBuilder("\uFEFFtype,question,keyword_answer,correct");
         for (int i = 1; i <= MAX_OPTIONS; i++) sb.append(",option_").append(i);
+        sb.append(",bloom_level,learning_outcome_code");
         sb.append('\n');
         for (QuestionTransferItem it : items) {
             List<OptionInput> opts = it.options() == null ? List.of() : it.options();
@@ -132,13 +161,15 @@ public class QuestionBankTransferService {
             sb.append(it.questionType()).append(',').append(csv(it.questionText())).append(',').append(csv(it.keywordAnswer()))
                     .append(',').append(String.join("|", correct));
             for (int i = 0; i < MAX_OPTIONS; i++) sb.append(',').append(i < opts.size() ? csv(opts.get(i).optionText()) : "");
+            sb.append(',').append(it.bloomLevel() == null ? "" : it.bloomLevel().name());
+            sb.append(',').append(csv(it.learningOutcomeCode()));
             sb.append('\n');
         }
         return sb.toString();
     }
 
     public List<QuestionTransferItem> fromCsv(String text) {
-        List<List<String>> rows = parseCsv(text.startsWith("﻿") ? text.substring(1) : text);
+        List<List<String>> rows = parseCsv(text.startsWith("\uFEFF") ? text.substring(1) : text);
         List<QuestionTransferItem> items = new ArrayList<>();
         for (int r = 1; r < rows.size(); r++) {      // row 0 = header
             List<String> c = rows.get(r);
@@ -159,7 +190,23 @@ public class QuestionBankTransferService {
                 String t = cell(c, 4 + i);
                 if (!t.isBlank()) opts.add(new OptionInput(t, correct.contains(i + 1), opts.size() + 1));
             }
-            items.add(new QuestionTransferItem(type, cell(c, 1), cell(c, 2).isBlank() ? null : cell(c, 2), opts));
+            BloomLevel bloomLevel = null;
+            String rawBloom = cell(c, 4 + MAX_OPTIONS).trim();
+            if (!rawBloom.isEmpty()) {
+                try {
+                    bloomLevel = BloomLevel.valueOf(rawBloom.toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException ignored) {
+                    bloomLevel = null;
+                }
+            }
+            String loCode = cell(c, 5 + MAX_OPTIONS).trim();
+            items.add(new QuestionTransferItem(
+                    type,
+                    cell(c, 1),
+                    cell(c, 2).isBlank() ? null : cell(c, 2),
+                    opts,
+                    bloomLevel,
+                    loCode.isEmpty() ? null : loCode));
         }
         return items;
     }

@@ -206,9 +206,11 @@ class Wave1DeviceStreamExamLockTest {
         var courseB = courseService.create(adminId, new CreateCourseRequest(
                 sub.getId(), "Course B", "D", null, null, null, LearningMode.FREE_NAVIGATION, BigDecimal.ZERO, 50, 70));
         var mA = moduleService.create(courseA.id(), new CreateModuleRequest("MA", "D", 0));
-        lessonService.create(mA.id(), new CreateLessonRequest("LA", "D", 0, true));
+        var lA = lessonService.create(mA.id(), new CreateLessonRequest("LA", "D", 0, true));
+        contentService.create(lA.id(), adminId, new CreateLessonContentRequest(ContentType.TEXT, "Doc A", 0, "Body A", null));
         var mB = moduleService.create(courseB.id(), new CreateModuleRequest("MB", "D", 0));
-        lessonService.create(mB.id(), new CreateLessonRequest("LB", "D", 0, true));
+        var lB = lessonService.create(mB.id(), new CreateLessonRequest("LB", "D", 0, true));
+        contentService.create(lB.id(), adminId, new CreateLessonContentRequest(ContentType.TEXT, "Doc B", 0, "Body B", null));
         courseService.updateStatus(courseA.id(), CourseLifecycleStatus.PUBLISHED);
         courseService.updateStatus(courseB.id(), CourseLifecycleStatus.PUBLISHED);
 

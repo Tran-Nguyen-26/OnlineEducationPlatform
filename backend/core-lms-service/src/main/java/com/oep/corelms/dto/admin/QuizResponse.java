@@ -2,7 +2,9 @@ package com.oep.corelms.dto.admin;
 
 import com.oep.coremodel.entity.quiz.Quiz;
 import com.oep.coremodel.enums.QuizGradingPolicy;
+import com.oep.coremodel.enums.QuizType;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -23,7 +25,9 @@ public record QuizResponse(
         boolean locked,
         int questionCount,
         Integer randomQuestionCount,
-        Long version) {
+        Long version,
+        QuizType quizType,
+        BigDecimal weightPercent) {
 
     public static QuizResponse from(Quiz quiz, int questionCount) {
         return new QuizResponse(
@@ -43,6 +47,8 @@ public record QuizResponse(
                 quiz.isLocked(),
                 questionCount,
                 quiz.getRandomQuestionCount(),
-                quiz.getVersion());
+                quiz.getVersion(),
+                quiz.getQuizType(),
+                quiz.getWeightPercent());
     }
 }
