@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock, Lock, PartyPopper, Sparkles } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bot, CheckCircle2, Circle, Clock, Lock, PartyPopper, Sparkles, X } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import type { AssignmentResponseLike, FlatLesson } from './types'
 import type { ContentType, StudentQuizResponse } from '../../../types/api'
+import type { TimestampContext } from '../../../types/wave4Ai'
 import { Button } from '../../../components/ui/Button'
 import { CourseQaTab } from '../../../components/CourseQaTab'
 import { LessonContent } from './LessonContent'
@@ -12,6 +13,7 @@ import type { VideoPlayerController } from './HlsVideo'
 import type { ArchivedQuotaInfo } from './useStreamHeartbeat'
 import { NotesPanel } from './NotesPanel'
 import { useVideoProgress } from './useVideoProgress'
+import { AiTutorPanel } from '../course-viewer/AiTutorPanel'
 import { QuizRow } from '../course-viewer/QuizzesTab'
 import { AssignmentRow } from '../course-viewer/AssignmentsTab'
 
@@ -20,7 +22,20 @@ export function readingMinutes(lesson: FlatLesson) {
   return Math.max(1, Math.round(words / 200))
 }
 
-export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly, archived, onArchivedQuotaUpdate }: {
+export function LessonView({
+  courseId,
+  lesson,
+  prev,
+  next,
+  onGo,
+  quizzes,
+  assignments,
+  readOnly,
+  archived,
+  initialSeekSeconds,
+  onNavigateLessonTimestamp,
+  onArchivedQuotaUpdate,
+}: {
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
@@ -30,6 +45,8 @@ export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assign
   assignments: AssignmentResponseLike[]
   readOnly: boolean
   archived?: boolean
+  initialSeekSeconds?: number | null
+  onNavigateLessonTimestamp?: (lessonId: string, seconds?: number | null) => void
   onArchivedQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }) {
   if (lesson.locked) {
@@ -56,12 +73,27 @@ export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assign
       assignments={assignments}
       readOnly={readOnly}
       archived={archived}
+      initialSeekSeconds={initialSeekSeconds}
+      onNavigateLessonTimestamp={onNavigateLessonTimestamp}
       onArchivedQuotaUpdate={onArchivedQuotaUpdate}
     />
   )
 }
 
-function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly, archived, onArchivedQuotaUpdate }: {
+function LessonBody({
+  courseId,
+  lesson,
+  prev,
+  next,
+  onGo,
+  quizzes,
+  assignments,
+  readOnly,
+  archived,
+  initialSeekSeconds,
+  onNavigateLessonTimestamp,
+  onArchivedQuotaUpdate,
+}: {
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
@@ -71,6 +103,8 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
   assignments: AssignmentResponseLike[]
   readOnly: boolean
   archived?: boolean
+  initialSeekSeconds?: number | null
+  onNavigateLessonTimestamp?: (lessonId: string, seconds?: number | null) => void
   onArchivedQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }) {
   const queryClient = useQueryClient()
@@ -79,18 +113,45 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
   const completed = lesson.progressStatus === 'COMPLETED'
   const started = useRef<string | null>(null)
   const videoControllerRef = useRef<VideoPlayerController | null>(null)
+  const appliedSeekKeyRef = useRef<string | null>(null)
   const [livePercent, setLivePercent] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const [localDocReadAt, setLocalDocReadAt] = useState<string | null>(lesson.docReadAt ?? null)
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
+  const [aiTimestampContext, setAiTimestampContext] = useState<TimestampContext | null>(null)
   const hasUploadedVideo = lesson.contents.some((c) => c.contentType === 'VIDEO' || Boolean(c.mimeType?.startsWith('video/')))
   const reportVideo = useVideoProgress(courseId, lesson.id, !readOnly, hasUploadedVideo)
   const onVideoPercent = (p: number, contentType?: ContentType) => {
     setLivePercent((v) => Math.max(v, Math.floor(p)))
     reportVideo(p, contentType)
   }
-  const handleVideoController = useCallback((ctrl: VideoPlayerController | null) => {
-    videoControllerRef.current = ctrl
-  }, [])
+  const handleVideoController = useCallback(
+    (ctrl: VideoPlayerController | null) => {
+      videoControllerRef.current = ctrl
+      if (ctrl && initialSeekSeconds != null && Number.isFinite(initialSeekSeconds) && initialSeekSeconds >= 0) {
+        const key = `${lesson.id}:${initialSeekSeconds}`
+        if (appliedSeekKeyRef.current !== key) {
+          appliedSeekKeyRef.current = key
+          ctrl.seekTo(initialSeekSeconds)
+        }
+      }
+    },
+    [initialSeekSeconds, lesson.id],
+  )
+  useEffect(() => {
+    if (
+      videoControllerRef.current &&
+      initialSeekSeconds != null &&
+      Number.isFinite(initialSeekSeconds) &&
+      initialSeekSeconds >= 0
+    ) {
+      const key = `${lesson.id}:${initialSeekSeconds}`
+      if (appliedSeekKeyRef.current !== key) {
+        appliedSeekKeyRef.current = key
+        videoControllerRef.current.seekTo(initialSeekSeconds)
+      }
+    }
+  }, [initialSeekSeconds, lesson.id])
   const getVideoTimestamp = useCallback(() => {
     const ctrl = videoControllerRef.current
     return ctrl ? Math.floor(ctrl.getCurrentTime()) : null
@@ -98,6 +159,16 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
   const handleSeekTimestamp = useCallback((sec: number) => {
     videoControllerRef.current?.seekTo(sec)
   }, [])
+  const openAiAtCurrentTimestamp = useCallback(() => {
+    const rawSec = getVideoTimestamp() ?? 0
+    const seconds = Math.max(0, Math.floor(rawSec))
+    setAiTimestampContext({
+      lessonId: lesson.id,
+      lessonTitle: lesson.title,
+      seconds,
+    })
+    setAiDrawerOpen(true)
+  }, [getVideoTimestamp, lesson.id, lesson.title])
 
   const progress = useMutation({
     mutationFn: (status: 'IN_PROGRESS' | 'COMPLETED') => apiClient.patch(`/api/lessons/${lesson.id}/progress`, { status }).then(() => status),
@@ -115,6 +186,9 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
 
   useEffect(() => {
     setLocalDocReadAt(lesson.docReadAt ?? null)
+    setAiDrawerOpen(false)
+    setAiTimestampContext(null)
+    appliedSeekKeyRef.current = null
   }, [lesson.id, lesson.docReadAt])
 
   // First visit marks the lesson IN_PROGRESS so the server starts counting time on it (completion rules, GAPS G2).
@@ -174,13 +248,69 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
             requireDocRead={lesson.completionRequirement?.requireDocRead}
             docReadAt={effectiveDocReadAt}
             readOnly={readOnly}
+            initialSeekSeconds={initialSeekSeconds}
             onDocReadSuccess={setLocalDocReadAt}
             onVideoController={handleVideoController}
             onQuotaUpdate={onArchivedQuotaUpdate}
           />
         ))}
+        {hasUploadedVideo && !readOnly && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-2.5">
+            <span className="text-xs text-slate-600">
+              Thắc mắc về đoạn đang xem? Hỏi AI Tutor kèm mốc thời gian video.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={openAiAtCurrentTimestamp}
+            >
+              <Bot size={15} /> Hỏi AI đoạn này (±90s)
+            </Button>
+          </div>
+        )}
         {lesson.contents.length === 0 && <p className="mt-8 text-slate-400">Bài học này chưa có nội dung.</p>}
       </div>
+
+      {aiDrawerOpen && !readOnly && (
+        <aside
+          aria-label="Bảng AI Tutor theo mốc video"
+          className="fixed inset-y-0 right-0 z-40 flex w-full max-w-2xl flex-col border-l border-slate-200 bg-white shadow-2xl"
+        >
+          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Bot size={16} className="text-indigo-600" />
+              <span>AI Tutor · {lesson.title}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAiDrawerOpen(false)}
+              aria-label="Đóng AI Tutor"
+              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-4">
+            <AiTutorPanel
+              courseId={courseId}
+              timestampContext={aiTimestampContext}
+              onClearTimestampContext={() => setAiTimestampContext(null)}
+              onOpenCitation={(citation) => {
+                if (citation.lesson_id === lesson.id) {
+                  if (citation.start_seconds != null) {
+                    handleSeekTimestamp(citation.start_seconds)
+                  }
+                } else if (onNavigateLessonTimestamp) {
+                  onNavigateLessonTimestamp(citation.lesson_id, citation.start_seconds)
+                } else {
+                  onGo(citation.lesson_id)
+                }
+              }}
+            />
+          </div>
+        </aside>
+      )}
 
       {(lessonQuizzes.length > 0 || lessonAssignments.length > 0) && (
         <section className="mt-12">

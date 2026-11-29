@@ -240,6 +240,7 @@ export function QuizRow({
           courseId={courseId}
           start={active}
           quizType={quiz.quizType}
+          archived={archived}
           onResult={(res: AttemptResultResponse) => {
             if (res.socraticHints && res.socraticHints.length > 0) {
               setLastHints(res.socraticHints)

@@ -58,6 +58,7 @@ interface HlsVideoProps {
   watermarkText?: string | null
   lessonId?: string
   contentId: string
+  initialSeekSeconds?: number | null
   onControllerReady?: (controller: VideoPlayerController | null) => void
   onQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }
@@ -74,6 +75,7 @@ export function HlsVideo({
   watermarkText,
   lessonId,
   contentId,
+  initialSeekSeconds,
   onControllerReady,
   onQuotaUpdate,
 }: HlsVideoProps) {
@@ -113,6 +115,21 @@ export function HlsVideo({
     onControllerReady(controller)
     return () => onControllerReady(null)
   }, [onControllerReady])
+
+  useEffect(() => {
+    const video = ref.current
+    if (!video || initialSeekSeconds == null || !Number.isFinite(initialSeekSeconds) || initialSeekSeconds < 0) return
+    const applySeek = () => {
+      const raw = Math.max(0, initialSeekSeconds)
+      const target = video.duration > 0 ? Math.min(raw, video.duration) : raw
+      lastTime.current = target
+      video.currentTime = target
+    }
+    applySeek()
+    const onLoadedMetadata = () => applySeek()
+    video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
+    return () => video.removeEventListener('loadedmetadata', onLoadedMetadata)
+  }, [initialSeekSeconds, hlsPath, contentId])
 
   useEffect(() => {
     const video = ref.current
