@@ -21,6 +21,13 @@ the report. `evaluation/runs/` is ignored by Git because answers and excerpts
 may contain private course material.
 The runner checkpoints after each case; add `--resume` with the same output path
 to continue after an interruption without repeating completed calls.
+For long runs it signs in before each new case so the Student token stays fresh.
+On resume, a saved 401 at conversation creation is retried and recorded in
+`prior_chat_attempts`; other completed HTTP results remain unchanged.
+For a resource-limited local machine, add `--max-new-cases 5` to stop cleanly
+after five new questions. The report stays `incomplete: true` until all
+selected questions have run; invoke the same command with `--resume` for the
+next batch. Do not score partial reports as a full-set result.
 
 The report contains Recall@5 and MRR@5 against the labelled content/page,
 separate embedding, vector query and retrieval backend latencies, public chat latency, answer
@@ -73,6 +80,34 @@ The approved ten-case answers have a manual **full cited-chunk** review in
 6/10 are grounded. This small review is separate from the 8/10 gold-page
 citation-overlap measure and does not establish production groundedness.
 
+For a repeatable claim-level review packet, run public chat on the approved
+in-scope cases first (`--chat --category in_scope` above). Then export every
+answer with its **full current cited chunks**, not just the API's 1,000-character
+excerpts. The exporter fails if a source was removed, re-versioned or no longer
+matches the saved citation. Keep the packet under ignored `evaluation/runs/`:
+
+```powershell
+uv run --locked python -m oep_ai_tutor.evaluation_grounding --dataset evaluation/poc_cases.jsonl --run evaluation/runs/poc-chat-current.json --output evaluation/runs/poc-grounding-packet.json
+```
+
+For the 40 approved in-scope cases, use the same command with the 80-case
+dataset, add `--category in_scope`, and supply a completed **40-case public chat**
+report. The saved
+`in-scope-40-reviewed.json` report contains retrieval only, so it cannot be
+scored for answer groundedness. In the packet, review each `ANSWERED` case
+against all `full_chunk_text` fields and fill both verdict booleans under
+`review`; give a note when `all_claims_grounded` is false. Then run
+`uv run --locked python -m oep_ai_tutor.evaluation_grounding --score evaluation/runs/poc-grounding-packet.json`
+(or the corresponding 40-case packet path).
+The scorer rejects missing verdicts, counts chat failures separately and never
+infers groundedness from citation overlap. The ten-case packet was exported on
+27/11/2026 with blank review fields. The 40-case packet was exported and
+agent-reviewed on 29/11/2026; see [the review](IN_SCOPE_40_GROUNDING_REVIEW.md).
+
+```powershell
+uv run --locked python -m oep_ai_tutor.evaluation_grounding --dataset evaluation/benchmark_80_draft.jsonl --category in_scope --run evaluation/runs/in-scope-40-chat-current.json --output evaluation/runs/in-scope-40-grounding-packet.json
+```
+
 For an isolated chunk-size comparison, the runner can re-chunk the **current
 indexed page text** at 1000, 1500 and 3000 characters, embed the variants with
 the configured provider, and rank the same in-scope questions in memory:
@@ -95,3 +130,33 @@ vector timings are distinct from live answer and provider latency.
 The same runner can compare the opt-in HNSW path with exact search on its
 preserved synthetic seed using `--compare-existing` without writing to that
 database. This comparison does not provide an independent relevance holdout.
+
+## Candidate answer prompt probe
+
+To test candidate instructions against **unchanged saved retrieval** without
+writing public chat turns, use the prompt probe. It rehydrates each top-five
+hit from current M7 source versions and stops on stale or foreign chunks. Keep
+raw answers in ignored `evaluation/runs/`; `--resume` preserves completed
+cases, including provider failures. A separate one-case run can diagnose a
+failed request.
+
+```powershell
+uv run --locked python -m oep_ai_tutor.evaluation_prompt_probe --dataset evaluation/poc_cases.jsonl --retrieval-run evaluation/runs/poc-chat-current.json --prompt evaluation/strict_prompt.txt --output evaluation/runs/strict-prompt-poc.json --pause-seconds 65 --resume
+```
+
+The 27/11/2026 result and full-source review are in
+[STRICT_PROMPT_REVIEW.md](STRICT_PROMPT_REVIEW.md). This probes generation
+only; it does not validate public chat latency, M2 source authorization or
+behavior on a fresh holdout.
+
+Export the same full-source review packet for a completed probe, then enter
+both verdicts for each answered case and score it. The exporter checks that
+every citation belongs to the saved retrieval set and is still current.
+
+```powershell
+uv run --locked python -m oep_ai_tutor.evaluation_grounding --dataset evaluation/poc_cases.jsonl --probe-run evaluation/runs/strict-prompt-poc.json --retrieval-run evaluation/runs/poc-chat-current.json --output evaluation/runs/strict-prompt-grounding-packet.json
+uv run --locked python -m oep_ai_tutor.evaluation_grounding --score evaluation/runs/strict-prompt-grounding-packet.json
+```
+
+The reviewed local packet scores 6/8 grounded answers (0.75), one abstention
+and one provider error. It is ignored by Git because it contains source text.

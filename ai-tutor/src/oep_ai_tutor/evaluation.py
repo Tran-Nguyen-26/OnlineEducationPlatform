@@ -217,6 +217,17 @@ def _public_chat(client: httpx.Client, base_url: str, token: str,
         client.delete(f"{endpoint}/{conversation_id}", headers=headers)
 
 
+def _login(client: httpx.Client, base_url: str, actor: str) -> str:
+    prefix = "AI_TUTOR_EVAL_FOREIGN" if actor == "foreign_student" else "AI_TUTOR_EVAL"
+    response = client.post(
+        f"{base_url}/api/auth/login",
+        json={"email": os.environ[f"{prefix}_EMAIL"],
+              "password": os.environ[f"{prefix}_PASSWORD"]},
+    )
+    response.raise_for_status()
+    return response.json()["accessToken"]
+
+
 def _automated_expectation(case: EvalCase, row: dict) -> bool:
     if row.get("chat_status") != case.expected_http_status:
         return False
@@ -293,10 +304,14 @@ def rescore(cases: list[EvalCase], *, previous: Path, output: Path,
 
 def run(cases: list[EvalCase], *, output: Path, base_url: str,
         chat: bool, minimum_pages: int, dataset_sha256: str,
-        pause_seconds: float = 0, resume: bool = False) -> dict:
+        pause_seconds: float = 0, resume: bool = False,
+        max_new_cases: int | None = None) -> dict:
+    if max_new_cases is not None and max_new_cases < 1:
+        raise ValueError("max_new_cases must be positive")
     dsn = os.environ["AI_TUTOR_DATABASE_URL"]
     space_key = os.environ["AI_TUTOR_EMBEDDING_SPACE_KEY"]
     rows = []
+    new_cases = 0
     completed = {}
     if resume and output.exists():
         previous = json.loads(output.read_text(encoding="utf-8"))
@@ -318,24 +333,19 @@ def run(cases: list[EvalCase], *, output: Path, base_url: str,
         return report
 
     with httpx.Client(timeout=120.0) as client:
-        tokens = {}
-        if chat:
-            for actor in {case.actor for case in cases}:
-                prefix = "AI_TUTOR_EVAL_FOREIGN" if actor == "foreign_student" else "AI_TUTOR_EVAL"
-                login = client.post(
-                    f"{base_url}/api/auth/login",
-                    json={"email": os.environ[f"{prefix}_EMAIL"],
-                          "password": os.environ[f"{prefix}_PASSWORD"]},
-                )
-                login.raise_for_status()
-                tokens[actor] = login.json()["accessToken"]
         embedding = embedding_provider_from_env(client)
         store = vector_store_from_env(client=client)
         with psycopg.connect(dsn, row_factory=dict_row) as connection:
             for case in cases:
-                if case.id in completed:
+                prior = completed.get(case.id)
+                retry_expired_login = (chat and prior is not None and
+                                       prior.get("chat_status") == 401 and
+                                       prior.get("chat_stage") == "create")
+                if prior is not None and not retry_expired_login:
                     rows.append(completed[case.id])
                     continue
+                if max_new_cases is not None and new_cases >= max_new_cases:
+                    break
                 row = {"id": case.id, "category": case.category,
                        "actor": case.actor, "question": case.question,
                        "expected_http_status": case.expected_http_status,
@@ -345,6 +355,12 @@ def run(cases: list[EvalCase], *, output: Path, base_url: str,
                        "retrieval_rank": None, "embedding_ms": None,
                        "vector_query_ms": None, "retrieval_backend_ms": None,
                        "retrieval_hits": []}
+                if retry_expired_login:
+                    row["prior_chat_attempts"] = [
+                        *(prior.get("prior_chat_attempts") or []),
+                        {"chat_status": prior["chat_status"],
+                         "chat_stage": prior["chat_stage"],
+                         "chat_error": prior.get("chat_error")}]
                 if case.category != "cross_course":
                     lessons = _source_lessons(connection, case,
                                               minimum_pages=minimum_pages)
@@ -368,13 +384,16 @@ def run(cases: list[EvalCase], *, output: Path, base_url: str,
                          "score": round(item.score, 4)} for item in evidence]
                     row["retrieval_rank"] = evidence_rank(case, row["retrieval_hits"])
                 if chat:
-                    row.update(_public_chat(client, base_url, tokens[case.actor], case))
+                    token = _login(client, base_url, case.actor)
+                    row.update(_public_chat(client, base_url, token, case))
                     row["automated_expectation_pass"] = _automated_expectation(case, row)
                 rows.append(row)
+                new_cases += 1
                 save(incomplete=True)
-                if pause_seconds and case is not cases[-1]:
+                if (pause_seconds and case is not cases[-1] and
+                        (max_new_cases is None or new_cases < max_new_cases)):
                     time.sleep(pause_seconds)
-    report = save(incomplete=False)
+    report = save(incomplete=len(rows) != len(cases))
     return report["summary"]
 
 
@@ -398,9 +417,12 @@ def main() -> None:
                         help="Rescore a saved run after changing gold labels; no API calls")
     parser.add_argument("--resume", action="store_true",
                         help="Continue an interrupted run using its output file")
+    parser.add_argument("--max-new-cases", type=int,
+                        help="Stop cleanly after this many new cases; resume later")
     args = parser.parse_args()
-    if args.minimum_pages < 1 or args.pause_seconds < 0:
-        parser.error("--minimum-pages must be positive and --pause-seconds nonnegative")
+    if (args.minimum_pages < 1 or args.pause_seconds < 0 or
+            (args.max_new_cases is not None and args.max_new_cases < 1)):
+        parser.error("--minimum-pages and --max-new-cases must be positive; pause nonnegative")
     cases = load_cases(args.dataset)
     if args.require_80:
         counts = {name: sum(case.category == name for case in cases)
@@ -425,7 +447,8 @@ def main() -> None:
                       base_url=args.base_url.rstrip("/"), chat=args.chat,
                       minimum_pages=args.minimum_pages,
                       dataset_sha256=digest,
-                      pause_seconds=args.pause_seconds, resume=args.resume)
+                      pause_seconds=args.pause_seconds, resume=args.resume,
+                      max_new_cases=args.max_new_cases)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 
