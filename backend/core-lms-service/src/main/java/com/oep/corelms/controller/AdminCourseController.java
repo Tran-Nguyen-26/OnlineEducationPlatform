@@ -2,11 +2,16 @@ package com.oep.corelms.controller;
 
 import com.oep.corelms.dto.admin.CourseResponse;
 import com.oep.corelms.dto.admin.CreateCourseRequest;
+import com.oep.corelms.dto.admin.ImportStructureRequest;
+import com.oep.corelms.dto.admin.ImportStructureResponse;
+import com.oep.corelms.dto.admin.PublishValidationResponse;
 import com.oep.corelms.dto.admin.UpdateCourseRequest;
 import com.oep.corelms.dto.admin.UpdateCourseStatusRequest;
+import com.oep.corelms.service.AdminCourseImportService;
 import com.oep.corelms.service.AdminCourseService;
 import com.oep.corelms.service.AiTutorCourseLifecycleService;
 import com.oep.corelms.service.AuditLogService;
+import com.oep.corelms.service.CoursePublishValidationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,6 +35,12 @@ public class AdminCourseController {
 
     private final AdminCourseService courseService;
     private final AuditLogService auditLogService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CoursePublishValidationService publishValidationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AdminCourseImportService courseImportService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private AiTutorCourseLifecycleService aiTutorLifecycle;
@@ -61,6 +72,18 @@ public class AdminCourseController {
         CourseResponse response = courseService.update(id, request);
         auditLogService.record(adminId, "UPDATE_COURSE", "COURSE", id, Map.of("title", response.title()));
         return response;
+    }
+
+    @GetMapping("/{id}/publish-validation")
+    public PublishValidationResponse publishValidation(@PathVariable UUID id) {
+        return publishValidationService.validate(id);
+    }
+
+    @PostMapping("/{courseId}/import-structure")
+    public ImportStructureResponse importStructure(@AuthenticationPrincipal Jwt jwt,
+                                                   @PathVariable UUID courseId,
+                                                   @Valid @RequestBody ImportStructureRequest request) {
+        return courseImportService.importStructure(courseId, UUID.fromString(jwt.getSubject()), request);
     }
 
     @PatchMapping("/{id}/status")

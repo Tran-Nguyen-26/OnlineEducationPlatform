@@ -2,6 +2,7 @@ package com.oep.corelms;
 
 import com.oep.corelms.dto.admin.BroadcastRequest;
 import com.oep.corelms.dto.admin.CreateCourseRequest;
+import com.oep.corelms.dto.admin.CreateLessonContentRequest;
 import com.oep.corelms.dto.admin.CreateLessonRequest;
 import com.oep.corelms.dto.admin.CreateModuleRequest;
 import com.oep.corelms.dto.auth.LoginRequest;
@@ -71,6 +72,7 @@ class Wave0CoreLmsHardeningTest {
     @Autowired AdminCourseService courseService;
     @Autowired AdminModuleService moduleService;
     @Autowired AdminLessonService lessonService;
+    @Autowired AdminLessonContentService contentService;
     @Autowired LessonCompletionRuleRepository completionRules;
     @Autowired EnrollmentRepository enrollments;
     @Autowired CourseInviteCodeRepository inviteCodes;
@@ -118,6 +120,8 @@ class Wave0CoreLmsHardeningTest {
         var mod = moduleService.create(course.id(), new CreateModuleRequest("M1", "Desc", 0));
         var lesson = lessonService.create(mod.id(), new CreateLessonRequest("L1", "D", 0, true));
         assertTrue(completionRules.findByLesson_Id(lesson.id()).isPresent());
+        contentService.create(lesson.id(), adminId, new CreateLessonContentRequest(
+                com.oep.coremodel.enums.ContentType.TEXT, "Intro", 0, "Noi dung", null));
 
         var published = courseService.updateStatus(course.id(), CourseLifecycleStatus.PUBLISHED);
         assertEquals(CourseLifecycleStatus.PUBLISHED, published.lifecycleStatus());

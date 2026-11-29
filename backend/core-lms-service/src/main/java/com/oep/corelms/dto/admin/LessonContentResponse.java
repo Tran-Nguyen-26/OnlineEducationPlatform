@@ -20,9 +20,12 @@ public record LessonContentResponse(
         UploadStatus uploadStatus,
         int position,
         com.oep.coremodel.enums.TranscodeStatus transcodeStatus,
-        String vttFileName) {
+        String vttFileName,
+        UUID learningOutcomeId,
+        String learningOutcomeCode) {
 
     public static LessonContentResponse from(LessonContent content) {
+        var lo = content.getLearningOutcome();
         return new LessonContentResponse(
                 content.getId(),
                 content.getLesson().getId(),
@@ -37,6 +40,8 @@ public record LessonContentResponse(
                 content.getUploadStatus(),
                 content.getPosition(),
                 content.getTranscodeStatus(),
-                content.getVttFileName());
+                content.getVttFileName(),
+                lo == null ? null : lo.getId(),
+                lo == null ? null : lo.getCode());
     }
 }

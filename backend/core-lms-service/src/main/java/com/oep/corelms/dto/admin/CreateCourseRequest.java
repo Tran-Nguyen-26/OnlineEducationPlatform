@@ -22,5 +22,13 @@ public record CreateCourseRequest(
         LearningMode learningMode,
         @DecimalMin("0.00") BigDecimal feeAmount,
         @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer quizWeightPercent,
-        @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer passingPercent) {
+        @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer passingPercent,
+        @Positive Integer accessPeriodDays) {
+
+    public CreateCourseRequest(UUID subjectId, String title, String description, Integer capacity,
+                               Instant startAt, Instant endAt, LearningMode learningMode,
+                               BigDecimal feeAmount, Integer quizWeightPercent, Integer passingPercent) {
+        this(subjectId, title, description, capacity, startAt, endAt, learningMode,
+                feeAmount, quizWeightPercent, passingPercent, null);
+    }
 }

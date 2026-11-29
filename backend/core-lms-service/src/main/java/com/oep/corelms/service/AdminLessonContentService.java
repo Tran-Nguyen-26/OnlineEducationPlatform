@@ -47,6 +47,18 @@ public class AdminLessonContentService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private AiTutorIndexOutbox aiIndexOutbox;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AdminLearningOutcomeService learningOutcomeService;
+
+    private record PendingUpload(String objectKey, String fileName, String mimeType) {}
+
+    private final java.util.concurrent.ConcurrentMap<UUID, PendingUpload> pendingUploads =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    boolean hasPendingUpload(UUID contentId) {
+        return pendingUploads.containsKey(contentId);
+    }
+
     @Value("${oep.storage.upload-url-ttl-seconds:900}")
     private long uploadUrlTtlSeconds;
 
@@ -61,6 +73,10 @@ public class AdminLessonContentService {
         content.setTitle(request.title());
         content.setPosition(request.position());
         content.setCreatedBy(users.getReferenceById(adminId));
+        if (learningOutcomeService != null && request.learningOutcomeId() != null) {
+            content.setLearningOutcome(learningOutcomeService.resolveForCourse(
+                    lesson.getModule().getCourse().getId(), request.learningOutcomeId()));
+        }
 
         if (FILE_BASED_TYPES.contains(request.contentType())) {
             content.setUploadStatus(UploadStatus.PENDING);
@@ -94,6 +110,10 @@ public class AdminLessonContentService {
         requireNotDeleting(content);
         content.setTitle(request.title());
         content.setPosition(request.position());
+        if (learningOutcomeService != null) {
+            content.setLearningOutcome(learningOutcomeService.resolveForCourse(
+                    content.getLesson().getModule().getCourse().getId(), request.learningOutcomeId()));
+        }
         if (content.getContentType() == ContentType.TEXT) {
             content.setTextContent(request.textContent());
         } else if (content.getContentType() == ContentType.LINK) {
@@ -103,22 +123,55 @@ public class AdminLessonContentService {
     }
 
     @Transactional
+    public List<LessonContentResponse> reorder(UUID lessonId, List<UUID> orderedIds) {
+        if (!lessons.existsById(lessonId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Lesson not found");
+        }
+        List<LessonContent> existing = contents.findByLesson_IdOrderByPositionAsc(lessonId);
+        ReorderHelper.applyOrder(existing, orderedIds, LessonContent::getId, LessonContent::setPosition,
+                "Học liệu không thuộc bài học này");
+        contents.saveAllAndFlush(existing);
+        return contents.findByLesson_IdOrderByPositionAsc(lessonId).stream()
+                .map(LessonContentResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public com.oep.corelms.dto.student.ViewUrlResponse previewUrl(UUID contentId, UUID adminId) {
+        LessonContent content = contents.findById(contentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Lesson content not found"));
+        if (content.getObjectKey() == null || content.getObjectKey().isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "This content has no file to view");
+        }
+        String hls = content.getTranscodeStatus() == com.oep.coremodel.enums.TranscodeStatus.READY
+                ? "/api/lesson-contents/" + contentId + "/hls/master.m3u8" : null;
+        String subtitleUrl = content.getVttStorageKey() != null && !content.getVttStorageKey().isBlank()
+                ? storageService.presignView(content.getVttStorageKey()) : null;
+        String email = users.findById(adminId).map(com.oep.coremodel.entity.identity.User::getEmail).orElse(null);
+        String shortId = adminId.toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
+        String watermarkText = (email != null ? email + " · #" + shortId : "#" + shortId);
+        return new com.oep.corelms.dto.student.ViewUrlResponse(
+                storageService.presignView(content.getObjectKey()),
+                storageService.viewUrlTtlSeconds(),
+                hls,
+                subtitleUrl,
+                watermarkText);
+    }
+
+    @Transactional
     public void delete(UUID contentId) {
         LessonContent content = findOrThrow(contentId);
         String objectKey = content.getObjectKey();
         String vttKey = content.getVttStorageKey();
+        String hlsPrefix = content.getHlsPrefix();
+        pendingUploads.remove(contentId);
         changeLogs.deleteByContent_Id(contentId);
         contents.deleteById(contentId);
-        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                    new org.springframework.transaction.support.TransactionSynchronization() {
-                        @Override
-                        public void afterCommit() {
-                            if (objectKey != null && !objectKey.isBlank()) storageService.deleteObject(objectKey);
-                            if (vttKey != null && !vttKey.isBlank()) storageService.deleteObject(vttKey);
-                        }
-                    });
-        }
+        runAfterCommit(() -> {
+            if (objectKey != null && !objectKey.isBlank()) storageService.deleteObject(objectKey);
+            if (vttKey != null && !vttKey.isBlank()) storageService.deleteObject(vttKey);
+            if (hlsPrefix != null && hlsPrefix.startsWith("hls/")) storageService.deletePrefix(hlsPrefix);
+        });
     }
 
     @Transactional
@@ -134,11 +187,17 @@ public class AdminLessonContentService {
             requireWithinLimit(content.getContentType(), request.fileName(), request.fileSize());
         }
         String objectKey = storageService.newObjectKey(request.fileName());
-        content.setObjectKey(objectKey);
-        content.setFileName(request.fileName());
-        content.setMimeType(request.mimeType());
-        content.setUploadStatus(UploadStatus.PENDING);
-        contents.save(content);
+        if (content.getObjectKey() != null && !content.getObjectKey().isBlank()) {
+            // Replacement upload: preserve existing objectKey, hlsPrefix, and AVAILABLE status until completeUpload commits.
+            pendingUploads.put(contentId, new PendingUpload(objectKey, request.fileName(), request.mimeType()));
+        } else {
+            pendingUploads.remove(contentId);
+            content.setObjectKey(objectKey);
+            content.setFileName(request.fileName());
+            content.setMimeType(request.mimeType());
+            content.setUploadStatus(UploadStatus.PENDING);
+            contents.save(content);
+        }
 
         String uploadUrl = storageService.presignUpload(objectKey, request.mimeType());
         return new UploadUrlResponse(uploadUrl, objectKey, uploadUrlTtlSeconds);
@@ -148,52 +207,85 @@ public class AdminLessonContentService {
     public LessonContentResponse completeUpload(UUID contentId, CompleteUploadRequest request) {
         LessonContent content = findOrThrow(contentId);
         requireNotDeleting(content);
-        boolean initialUpload = content.getFileSize() == null;
-        if (content.getObjectKey() == null) {
+        PendingUpload pending = pendingUploads.get(contentId);
+        if (pending == null && content.getUploadStatus() == UploadStatus.AVAILABLE) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "No upload was requested for this content");
         }
+        if (pending != null && request.objectKey() != null && !request.objectKey().isBlank()
+                && !request.objectKey().equals(pending.objectKey())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Object key does not match the requested upload");
+        }
+
+        String targetObjectKey = pending != null ? pending.objectKey() : content.getObjectKey();
+        String targetFileName = pending != null ? pending.fileName() : content.getFileName();
+        String targetMimeType = pending != null ? pending.mimeType() : content.getMimeType();
+        if (targetObjectKey == null) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "No upload was requested for this content");
+        }
+
         long maximumBytes = AiTutorLearningFilePolicy.maximumBytes(
-                content.getContentType(), content.getFileName(), content.getMimeType());
+                content.getContentType(), targetFileName, targetMimeType);
         long size;
         if (maximumBytes > 0) {
             StorageService.StoredObjectInfo stored;
             try {
-                stored = storageService.inspectObject(content.getObjectKey());
+                stored = storageService.inspectObject(targetObjectKey);
             } catch (RuntimeException e) {
                 throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Uploaded file could not be found in storage");
             }
             if (stored.sizeBytes() != request.fileSize()
                     || !AiTutorLearningFilePolicy.baseMime(stored.mimeType()).equals(
-                    AiTutorLearningFilePolicy.baseMime(content.getMimeType()))) {
-                storageService.deleteObject(content.getObjectKey());
+                    AiTutorLearningFilePolicy.baseMime(targetMimeType))) {
+                storageService.deleteObject(targetObjectKey);
+                if (pending != null) pendingUploads.remove(contentId, pending);
                 throw new BusinessException(ErrorCode.VALIDATION_FAILED,
                         "Uploaded file size or MIME type does not match the confirmed learning content");
             }
             if (stored.sizeBytes() > maximumBytes) {
-                storageService.deleteObject(content.getObjectKey());
+                storageService.deleteObject(targetObjectKey);
+                if (pending != null) pendingUploads.remove(contentId, pending);
                 throw new BusinessException(ErrorCode.VALIDATION_FAILED,
                         "Learning content exceeds the allowed upload size");
             }
             size = stored.sizeBytes();
         } else {
-            Long actual = storageService.objectSize(content.getObjectKey());
+            Long actual = storageService.objectSize(targetObjectKey);
             if (actual == null || actual <= 0) {
                 throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Uploaded file could not be found in storage");
             }
             size = actual;
         }
         try {
-            requireWithinLimit(content.getContentType(), content.getFileName(), size);
+            requireWithinLimit(content.getContentType(), targetFileName, size);
         } catch (BusinessException tooLarge) {
-            storageService.deleteObject(content.getObjectKey());
+            storageService.deleteObject(targetObjectKey);
+            if (pending != null) pendingUploads.remove(contentId, pending);
             throw tooLarge;
         }
+
+        String oldObjectKey = content.getObjectKey();
+        String oldHlsPrefix = content.getHlsPrefix();
+        boolean initialUpload = content.getFileSize() == null;
+
+        content.setObjectKey(targetObjectKey);
+        content.setFileName(targetFileName);
+        content.setMimeType(targetMimeType);
         content.setFileSize(size);
         content.setDurationSeconds(request.durationSeconds());
         content.setUploadStatus(UploadStatus.AVAILABLE);
         transcodeRequester.request(content);   // VIDEO only: adaptive HLS version is prepared in the background
         content = contents.saveAndFlush(content);
         if (initialUpload && aiIndexOutbox != null) aiIndexOutbox.publishIfEligible(content);
+
+        runAfterCommit(() -> {
+            if (pending != null) pendingUploads.remove(contentId, pending);
+            if (oldObjectKey != null && !oldObjectKey.isBlank() && !oldObjectKey.equals(targetObjectKey)) {
+                storageService.deleteObject(oldObjectKey);
+            }
+            if (oldHlsPrefix != null && oldHlsPrefix.startsWith("hls/")) {
+                storageService.deletePrefix(oldHlsPrefix);
+            }
+        });
         return LessonContentResponse.from(content);
     }
 
@@ -309,16 +401,20 @@ public class AdminLessonContentService {
     }
 
     private void registerAfterCommitDelete(String objectKey) {
+        runAfterCommit(() -> storageService.deleteObject(objectKey));
+    }
+
+    private static void runAfterCommit(Runnable task) {
         if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                     new org.springframework.transaction.support.TransactionSynchronization() {
                         @Override
                         public void afterCommit() {
-                            storageService.deleteObject(objectKey);
+                            task.run();
                         }
                     });
         } else {
-            storageService.deleteObject(objectKey);
+            task.run();
         }
     }
 

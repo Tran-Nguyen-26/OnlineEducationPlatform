@@ -38,7 +38,8 @@ public class AdminAssignmentService {
         assignment.setLesson(resolveLesson(courseId, request.lessonId()));
         assignment.setCreatedBy(users.getReferenceById(adminId));
         applyFields(assignment, request.title(), request.instructions(), request.deadline(), request.maxSubmissions(),
-                request.allowLateSubmission(), request.allowText(), request.allowFiles(), request.maxScore(), request.blindGrading());
+                request.allowLateSubmission(), request.allowText(), request.allowFiles(), request.maxScore(),
+                request.blindGrading(), request.weightPercent());
 
         return AssignmentResponse.from(assignments.saveAndFlush(assignment));
     }
@@ -53,7 +54,8 @@ public class AdminAssignmentService {
         Assignment assignment = findOrThrow(assignmentId);
         assignment.setLesson(resolveLesson(assignment.getCourse().getId(), request.lessonId()));
         applyFields(assignment, request.title(), request.instructions(), request.deadline(), request.maxSubmissions(),
-                request.allowLateSubmission(), request.allowText(), request.allowFiles(), request.maxScore(), request.blindGrading());
+                request.allowLateSubmission(), request.allowText(), request.allowFiles(), request.maxScore(),
+                request.blindGrading(), request.weightPercent());
         return AssignmentResponse.from(assignments.saveAndFlush(assignment));
     }
 
@@ -80,7 +82,7 @@ public class AdminAssignmentService {
 
     private void applyFields(Assignment assignment, String title, String instructions, java.time.Instant deadline,
                               Integer maxSubmissions, Boolean allowLateSubmission, Boolean allowText, Boolean allowFiles,
-                              java.math.BigDecimal maxScore, Boolean blindGrading) {
+                              java.math.BigDecimal maxScore, Boolean blindGrading, java.math.BigDecimal weightPercent) {
         assignment.setTitle(title);
         assignment.setInstructions(instructions);
         assignment.setDeadline(deadline);
@@ -90,5 +92,6 @@ public class AdminAssignmentService {
         if (allowFiles != null) assignment.setAllowFiles(allowFiles);
         if (maxScore != null) assignment.setMaxScore(maxScore);
         if (blindGrading != null) assignment.setBlindGrading(blindGrading);
+        assignment.setWeightPercent(weightPercent);
     }
 }

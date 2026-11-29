@@ -41,7 +41,9 @@ public class AdminQuizService {
         quiz.setCreatedBy(users.getReferenceById(adminId));
         applyFields(quiz, request.title(), request.description(), request.timeLimitSeconds(), request.deadline(),
                 request.maxAttempts(), request.gradingPolicy(), request.randomizeQuestions(), request.randomizeAnswers(),
-                request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount());
+                request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount(),
+                request.quizType() != null ? request.quizType() : com.oep.coremodel.enums.QuizType.POST_TEST,
+                request.weightPercent());
 
         return QuizResponse.from(quizzes.saveAndFlush(quiz), 0);
     }
@@ -65,7 +67,9 @@ public class AdminQuizService {
         quiz.setLesson(resolveLesson(quiz.getCourse().getId(), request.lessonId()));
         applyFields(quiz, request.title(), request.description(), request.timeLimitSeconds(), request.deadline(),
                 request.maxAttempts(), request.gradingPolicy(), request.randomizeQuestions(), request.randomizeAnswers(),
-                request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount());
+                request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount(),
+                request.quizType() != null ? request.quizType() : com.oep.coremodel.enums.QuizType.POST_TEST,
+                request.weightPercent());
 
         int questionCount = quizQuestions.findByQuiz_IdOrderByPositionAsc(quizId).size();
         return QuizResponse.from(quizzes.saveAndFlush(quiz), questionCount);
@@ -106,7 +110,9 @@ public class AdminQuizService {
     private void applyFields(Quiz quiz, String title, String description, Integer timeLimitSeconds,
                               java.time.Instant deadline, Integer maxAttempts,
                               com.oep.coremodel.enums.QuizGradingPolicy gradingPolicy, Boolean randomizeQuestions,
-                              Boolean randomizeAnswers, Boolean showScore, Boolean showCorrectAnswers, Integer randomQuestionCount) {
+                              Boolean randomizeAnswers, Boolean showScore, Boolean showCorrectAnswers,
+                              Integer randomQuestionCount, com.oep.coremodel.enums.QuizType quizType,
+                              java.math.BigDecimal weightPercent) {
         quiz.setTitle(title);
         quiz.setDescription(description);
         quiz.setTimeLimitSeconds(timeLimitSeconds);
@@ -118,5 +124,7 @@ public class AdminQuizService {
         if (showScore != null) quiz.setShowScore(showScore);
         if (showCorrectAnswers != null) quiz.setShowCorrectAnswers(showCorrectAnswers);
         quiz.setRandomQuestionCount(randomQuestionCount);
+        if (quizType != null) quiz.setQuizType(quizType);
+        quiz.setWeightPercent(weightPercent);
     }
 }

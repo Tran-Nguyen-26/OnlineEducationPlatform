@@ -4,9 +4,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.model.Delete;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
@@ -89,6 +94,39 @@ public class StorageService {
             s3.deleteObject(software.amazon.awssdk.services.s3.model.DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build());
         } catch (RuntimeException ignored) {
             // best effort: an orphan object is harmless, the content row is not marked AVAILABLE
+        }
+    }
+
+    /** Deletes all HLS objects under an {@code hls/} prefix using paginated listObjectsV2 + batch deleteObjects. */
+    public void deletePrefix(String prefix) {
+        if (prefix == null || !prefix.startsWith("hls/")) {
+            throw new IllegalArgumentException("HLS prefix must start with hls/");
+        }
+        String normalized = prefix.endsWith("/") ? prefix : prefix + "/";
+        try {
+            String continuationToken = null;
+            do {
+                var listReq = ListObjectsV2Request.builder()
+                        .bucket(bucket)
+                        .prefix(normalized)
+                        .continuationToken(continuationToken)
+                        .build();
+                var res = s3.listObjectsV2(listReq);
+                var contents = res.contents();
+                if (contents != null && !contents.isEmpty()) {
+                    var ids = contents.stream()
+                            .map(S3Object::key)
+                            .map(k -> ObjectIdentifier.builder().key(k).build())
+                            .toList();
+                    s3.deleteObjects(DeleteObjectsRequest.builder()
+                            .bucket(bucket)
+                            .delete(Delete.builder().objects(ids).quiet(true).build())
+                            .build());
+                }
+                continuationToken = Boolean.TRUE.equals(res.isTruncated()) ? res.nextContinuationToken() : null;
+            } while (continuationToken != null);
+        } catch (RuntimeException ignored) {
+            // best-effort cleanup post-commit
         }
     }
 
