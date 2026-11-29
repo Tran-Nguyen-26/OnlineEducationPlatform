@@ -68,7 +68,7 @@ public class ReportService {
                 left += count(es, EnrollmentStatus.WITHDRAWN) + count(es, EnrollmentStatus.REMOVED);
             }
             int pending = ids.isEmpty() ? 0 : submissions.findByAssignment_Course_IdInAndStatusIn(ids,
-                    EnumSet.of(AssignmentStatus.SUBMITTED, AssignmentStatus.PENDING_REGRADE)).size();
+                    EnumSet.of(AssignmentStatus.SUBMITTED, AssignmentStatus.CLAIMED, AssignmentStatus.PENDING_REGRADE)).size();
             UserProfile p = userProfiles.findById(t.getId()).orElse(null);
             instructorRows.add(new ReportDtos.InstructorRow(t.getId(), p != null ? p.getFullName() : t.getEmail(), t.getEmail(),
                     ids.size(), active, done, rate(done, active + done + left), pending));

@@ -5,6 +5,7 @@ import com.oep.assessment.repository.AssignmentRepository;
 import com.oep.assessment.repository.AssignmentRubricCriterionRepository;
 import com.oep.assessment.repository.CourseInstructorRepository;
 import com.oep.assessment.repository.EnrollmentRepository;
+import com.oep.assessment.repository.GradeAppealRepository;
 import com.oep.coremodel.entity.assignment.Assignment;
 import com.oep.coremodel.entity.enrollment.Enrollment;
 import com.oep.coremodel.enums.EnrollmentStatus;
@@ -29,6 +30,7 @@ public class AssignmentRubricReadController {
     private final AssignmentRubricCriterionRepository rubricCriteria;
     private final CourseInstructorRepository courseInstructors;
     private final EnrollmentRepository enrollments;
+    private final GradeAppealRepository appeals;
 
     @GetMapping("/api/assignments/{assignmentId}/rubric")
     @Transactional(readOnly = true)
@@ -36,13 +38,17 @@ public class AssignmentRubricReadController {
         Assignment assignment = assignments.findById(assignmentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Assignment not found"));
         UUID courseId = assignment.getCourse().getId();
+        UUID subjectId = assignment.getCourse().getSubject().getId();
         UUID userId = UUID.fromString(jwt.getSubject());
         String role = jwt.getClaimAsString("role");
 
         if ("ADMIN".equals(role)) {
             // always allowed
         } else if ("INSTRUCTOR".equals(role)) {
-            if (!courseInstructors.existsByCourse_IdAndInstructor_Id(courseId, userId)) {
+            boolean assignedToCourse = courseInstructors.existsByCourse_IdAndInstructor_Id(courseId, userId);
+            boolean sameSubjectOpenAppeal = courseInstructors.existsByCourse_Subject_IdAndInstructor_Id(subjectId, userId)
+                    && appeals.existsOpenAssignmentAppeal(assignmentId);
+            if (!assignedToCourse && !sameSubjectOpenAppeal) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "You are not assigned to this course");
             }
         } else {

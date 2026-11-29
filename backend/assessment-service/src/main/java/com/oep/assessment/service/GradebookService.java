@@ -1,8 +1,10 @@
 package com.oep.assessment.service;
 
+import com.oep.assessment.dto.GradeRubricScoreItem;
 import com.oep.assessment.dto.GradebookResponse;
 import com.oep.assessment.dto.PendingGradingResponse;
 import com.oep.assessment.dto.QuizAnalyticsResponse;
+import com.oep.assessment.repository.AssignmentGradeRubricScoreRepository;
 import com.oep.assessment.repository.QuizAnswerRepository;
 import com.oep.coremodel.entity.quiz.QuizAnswer;
 import java.time.Duration;
@@ -73,6 +75,7 @@ public class GradebookService {
     private final AssignmentRepository assignments;
     private final AssignmentSubmissionRepository submissions;
     private final AssignmentGradeRepository grades;
+    private final AssignmentGradeRubricScoreRepository gradeRubricScores;
     private final EnrollmentRepository enrollments;
     private final CourseInstructorRepository courseInstructors;
     private final UserProfileRepository userProfiles;
@@ -133,7 +136,8 @@ public class GradebookService {
                     cells.put(a.getId(), new GradebookResponse.Cell(null, 0, "NONE"));
                 } else {
                     score = grades.findBySubmission_Id(sub.getId()).map(AssignmentGrade::getScore).orElse(null);
-                    boolean waitingRegrade = sub.getStatus() == AssignmentStatus.PENDING_REGRADE;
+                    boolean waitingRegrade = sub.getStatus() == AssignmentStatus.PENDING_REGRADE
+                            || sub.getStatus() == AssignmentStatus.CLAIMED;
                     cells.put(a.getId(), new GradebookResponse.Cell(score, sub.getSubmissionCount(),
                             (score == null || waitingRegrade) ? "SUBMITTED" : "GRADED"));
                     if (score == null || waitingRegrade) pending = true;
@@ -169,7 +173,10 @@ public class GradebookService {
     /** Submissions still waiting for a first grade or a regrade; instructors see only their courses, admins see all. */
     @Transactional(readOnly = true)
     public List<PendingGradingResponse> pendingGrading(UUID userId, String role) {
-        Set<AssignmentStatus> waiting = EnumSet.of(AssignmentStatus.SUBMITTED, AssignmentStatus.PENDING_REGRADE);
+        Set<AssignmentStatus> waiting = EnumSet.of(
+                AssignmentStatus.SUBMITTED,
+                AssignmentStatus.CLAIMED,
+                AssignmentStatus.PENDING_REGRADE);
         List<AssignmentSubmission> found;
         if ("ADMIN".equals(role)) {
             found = submissions.findByStatusInOrderBySubmittedAtAsc(waiting);
@@ -181,13 +188,43 @@ public class GradebookService {
             }
             found = submissions.findByAssignment_Course_IdInAndStatusInOrderBySubmittedAtAsc(courseIds, waiting);
         }
+        java.time.Instant now = java.time.Instant.now();
         return found.stream().map(s -> {
             User student = s.getEnrollment().getStudent();
             String name = userProfiles.findById(student.getId()).map(UserProfile::getFullName).orElse(student.getEmail());
             Assignment a = s.getAssignment();
             var masked = BlindGradingHelper.mask(a.isBlindGrading(), role, s.getId(), name, student.getEmail());
-            return new PendingGradingResponse(s.getId(), a.getId(), a.getTitle(), a.getCourse().getId(), a.getCourse().getTitle(),
-                    masked.displayName(), masked.email(), s.getStatus().name(), s.isLate(), s.getSubmittedAt(), masked.anonymous());
+            var grade = grades.findBySubmission_Id(s.getId());
+            List<GradeRubricScoreItem> rubricScores = grade
+                    .map(g -> gradeRubricScores.findByGrade_IdOrderByPositionAsc(g.getId()).stream()
+                            .map(GradeRubricScoreItem::from)
+                            .toList())
+                    .orElse(List.of());
+            boolean claimActive = s.isClaimActive(now) && s.getClaimedBy() != null;
+            UUID claimedBy = claimActive ? s.getClaimedBy().getId() : null;
+            String claimedByName = claimActive
+                    ? userProfiles.findById(claimedBy).map(UserProfile::getFullName).orElse(s.getClaimedBy().getEmail())
+                    : null;
+            String effectiveStatus = (s.getStatus() == AssignmentStatus.CLAIMED && !claimActive)
+                    ? (grade.isPresent() ? AssignmentStatus.PENDING_REGRADE.name() : AssignmentStatus.SUBMITTED.name())
+                    : s.getStatus().name();
+            return new PendingGradingResponse(
+                    s.getId(),
+                    a.getId(),
+                    a.getTitle(),
+                    a.getCourse().getId(),
+                    a.getCourse().getTitle(),
+                    masked.displayName(),
+                    masked.email(),
+                    effectiveStatus,
+                    s.isLate(),
+                    s.getSubmittedAt(),
+                    masked.anonymous(),
+                    claimedBy,
+                    claimedByName,
+                    claimActive ? s.getClaimedAt() : null,
+                    claimActive ? s.getClaimExpiresAt() : null,
+                    rubricScores);
         }).toList();
     }
 

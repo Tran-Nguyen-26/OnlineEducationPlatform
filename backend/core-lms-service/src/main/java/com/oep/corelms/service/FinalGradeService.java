@@ -18,6 +18,7 @@ import com.oep.coremodel.entity.quiz.Quiz;
 import com.oep.coremodel.entity.quiz.QuizAttempt;
 import com.oep.coremodel.entity.quiz.QuizQuestion;
 import com.oep.coremodel.entity.quiz.QuizResult;
+import com.oep.coremodel.enums.AssignmentStatus;
 import com.oep.coremodel.grading.FinalGrade;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -83,8 +84,14 @@ public class FinalGradeService {
             if (sub != null) {
                 assignmentsSubmitted++;
                 BigDecimal score = grades.findBySubmission_Id(sub.getId()).map(g -> g.getScore()).orElse(null);
-                if (score == null) pending++;
-                else if (a.getMaxScore().signum() > 0) pct = score.doubleValue() * 100.0 / a.getMaxScore().doubleValue();
+                if (score == null
+                        || sub.getStatus() == AssignmentStatus.PENDING_REGRADE
+                        || sub.getStatus() == AssignmentStatus.CLAIMED) {
+                    pending++;
+                }
+                if (score != null && a.getMaxScore().signum() > 0) {
+                    pct = score.doubleValue() * 100.0 / a.getMaxScore().doubleValue();
+                }
             }
             assignmentPercents.add(pct);
             if (a.getWeightPercent() != null && a.getWeightPercent().compareTo(BigDecimal.ZERO) > 0) {
