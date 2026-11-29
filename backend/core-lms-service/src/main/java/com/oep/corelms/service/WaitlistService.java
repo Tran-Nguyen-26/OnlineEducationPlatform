@@ -57,7 +57,10 @@ public class WaitlistService {
     }
 
     private void promote(Enrollment enrollment) {
+        java.time.Instant now = java.time.Instant.now();
         enrollment.setStatus(EnrollmentStatus.ACTIVE);
+        enrollment.setAccessExpiresAt(enrollment.getCourse().computeAccessExpiresAt(now));
+        enrollment.setArchivedAt(null);
         enrollments.save(enrollment);
         notifier.send(enrollment.getStudent().getId(), "WAITLIST_PROMOTED", "Bạn đã có chỗ trong khóa học",
                 "Khóa \"" + enrollment.getCourse().getTitle() + "\" vừa có chỗ trống — bạn đã được chuyển từ danh sách chờ vào lớp.",

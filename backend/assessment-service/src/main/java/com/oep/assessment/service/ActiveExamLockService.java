@@ -5,6 +5,7 @@ import com.oep.assessment.repository.QuizAttemptRepository;
 import com.oep.coremodel.entity.quiz.Quiz;
 import com.oep.coremodel.entity.quiz.QuizAttempt;
 import com.oep.coremodel.enums.QuizAttemptStatus;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -85,7 +86,7 @@ public class ActiveExamLockService {
                 attempt.getId(),
                 quiz.getId(),
                 quiz.getCourse().getId(),
-                "TIMED_QUIZ",
+                quiz.getQuizType() != null ? quiz.getQuizType().name() : QuizType.POST_TEST.name(),
                 effectiveDeviceId,
                 expiresAt.toString());
 
@@ -140,8 +141,11 @@ public class ActiveExamLockService {
                     if (limit == null) continue;
                     Instant exp = a.getStartedAt().plusSeconds(limit + LATE_GRACE_SECONDS);
                     if (exp.isAfter(now)) {
+                        String quizType = a.getQuiz().getQuizType() != null
+                                ? a.getQuiz().getQuizType().name()
+                                : QuizType.POST_TEST.name();
                         return new ActiveExamPayload(a.getId(), a.getQuiz().getId(),
-                                a.getQuiz().getCourse().getId(), "TIMED_QUIZ", null, exp.toString());
+                                a.getQuiz().getCourse().getId(), quizType, null, exp.toString());
                     }
                 }
                 return null;
