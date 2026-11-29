@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { unzip } from 'fflate'
+import { BlobReader, Uint8ArrayWriter, ZipReader, type Entry } from '@zip.js/zip.js'
 import {
   AlertTriangle,
   Check,
@@ -36,18 +36,25 @@ import { parseImportEntries, type ParsedImportFile, type ParsedImportModule } fr
 
 const ZIP_WARN_BYTES = 500 * 1024 * 1024
 
+interface ImportFileSource {
+  name: string
+  size: number
+  isLazyZip: boolean
+  loadBlob: () => Promise<Blob>
+}
+
 interface FileEntry {
   path: string
-  file: File
+  source: ImportFileSource
 }
 
 interface EditableFile {
   id: string
-  file: File
+  source: ImportFileSource
   fileName: string
   contentType: ContentType
   isSubtitle: boolean
-  subtitleFile?: File
+  subtitleSource?: ImportFileSource
   subtitleName?: string
 }
 
@@ -69,10 +76,11 @@ interface UploadTask {
   id: string
   contentId: string
   lessonTitle: string
-  file: File
+  fileName: string
+  source: ImportFileSource
   contentType: ContentType
-  subtitleFile?: File
-  status: 'pending' | 'uploading' | 'done' | 'error'
+  subtitleSource?: ImportFileSource
+  status: 'pending' | 'extracting' | 'uploading' | 'done' | 'error'
   percent: number
   error?: string
 }
@@ -105,18 +113,18 @@ function toEditableTree(
         learningOutcomeCode: '',
         files: l.files.map((f) => ({
           id: f.id,
-          file: f.item.file,
+          source: f.item.source,
           fileName: f.fileName,
           contentType: f.contentType,
           isSubtitle: f.isSubtitle,
-          subtitleFile: f.subtitleItem?.file,
+          subtitleSource: f.subtitleItem?.source,
           subtitleName: f.subtitleName,
         })),
       })),
     })),
     unassigned: parsedUnassigned.map((f) => ({
       id: f.id,
-      file: f.item.file,
+      source: f.item.source,
       fileName: f.fileName,
       contentType: f.contentType,
       isSubtitle: f.isSubtitle,
@@ -138,6 +146,28 @@ export function ImportWorkbenchModal({
   const queryClient = useQueryClient()
   const folderRef = useRef<HTMLInputElement>(null)
   const zipRef = useRef<HTMLInputElement>(null)
+  const zipReaderRef = useRef<ZipReader<Blob> | null>(null)
+
+  async function closeZipReader() {
+    const reader = zipReaderRef.current
+    zipReaderRef.current = null
+    if (reader) {
+      try {
+        await reader.close()
+      } catch {
+        // Ignore close error on already-closed ZipReader
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!open) {
+      void closeZipReader()
+    }
+    return () => {
+      void closeZipReader()
+    }
+  }, [open])
 
   const outcomesQuery = useQuery({
     queryKey: ['courses', courseId, 'learning-outcomes'],
@@ -205,10 +235,16 @@ export function ImportWorkbenchModal({
 
   function handleFolderSelect(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return
+    void closeZipReader()
     setZipWarning(null)
     const entries: FileEntry[] = Array.from(fileList).map((file) => ({
       path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
-      file,
+      source: {
+        name: file.name,
+        size: file.size,
+        isLazyZip: false,
+        loadBlob: async () => file,
+      },
     }))
     applyParsed(entries, true)
   }
@@ -218,33 +254,44 @@ export function ImportWorkbenchModal({
     setParseError(null)
     if (zipFile.size > ZIP_WARN_BYTES) {
       setZipWarning(
-        `Tệp ZIP có kích thước ${(zipFile.size / (1024 * 1024)).toFixed(0)} MB (> 500 MB). Giải nén trong trình duyệt có thể tốn nhiều RAM; khuyến nghị dùng "Chọn thư mục" nếu gặp chậm.`,
+        `Tệp ZIP có kích thước ${(zipFile.size / (1024 * 1024)).toFixed(0)} MB (> 500 MB). Hệ thống sẽ chỉ đọc mục lục trước và giải nén lần lượt từng tệp khi tải lên để tiết kiệm RAM.`,
       )
     } else {
       setZipWarning(null)
     }
 
     setExtracting(true)
+    await closeZipReader()
     try {
-      const buffer = new Uint8Array(await zipFile.arrayBuffer())
-      const unzipped = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
-        unzip(buffer, (err, data) => {
-          if (err) reject(err)
-          else resolve(data)
-        })
-      })
+      const reader = new ZipReader(new BlobReader(zipFile), { useWebWorkers: false })
+      zipReaderRef.current = reader
+      const zipEntries: Entry[] = await reader.getEntries()
       const entries: FileEntry[] = []
-      for (const [entryPath, bytes] of Object.entries(unzipped)) {
-        if (entryPath.endsWith('/')) continue
+      for (const entry of zipEntries) {
+        if (entry.directory || typeof entry.getData !== 'function') continue
+        const entryPath = entry.filename
         const baseName = entryPath.split('/').filter(Boolean).pop() ?? entryPath
-        const copy = new Uint8Array(bytes.byteLength)
-        copy.set(bytes)
-        const file = new File([copy], baseName, { type: guessMime(baseName) })
-        entries.push({ path: entryPath, file })
+        const mime = guessMime(baseName)
+        const targetEntry = entry
+        entries.push({
+          path: entryPath,
+          source: {
+            name: baseName,
+            size: entry.uncompressedSize,
+            isLazyZip: true,
+            loadBlob: async () => {
+              const bytes = await targetEntry.getData!(new Uint8ArrayWriter())
+              const copy = new Uint8Array(bytes.byteLength)
+              copy.set(bytes)
+              return new File([copy], baseName, { type: mime })
+            },
+          },
+        })
       }
       applyParsed(entries, false)
     } catch (err) {
-      setParseError(err instanceof Error ? err.message : 'Không thể giải nén tệp ZIP.')
+      await closeZipReader()
+      setParseError(err instanceof Error ? err.message : 'Không thể đọc mục lục tệp ZIP.')
     } finally {
       setExtracting(false)
     }
@@ -265,13 +312,13 @@ export function ImportWorkbenchModal({
               lessons: m.lessons.map((l) => {
                 if (l.id !== targetLesId) return l
                 if (fileItem.isSubtitle) {
-                  const firstVideo = l.files.find((f) => f.contentType === 'VIDEO' && !f.subtitleFile) ?? l.files.find((f) => f.contentType === 'VIDEO')
+                  const firstVideo = l.files.find((f) => f.contentType === 'VIDEO' && !f.subtitleSource) ?? l.files.find((f) => f.contentType === 'VIDEO')
                   if (firstVideo) {
                     return {
                       ...l,
                       files: l.files.map((f) =>
                         f.id === firstVideo.id
-                          ? { ...f, subtitleFile: fileItem.file, subtitleName: fileItem.fileName }
+                          ? { ...f, subtitleSource: fileItem.source, subtitleName: fileItem.fileName }
                           : f,
                       ),
                     }
@@ -286,37 +333,46 @@ export function ImportWorkbenchModal({
   }
 
   async function executeSingleTask(task: UploadTask): Promise<void> {
-    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: 'uploading', percent: 0, error: undefined } : t)))
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === task.id
+          ? { ...t, status: task.source.isLazyZip ? 'extracting' : 'uploading', percent: 0, error: undefined }
+          : t,
+      ),
+    )
     try {
-      const mimeType = guessMime(task.file.name, task.contentType)
+      const blob = await task.source.loadBlob()
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: 'uploading', percent: 0 } : t)))
+
+      const mimeType = guessMime(task.source.name, task.contentType)
       const { data: up } = await apiClient.post<UploadUrlResponse>(`/api/admin/lesson-contents/${task.contentId}/upload-url`, {
-        fileName: task.file.name,
+        fileName: task.source.name,
         mimeType,
-        fileSize: task.file.size,
+        fileSize: blob.size,
       })
-      await uploadWithProgress(up.uploadUrl, task.file, mimeType, (info) => {
+      await uploadWithProgress(up.uploadUrl, blob, mimeType, (info) => {
         setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, percent: info.percent } : t)))
       })
       await apiClient.post(`/api/admin/lesson-contents/${task.contentId}/complete-upload`, {
-        fileSize: task.file.size,
+        fileSize: blob.size,
       })
 
-      if (task.subtitleFile) {
-        const subFile = task.subtitleFile
-        const subMime = guessMime(subFile.name)
+      if (task.subtitleSource) {
+        const subBlob = await task.subtitleSource.loadBlob()
+        const subMime = guessMime(task.subtitleSource.name)
         const { data: subUp } = await apiClient.post<UploadUrlResponse>(
           `/api/admin/lesson-contents/${task.contentId}/subtitle/upload-url`,
           {
-            fileName: subFile.name,
+            fileName: task.subtitleSource.name,
             mimeType: subMime,
-            fileSize: subFile.size,
+            fileSize: subBlob.size,
           },
         )
-        await uploadWithProgress(subUp.uploadUrl, subFile, subMime)
+        await uploadWithProgress(subUp.uploadUrl, subBlob, subMime)
         await apiClient.post(`/api/admin/lesson-contents/${task.contentId}/subtitle/complete-upload`, {
           objectKey: subUp.objectKey,
-          fileName: subFile.name,
-          fileSize: subFile.size,
+          fileName: task.subtitleSource.name,
+          fileSize: subBlob.size,
         })
       }
 
@@ -329,7 +385,8 @@ export function ImportWorkbenchModal({
 
   async function runQueue(queueTasks: UploadTask[]) {
     let cursor = 0
-    const concurrency = Math.min(2, queueTasks.length)
+    const hasLazyZip = queueTasks.some((t) => t.source.isLazyZip)
+    const concurrency = hasLazyZip ? 1 : Math.min(2, queueTasks.length)
     const workers = Array.from({ length: concurrency }, async () => {
       while (cursor < queueTasks.length) {
         const current = queueTasks[cursor++]
@@ -398,9 +455,10 @@ export function ImportWorkbenchModal({
               id: `${content.id}`,
               contentId: content.id,
               lessonTitle: `${m.title} › ${l.title}`,
-              file: f.file,
+              fileName: f.fileName,
+              source: f.source,
               contentType: f.contentType,
-              subtitleFile: f.subtitleFile,
+              subtitleSource: f.subtitleSource,
               status: 'pending',
               percent: 0,
             })
@@ -494,7 +552,7 @@ export function ImportWorkbenchModal({
                   Giới hạn: Video <code>.mp4/.mov/.webm/.mkv</code> ≤ 2 GB · Tài liệu <code>.pdf/.docx/.pptx</code> ≤ 20 MB · Phụ đề <code>.vtt/.srt</code> &amp; <code>.md/.json</code> ≤ 5 MB (tự bỏ <code>__MACOSX</code>, <code>.DS_Store</code> và chặn tệp thực thi).
                 </li>
                 <li>
-                  Nên giữ file <code>.zip</code> dưới 500 MB; với khóa học nhiều video dung lượng lớn hãy dùng <strong>Chọn thư mục</strong> để không cần nén.
+                  Hệ thống chỉ đọc mục lục tệp <code>.zip</code> trước và giải nén lần lượt từng tệp khi tải lên để tiết kiệm RAM; nếu khóa học có nhiều video nặng hãy ưu tiên <strong>Chọn thư mục</strong> để không cần nén.
                 </li>
               </ol>
             </div>
@@ -529,7 +587,7 @@ export function ImportWorkbenchModal({
               e.target.value = ''
             }}
           />
-          {extracting && <span className="text-xs text-indigo-600">Đang giải nén tệp ZIP...</span>}
+          {extracting && <span className="text-xs text-indigo-600">Đang đọc mục lục tệp ZIP...</span>}
           {(strippedCount > 0 || ignoredCount > 0) && (
             <span className="text-xs text-slate-500">
               Đã lọc bỏ {ignoredCount} tệp hệ thống{strippedCount > 0 ? ` · ${strippedCount} tệp thực thi không an toàn` : ''}
@@ -781,7 +839,7 @@ export function ImportWorkbenchModal({
                 <div key={task.id} className="rounded border border-slate-200 bg-white px-3 py-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium text-slate-800">
-                      {task.lessonTitle} · {task.file.name}
+                      {task.lessonTitle} · {task.fileName}
                     </span>
                     <span className="shrink-0">
                       {task.status === 'done' && (
@@ -789,6 +847,7 @@ export function ImportWorkbenchModal({
                           <CheckCircle2 size={13} /> Hoàn tất
                         </span>
                       )}
+                      {task.status === 'extracting' && <span className="text-amber-600">Đang giải nén...</span>}
                       {task.status === 'uploading' && <span className="text-indigo-700">{task.percent}%</span>}
                       {task.status === 'pending' && <span className="text-slate-400">Đang chờ</span>}
                       {task.status === 'error' && (

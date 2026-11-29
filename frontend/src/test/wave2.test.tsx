@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { unzipSync } from 'fflate'
 import { apiClient } from '../lib/apiClient'
 import { buildSampleCourseZip, downloadSampleCourseZip } from '../lib/sampleCourseZip'
+import * as uploadHelper from '../lib/uploadWithProgress'
 import { parseImportEntries } from '../pages/admin/course-detail/ContentTab'
 import { ImportWorkbenchModal } from '../pages/admin/course-detail/ImportWorkbenchModal'
 import { CataloguePage } from '../pages/student/CataloguePage'
@@ -630,5 +631,107 @@ describe('Wave 2 frontend features', () => {
     expect(screen.getByRole('button', { name: 'Tải file ZIP mẫu' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sao chép cấu trúc mẫu' })).toBeInTheDocument()
     expect(screen.getByText(/01_Chuong_1_Gioi_thieu/)).toBeInTheDocument()
+  })
+
+  it('reads ZIP central directory upfront and extracts files lazily one-by-one during upload', async () => {
+    if (!Blob.prototype.arrayBuffer) {
+      Blob.prototype.arrayBuffer = function arrayBuffer() {
+        return new Promise<ArrayBuffer>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result as ArrayBuffer)
+          reader.onerror = () => reject(reader.error)
+          reader.readAsArrayBuffer(this)
+        })
+      }
+    }
+    const zipBytes = buildSampleCourseZip()
+    const zipCopy = new Uint8Array(zipBytes.byteLength)
+    zipCopy.set(zipBytes)
+    const zipFile = new File([zipCopy], 'course.zip', { type: 'application/zip' })
+
+    let contentSeq = 0
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/api/admin/courses/c1/learning-outcomes') return { data: [] }
+      if (url === '/api/admin/courses/c1/modules') {
+        return {
+          data: [
+            { id: 'm1', courseId: 'c1', title: '01_Chuong_1_Gioi_thieu', description: null, position: 0, isDefault: false },
+            { id: 'm2', courseId: 'c1', title: '02_Chuong_2_Thuc_hanh', description: null, position: 1, isDefault: false },
+          ],
+        }
+      }
+      if (url === '/api/admin/modules/m1/lessons') {
+        return {
+          data: [
+            { id: 'l1', moduleId: 'm1', title: '01_Bai_1_Tong_quan', description: null, position: 0, required: true },
+            { id: 'l2', moduleId: 'm1', title: '02_Bai_2_Tai_lieu_doc', description: null, position: 1, required: true },
+          ],
+        }
+      }
+      if (url === '/api/admin/modules/m2/lessons') {
+        return {
+          data: [
+            { id: 'l3', moduleId: 'm2', title: '01_Bai_1_Vi_du_minh_hoa', description: null, position: 0, required: true },
+          ],
+        }
+      }
+      return { data: [] }
+    })
+
+    const requestedNames: string[] = []
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url, body) => {
+      if (url === '/api/admin/courses/c1/import-structure') {
+        return { data: { createdOutcomes: 0, createdModules: 2, createdLessons: 3 } }
+      }
+      if (url.endsWith('/contents')) {
+        contentSeq += 1
+        return { data: { id: `cnt-${contentSeq}` } }
+      }
+      if (url.endsWith('/upload-url')) {
+        requestedNames.push((body as { fileName: string }).fileName)
+        return { data: { uploadUrl: 'http://minio/upload', objectKey: 'obj/k', expiresInSeconds: 600 } }
+      }
+      return { data: {} }
+    })
+
+    const uploadedBlobs: Blob[] = []
+    vi.spyOn(uploadHelper, 'uploadWithProgress').mockImplementation(async (_url, blob) => {
+      uploadedBlobs.push(blob)
+    })
+
+    const { container } = render(
+      <QueryClientProvider client={makeClient()}>
+        <ImportWorkbenchModal courseId="c1" open onClose={() => {}} />
+      </QueryClientProvider>,
+    )
+
+    const zipInput = container.querySelector('input[type="file"][accept=".zip,application/zip"]') as HTMLInputElement
+    expect(zipInput).not.toBeNull()
+
+    await act(async () => {
+      fireEvent.change(zipInput, { target: { files: [zipFile] } })
+    })
+
+    await screen.findByText('Xem trước cấu trúc (2 chương)')
+    expect(screen.getByDisplayValue('01_Chuong_1_Gioi_thieu')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('02_Chuong_2_Thuc_hanh')).toBeInTheDocument()
+    expect(uploadedBlobs).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu Import & Tải lên' }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/Tiến độ tải lên: 3\/3 tệp hoàn tất/)).toBeInTheDocument()
+    })
+    expect(uploadedBlobs).toHaveLength(3)
+    expect(requestedNames).toEqual([
+      '01_huong_dan_thay_video_va_phu_de.md',
+      '01_tai_lieu_mau.md',
+      '01_bai_tap_mau.md',
+    ])
+    for (const b of uploadedBlobs) {
+      expect(b.size).toBeGreaterThan(20)
+    }
+    const firstText = new TextDecoder().decode(await uploadedBlobs[0].arrayBuffer())
+    expect(firstText).toContain('Hướng dẫn thay thế Video')
   })
 })
