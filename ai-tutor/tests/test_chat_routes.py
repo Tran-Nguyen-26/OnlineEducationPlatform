@@ -14,7 +14,7 @@ from psycopg.conninfo import make_conninfo
 import pytest
 from fastapi.testclient import TestClient
 
-from oep_ai_tutor import chat_routes
+from oep_ai_tutor import chat_requests, chat_routes
 from oep_ai_tutor.app import create_app
 from oep_ai_tutor.generation import GenerationResult
 from oep_ai_tutor.migrate import migrate
@@ -144,6 +144,14 @@ def test_grounded_turn_replay_abstention_and_revocation(
         replay = client.post(path, headers=_headers(user, course, (lesson,), replay_key),
                              json=body)
         assert replay.status_code == 201 and replay.json() == result
+        monkeypatch.setattr(chat_requests, "MAX_QUESTIONS_PER_HOUR", 1)
+        limited = client.post(path, headers=_headers(user, course, (lesson,), uuid4()),
+                              json=body)
+        assert limited.status_code == 429
+        assert limited.json()["error"]["code"] == "AI_RATE_LIMITED"
+        assert client.post(path, headers=_headers(user, course, (lesson,), replay_key),
+                           json=body).status_code == 201
+        monkeypatch.setattr(chat_requests, "MAX_QUESTIONS_PER_HOUR", 30)
         conflict = client.post(path, headers=_headers(user, course, (lesson,), replay_key),
                                json={**body, "message": "Different question"})
         assert conflict.status_code == 409

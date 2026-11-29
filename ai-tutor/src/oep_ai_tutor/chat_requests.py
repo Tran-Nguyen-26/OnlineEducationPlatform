@@ -19,6 +19,9 @@ from oep_ai_tutor.retrieval import current_evidence
 from oep_ai_tutor.security import StudentAssertion
 
 
+MAX_QUESTIONS_PER_HOUR = 30
+
+
 @dataclass(frozen=True)
 class ChatClaim:
     request_id: UUID
@@ -46,6 +49,26 @@ def claim_chat_request(connection: psycopg.Connection, identity: StudentAssertio
         raise ValueError("Invalid idempotency key or payload hash")
     with connection.transaction():
         own_conversation(connection, conversation_id, identity)
+        # Serialize new keys across conversations and worker processes for this
+        # user. Existing keys must retain replay/retry access at the limit.
+        connection.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"ai_chat_rate:{identity.user_id}",),
+        )
+        existing = connection.execute(
+            "SELECT 1 FROM ai_tutor.ai_chat_requests "
+            "WHERE user_id = %s AND conversation_id = %s AND idempotency_key = %s",
+            (identity.user_id, conversation_id, key),
+        ).fetchone()
+        if existing is None:
+            used = connection.execute(
+                "SELECT count(*) AS used FROM ai_tutor.ai_chat_requests "
+                "WHERE user_id = %s AND created_at > now() - interval '1 hour'",
+                (identity.user_id,),
+            ).fetchone()["used"]
+            if used >= MAX_QUESTIONS_PER_HOUR:
+                raise AiTutorError("AI_RATE_LIMITED", 429,
+                                   "Hourly AI Tutor question limit reached")
         inserted = connection.execute(
             "INSERT INTO ai_tutor.ai_chat_requests "
             "(id, user_id, conversation_id, idempotency_key, payload_hash, status, attempt_count) "

@@ -148,6 +148,7 @@ public class AiTutorProxyService {
                 case "AI_CONVERSATION_NOT_FOUND" -> expected(response, 404, ErrorCode.AI_CONVERSATION_NOT_FOUND);
                 case "IDEMPOTENCY_CONFLICT" -> expected(response, 409, ErrorCode.IDEMPOTENCY_CONFLICT);
                 case "AI_REQUEST_IN_PROGRESS" -> expected(response, 409, ErrorCode.AI_REQUEST_IN_PROGRESS);
+                case "AI_RATE_LIMITED" -> expected(response, 429, ErrorCode.AI_RATE_LIMITED);
                 case "AI_PROVIDER_UNAVAILABLE" -> expected(response, 503, ErrorCode.AI_PROVIDER_UNAVAILABLE);
                 default -> new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
             };
