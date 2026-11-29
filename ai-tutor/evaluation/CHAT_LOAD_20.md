@@ -16,11 +16,25 @@ were real local/demo services; this run does not represent a larger deployment.
 | HTTP 201 send time | 11.240 s (one sample; no meaningful p95) |
 
 The public route maps embedding, generation and source-fetch failures to the
-same `AI_PROVIDER_UNAVAILABLE` 503. M7 access logs confirm the 503 responses,
-but do not identify which upstream failed or whether quota, rate, timeout or
-another cause was responsible. Do not call this a provider-rate-limit finding.
+same `AI_PROVIDER_UNAVAILABLE` 503. The initial run preceded upstream failure
+classification, so its exact cause remains unknown. After adding safe stage,
+category and HTTP status logging, a second 20-client run observed:
+
+| Follow-up measure | Observed |
+| --- | ---: |
+| Created / deleted conversations | 20 / 20 |
+| Completed HTTP 201 answers | 1 / 20 |
+| HTTP 503 message responses | 19 / 20 |
+| Jina embedding HTTP 429 in M7 logs | 11 |
+| Groq generation HTTP 429 in M7 logs | 8 |
+| Sole HTTP 201 send time | 6.246 s |
+
+The second run establishes upstream rate limiting for its 19 failures. It does
+not establish the account's exact quota or whether a larger provider allowance
+would meet the proposed latency target. Its ignored raw report is
+`evaluation/runs/n1-chat-20-clients-classified.json`.
 The completed-answer p95 ≤10 s and reliable 20-client handling are **not met**
-by this run. First-token latency cannot be measured until SSE exists.
+by either run. First-token latency cannot be measured until SSE exists.
 
 The ignored raw report is `evaluation/runs/n1-chat-20-clients.json`. It contains
 per-client status and elapsed time, with no token, question, answer or password.
