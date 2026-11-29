@@ -2,11 +2,11 @@ package com.oep.corelms.controller;
 
 import com.oep.corelms.repository.OutboxEventRepository;
 import com.oep.corelms.service.AuditLogService;
+import com.oep.corelms.service.ExamPanicService;
 import com.oep.coremodel.constant.MessagingConstants;
 import com.oep.coremodel.enums.OutboxStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.core.AmqpAdmin;
-import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.QueueInformation;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,10 +14,13 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -30,10 +33,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AdminOpsController {
 
+    private static final UUID PANIC_TARGET_ID =
+            UUID.nameUUIDFromBytes(ExamPanicService.PANIC_KEY.getBytes(StandardCharsets.UTF_8));
+
     private final OutboxEventRepository outbox;
     private final AmqpAdmin amqpAdmin;
     private final RabbitTemplate rabbit;
     private final AuditLogService auditLogService;
+    private final ExamPanicService examPanicService;
 
     @GetMapping("/status")
     public Map<String, Object> status() {
@@ -43,11 +50,34 @@ public class AdminOpsController {
         o.put("processed", outbox.countByStatus(OutboxStatus.PROCESSED));
         o.put("failed", outbox.countByStatus(OutboxStatus.FAILED));
         o.put("oldestPendingAgeSeconds", oldest == null ? 0 : Duration.between(oldest, Instant.now()).getSeconds());
+        ExamPanicService.ExamPanicState panic = examPanicService.getState();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("outbox", o);
         out.put("notificationQueue", queue(MessagingConstants.QUEUE_NOTIFICATION));
         out.put("deadLetterQueue", queue(MessagingConstants.QUEUE_NOTIFICATION_DLQ));
+        out.put("examSubmissionQueue", queue(MessagingConstants.QUEUE_EXAM_SUBMISSION));
+        out.put("examPanicMode", panic.enabled());
+        out.put("examPanicReason", panic.reason());
+        out.put("examPanicSince", panic.since());
         return out;
+    }
+
+    @GetMapping("/exam-panic")
+    public ExamPanicService.ExamPanicState getExamPanic() {
+        return examPanicService.getState();
+    }
+
+    @PutMapping("/exam-panic")
+    @Transactional
+    public ExamPanicService.ExamPanicState setExamPanic(@AuthenticationPrincipal Jwt jwt,
+                                                        @RequestBody ExamPanicService.ExamPanicRequest req) {
+        ExamPanicService.ExamPanicState state = examPanicService.setState(req.enabled(), req.reason(), req.ttlMinutes());
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("enabled", state.enabled());
+        if (state.reason() != null) meta.put("reason", state.reason());
+        if (req.ttlMinutes() != null) meta.put("ttlMinutes", req.ttlMinutes());
+        auditLogService.record(UUID.fromString(jwt.getSubject()), "TOGGLE_EXAM_PANIC_MODE", "SYSTEM", PANIC_TARGET_ID, meta);
+        return state;
     }
 
     @PostMapping("/outbox/retry-failed")

@@ -76,11 +76,10 @@ public class ActiveExamLockService {
     }
 
     public void writeLockAfterCommit(UUID studentId, Quiz quiz, QuizAttempt attempt, String effectiveDeviceId) {
-        if (quiz.getTimeLimitSeconds() == null) {
+        Instant expiresAt = computeExpiresAt(quiz, attempt);
+        if (expiresAt == null) {
             return;
         }
-        Instant startedAt = attempt.getStartedAt() != null ? attempt.getStartedAt() : Instant.now();
-        Instant expiresAt = startedAt.plusSeconds(quiz.getTimeLimitSeconds() + LATE_GRACE_SECONDS);
         long ttlSeconds = Math.max(60L, Duration.between(Instant.now(), expiresAt).getSeconds());
         ActiveExamPayload payload = new ActiveExamPayload(
                 attempt.getId(),
@@ -137,10 +136,8 @@ public class ActiveExamLockService {
                 List<QuizAttempt> active = attempts.findByEnrollment_Student_IdAndStatus(studentId, QuizAttemptStatus.IN_PROGRESS);
                 Instant now = Instant.now();
                 for (QuizAttempt a : active) {
-                    Integer limit = a.getQuiz().getTimeLimitSeconds();
-                    if (limit == null) continue;
-                    Instant exp = a.getStartedAt().plusSeconds(limit + LATE_GRACE_SECONDS);
-                    if (exp.isAfter(now)) {
+                    Instant exp = computeExpiresAt(a.getQuiz(), a);
+                    if (exp != null && exp.isAfter(now)) {
                         String quizType = a.getQuiz().getQuizType() != null
                                 ? a.getQuiz().getQuizType().name()
                                 : QuizType.POST_TEST.name();
@@ -154,6 +151,26 @@ public class ActiveExamLockService {
                         "Hệ thống kiểm tra trạng thái thi tạm thời gián đoạn, vui lòng thử lại sau");
             }
         }
+    }
+
+    public static Instant computeExpiresAt(Quiz quiz, QuizAttempt attempt) {
+        if (quiz.getQuizType() == QuizType.MINI_QUIZ) {
+            return null;
+        }
+        Instant startedAt = attempt.getStartedAt() != null ? attempt.getStartedAt() : Instant.now();
+        Integer limit = quiz.getTimeLimitSeconds();
+        if (quiz.getQuizType() == QuizType.MASS_EXAM) {
+            Instant effectiveEnd = quiz.getEndTime();
+            if (limit != null) {
+                Instant byLimit = startedAt.plusSeconds(limit);
+                effectiveEnd = (effectiveEnd == null || byLimit.isBefore(effectiveEnd)) ? byLimit : effectiveEnd;
+            }
+            return effectiveEnd == null ? null : effectiveEnd.plusSeconds(LATE_GRACE_SECONDS);
+        }
+        if (limit == null) {
+            return null;
+        }
+        return startedAt.plusSeconds(limit + LATE_GRACE_SECONDS);
     }
 
     private static void runAfterCommit(Runnable action) {

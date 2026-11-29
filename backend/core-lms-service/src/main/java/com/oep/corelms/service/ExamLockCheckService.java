@@ -5,7 +5,9 @@ import com.oep.corelms.repository.QuizAttemptRepository;
 import com.oep.corelms.repository.RefreshTokenRepository;
 import com.oep.corelms.security.TokenRevocationService;
 import com.oep.coremodel.entity.identity.RefreshToken;
+import com.oep.coremodel.entity.quiz.Quiz;
 import com.oep.coremodel.entity.quiz.QuizAttempt;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -75,15 +77,18 @@ public class ExamLockCheckService {
             List<QuizAttempt> active = attempts.findActiveTimedAttempts(userId);
             Instant now = Instant.now();
             for (QuizAttempt a : active) {
-                Integer limit = a.getQuiz().getTimeLimitSeconds();
-                if (limit == null) continue;
-                Instant expiresAt = a.getStartedAt().plusSeconds(limit + LATE_GRACE_SECONDS);
-                if (expiresAt.isAfter(now)) {
+                Quiz quiz = a.getQuiz();
+                if (quiz.getQuizType() == QuizType.MINI_QUIZ) {
+                    continue;
+                }
+                Instant expiresAt = computeExpiresAt(quiz, a);
+                if (expiresAt != null && expiresAt.isAfter(now)) {
+                    String quizType = quiz.getQuizType() != null ? quiz.getQuizType().name() : QuizType.POST_TEST.name();
                     return Optional.of(new ActiveExamInfo(
                             a.getId(),
-                            a.getQuiz().getId(),
-                            a.getQuiz().getCourse().getId(),
-                            "TIMED_QUIZ",
+                            quiz.getId(),
+                            quiz.getCourse().getId(),
+                            quizType,
                             null,
                             expiresAt));
                 }
@@ -134,5 +139,22 @@ public class ExamLockCheckService {
         meta.put("userAgent", userAgent == null ? "unknown" : userAgent);
         meta.put("timestamp", Instant.now().toString());
         audit.record(userId, "DEVICE_HANDOVER", "QUIZ_ATTEMPT", info.attemptId(), meta);
+    }
+
+    private Instant computeExpiresAt(Quiz quiz, QuizAttempt attempt) {
+        Instant startedAt = attempt.getStartedAt();
+        Integer limit = quiz.getTimeLimitSeconds();
+        if (quiz.getQuizType() == QuizType.MASS_EXAM) {
+            Instant effectiveEnd = quiz.getEndTime();
+            if (limit != null && startedAt != null) {
+                Instant byLimit = startedAt.plusSeconds(limit);
+                effectiveEnd = (effectiveEnd == null || byLimit.isBefore(effectiveEnd)) ? byLimit : effectiveEnd;
+            }
+            return effectiveEnd == null ? null : effectiveEnd.plusSeconds(LATE_GRACE_SECONDS);
+        }
+        if (limit == null || startedAt == null) {
+            return null;
+        }
+        return startedAt.plusSeconds(limit + LATE_GRACE_SECONDS);
     }
 }

@@ -28,7 +28,10 @@ public record UpdateQuizRequest(
         @jakarta.validation.constraints.Positive Integer randomQuestionCount,
         Long version,
         QuizType quizType,
-        @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal weightPercent) {
+        @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal weightPercent,
+        Instant startTime,
+        Instant endTime,
+        UUID moduleId) {
 
     public UpdateQuizRequest(String title, String description, UUID lessonId, Integer timeLimitSeconds,
                              Instant deadline, Integer maxAttempts, QuizGradingPolicy gradingPolicy,
@@ -36,6 +39,16 @@ public record UpdateQuizRequest(
                              Boolean showCorrectAnswers, Integer randomQuestionCount, Long version) {
         this(title, description, lessonId, timeLimitSeconds, deadline, maxAttempts, gradingPolicy,
                 randomizeQuestions, randomizeAnswers, showScore, showCorrectAnswers, randomQuestionCount,
-                version, null, null);
+                version, null, null, null, null, null);
+    }
+
+    public UpdateQuizRequest(String title, String description, UUID lessonId, Integer timeLimitSeconds,
+                             Instant deadline, Integer maxAttempts, QuizGradingPolicy gradingPolicy,
+                             Boolean randomizeQuestions, Boolean randomizeAnswers, Boolean showScore,
+                             Boolean showCorrectAnswers, Integer randomQuestionCount, Long version,
+                             QuizType quizType, BigDecimal weightPercent) {
+        this(title, description, lessonId, timeLimitSeconds, deadline, maxAttempts, gradingPolicy,
+                randomizeQuestions, randomizeAnswers, showScore, showCorrectAnswers, randomQuestionCount,
+                version, quizType, weightPercent, null, null, null);
     }
 }
