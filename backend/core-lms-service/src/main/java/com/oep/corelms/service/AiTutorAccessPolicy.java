@@ -7,8 +7,11 @@ import com.oep.coremodel.entity.enrollment.Enrollment;
 import com.oep.coremodel.enums.CourseLifecycleStatus;
 import com.oep.coremodel.enums.CoursePhase;
 import com.oep.coremodel.enums.QuizAttemptStatus;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -28,6 +31,9 @@ public class AiTutorAccessPolicy {
     private final QuizAttemptRepository quizAttempts;
     private final LessonAccessService lessonAccess;
     private final ExamLockCheckService examLockCheck;
+
+    @PersistenceContext
+    private EntityManager em;
 
     public record AuthorizedLessonScope(UUID userId, UUID courseId, List<UUID> lessonIds) {
     }
@@ -67,8 +73,24 @@ public class AiTutorAccessPolicy {
         }
         if (quizAttempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
                 enrollment.getId(), courseId, QuizAttemptStatus.IN_PROGRESS)) {
-            throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during a course quiz");
+            boolean blocking = em == null || hasBlockingOfficialOrTimedAttempt(enrollment.getId(), courseId);
+            if (blocking) {
+                throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during a course quiz");
+            }
         }
         return enrollment;
+    }
+
+    private boolean hasBlockingOfficialOrTimedAttempt(UUID enrollmentId, UUID courseId) {
+        Long count = em.createQuery(
+                        "select count(a) from QuizAttempt a where a.enrollment.id = :eid "
+                                + "and a.quiz.course.id = :cid and a.status = :st "
+                                + "and a.quiz.quizType <> :mini", Long.class)
+                .setParameter("eid", enrollmentId)
+                .setParameter("cid", courseId)
+                .setParameter("st", QuizAttemptStatus.IN_PROGRESS)
+                .setParameter("mini", QuizType.MINI_QUIZ)
+                .getSingleResult();
+        return count != null && count > 0;
     }
 }

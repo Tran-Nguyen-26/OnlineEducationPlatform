@@ -6,6 +6,7 @@ import com.oep.corelms.dto.admin.UpdateQuizLockRequest;
 import com.oep.corelms.dto.admin.UpdateQuizRequest;
 import com.oep.corelms.service.AdminQuizService;
 import com.oep.corelms.service.AuditLogService;
+import com.oep.corelms.service.ExamPrewarmService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +23,7 @@ import java.util.UUID;
 public class AdminQuizController {
 
     private final AdminQuizService quizService;
+    private final ExamPrewarmService examPrewarmService;
     private final AuditLogService auditLogService;
 
     @PostMapping("/api/admin/courses/{courseId}/quizzes")
@@ -55,6 +57,15 @@ public class AdminQuizController {
         QuizResponse response = quizService.setLocked(quizId, request.locked());
         auditLogService.record(UUID.fromString(jwt.getSubject()), request.locked() ? "LOCK_QUIZ" : "UNLOCK_QUIZ",
                 "QUIZ", quizId, null);
+        return response;
+    }
+
+    @PostMapping("/api/admin/quizzes/{quizId}/prewarm")
+    @org.springframework.transaction.annotation.Transactional
+    public ExamPrewarmService.PrewarmResponse prewarm(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID quizId) {
+        ExamPrewarmService.PrewarmResponse response = examPrewarmService.prewarm(quizId);
+        auditLogService.record(UUID.fromString(jwt.getSubject()), "PREWARM_QUIZ", "QUIZ", quizId,
+                Map.of("questionCount", response.questionCount()));
         return response;
     }
 
