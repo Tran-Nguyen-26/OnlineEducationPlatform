@@ -55,6 +55,7 @@ class GatewayExamPanicModeTest {
                 "/api/auth/login",
                 "/api/quizzes/abc/attempts",
                 "/api/attempts/def/draft",
+                "/api/courses/11111111-1111-1111-1111-111111111111/mistakes/explain",
                 "/api/admin/ops/exam-panic",
                 "/actuator/health"
         }) {

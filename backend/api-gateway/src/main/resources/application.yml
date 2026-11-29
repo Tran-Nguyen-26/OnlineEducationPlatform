@@ -100,6 +100,23 @@ spring:
               args:
                 name: coreLms
                 statusCodes: 502,503,504
+        - id: ai-tutor-stream
+          uri: ${CORE_LMS_URL:http://localhost:8081}
+          predicates:
+            - Method=POST
+            - Path=/api/courses/*/ai/conversations/*/messages/stream
+          metadata:
+            response-timeout: 120000
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                key-resolver: "#{@routeUserKeyResolver}"
+            - name: CircuitBreaker
+              args:
+                name: aiTutorStream
+                statusCodes: 502,503,504
         - id: ai-tutor-send
           uri: ${CORE_LMS_URL:http://localhost:8081}
           predicates:
@@ -198,6 +215,11 @@ resilience4j:
     configs:
       default:
         timeoutDuration: 35s
+    instances:
+      aiTutor:
+        timeoutDuration: 100s
+      aiTutorStream:
+        timeoutDuration: 120s
 
 management:
   endpoint:

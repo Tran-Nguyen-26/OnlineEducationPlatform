@@ -53,6 +53,7 @@ public class ExamPanicModeFilter implements GlobalFilter, Ordered {
                 parser.parse("/api/auth/**"),
                 parser.parse("/api/quizzes/**"),
                 parser.parse("/api/attempts/**"),
+                parser.parse("/api/courses/*/mistakes/explain"),
                 parser.parse("/api/admin/ops/**"),
                 parser.parse("/actuator/**"));
     }

@@ -142,6 +142,7 @@ public class AdminLessonContentController {
             @Valid @RequestBody AdminLessonContentService.CompleteSubtitleRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
         LessonContentResponse response = contentService.completeSubtitleUpload(contentId, request);
+        changeLog.recordCurrentVersion(contentId, adminId, "SUBTITLE_UPDATED");
         auditLogService.record(adminId, "UPLOAD_SUBTITLE", "LESSON_CONTENT", contentId,
                 Map.of("fileName", response.vttFileName() == null ? "" : response.vttFileName()));
         return response;
@@ -152,6 +153,7 @@ public class AdminLessonContentController {
     public LessonContentResponse deleteSubtitle(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contentId) {
         UUID adminId = UUID.fromString(jwt.getSubject());
         LessonContentResponse response = contentService.deleteSubtitle(contentId);
+        changeLog.recordCurrentVersion(contentId, adminId, "SUBTITLE_DELETED");
         auditLogService.record(adminId, "DELETE_SUBTITLE", "LESSON_CONTENT", contentId, Map.of());
         return response;
     }
