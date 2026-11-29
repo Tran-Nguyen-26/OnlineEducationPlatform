@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { CourseContentResponse, QuizGradingPolicy, QuizResponse } from '../../../types/api'
+import type { CourseContentResponse, QuizGradingPolicy, QuizResponse, QuizType } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
@@ -11,6 +11,13 @@ const GRADING_POLICY_LABEL: Record<QuizGradingPolicy, string> = {
   LATEST: 'Lấy lần làm gần nhất',
   AVERAGE: 'Lấy điểm trung bình',
 }
+
+const QUIZ_TYPE_OPTIONS: { value: QuizType; label: string }[] = [
+  { value: 'POST_TEST', label: 'Kiểm tra sau bài (POST_TEST — tính điểm)' },
+  { value: 'MASS_EXAM', label: 'Thi tập trung (MASS_EXAM — tính điểm)' },
+  { value: 'PRE_TEST', label: 'Pre-test đầu vào (PRE_TEST — mở khóa Fast-Track)' },
+  { value: 'MINI_QUIZ', label: 'Mini-quiz ôn tập (MINI_QUIZ — không tính điểm)' },
+]
 
 function toLocal(iso: string | null): string {
   if (!iso) return ''
@@ -32,6 +39,8 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [lessonId, setLessonId] = useState('')
+  const [quizType, setQuizType] = useState<QuizType>('POST_TEST')
+  const [weightPercent, setWeightPercent] = useState('')
   const [maxAttempts, setMaxAttempts] = useState('1')
   const [policy, setPolicy] = useState<QuizGradingPolicy>('HIGHEST')
   const [minutes, setMinutes] = useState('')
@@ -48,6 +57,8 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
     setTitle(quiz?.title ?? '')
     setDescription(quiz?.description ?? '')
     setLessonId(quiz?.lessonId ?? '')
+    setQuizType(quiz?.quizType ?? 'POST_TEST')
+    setWeightPercent(quiz?.weightPercent != null ? String(quiz.weightPercent) : '')
     setMaxAttempts(String(quiz?.maxAttempts ?? 1))
     setPolicy(quiz?.gradingPolicy ?? 'HIGHEST')
     setMinutes(quiz?.timeLimitSeconds ? String(Math.round(quiz.timeLimitSeconds / 60)) : '')
@@ -66,6 +77,8 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
         title,
         description: description || null,
         lessonId: lessonId || null,
+        quizType,
+        weightPercent: weightPercent !== '' ? Number(weightPercent) : null,
         maxAttempts: Number(maxAttempts) || 1,
         gradingPolicy: policy,
         timeLimitSeconds: minutes ? Number(minutes) * 60 : null,
@@ -81,6 +94,7 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'quizzes'] })
+      queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'publish-validation'] })
       onClose()
     },
     onError: (e) => setError(getApiErrorMessage(e)),
@@ -97,6 +111,33 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
         <Input required value={title} onChange={(e) => setTitle(e.target.value)} className="mb-3" />
         <label className={lbl}>Mô tả</label>
         <Input value={description} onChange={(e) => setDescription(e.target.value)} className="mb-3" />
+
+        <div className="mb-3 grid grid-cols-2 gap-3">
+          <div>
+            <label className={lbl}>Loại bài kiểm tra</label>
+            <select
+              value={quizType}
+              onChange={(e) => setQuizType(e.target.value as QuizType)}
+              className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm"
+            >
+              {QUIZ_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={lbl}>Trọng số điểm (% — tùy chọn)</label>
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              value={weightPercent}
+              onChange={(e) => setWeightPercent(e.target.value)}
+              placeholder="VD: 30"
+            />
+          </div>
+        </div>
 
         <label className={lbl}>Gắn với bài học (hiện cuối bài đó trên trang học)</label>
         <select value={lessonId} onChange={(e) => setLessonId(e.target.value)} className="mb-3 h-10 w-full rounded-md border border-slate-300 px-3 text-sm">

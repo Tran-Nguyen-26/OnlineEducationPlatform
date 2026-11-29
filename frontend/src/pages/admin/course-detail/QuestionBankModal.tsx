@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { BankQuestionResponse } from '../../../types/api'
+import type { BankQuestionResponse, BloomLevel, LearningOutcomeResponse } from '../../../types/api'
 import { Modal } from '../../../components/ui/Modal'
 import { Button } from '../../../components/ui/Button'
+import { Badge } from '../../../components/Badge'
 
 /** Pick reusable questions from the course's bank into a quiz; unused questions can be deleted from the bank. */
 export function QuestionBankModal({ courseId, quizId, nextPosition, existingIds, onClose }: {
@@ -12,14 +13,24 @@ export function QuestionBankModal({ courseId, quizId, nextPosition, existingIds,
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [loFilter, setLoFilter] = useState('')
+  const [bloomFilter, setBloomFilter] = useState<BloomLevel | ''>('')
+
   const bank = useQuery({
     queryKey: ['courses', courseId, 'question-bank'],
     queryFn: () => apiClient.get<BankQuestionResponse[]>(`/api/admin/courses/${courseId}/question-bank`).then((r) => r.data),
   })
+  const outcomesQuery = useQuery({
+    queryKey: ['courses', courseId, 'learning-outcomes'],
+    queryFn: () =>
+      apiClient.get<LearningOutcomeResponse[]>(`/api/admin/courses/${courseId}/learning-outcomes`).then((r) => r.data),
+  })
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'question-bank'] })
     queryClient.invalidateQueries({ queryKey: ['quizzes', quizId, 'questions'] })
     queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'quizzes'] })
+    queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'publish-validation'] })
   }
   const add = useMutation({
     mutationFn: (questionId: string) => apiClient.post(`/api/admin/quizzes/${quizId}/questions/from-bank`, { questionId, position: nextPosition, points: 1 }),
@@ -62,11 +73,43 @@ export function QuestionBankModal({ courseId, quizId, nextPosition, existingIds,
     finally { if (fileRef.current) fileRef.current.value = '' }
   }
 
-  const items = (bank.data ?? []).filter((q) => q.questionText.toLowerCase().includes(search.trim().toLowerCase()))
+  const items = (bank.data ?? []).filter((q) => {
+    const matchText = q.questionText.toLowerCase().includes(search.trim().toLowerCase())
+    const matchLo = !loFilter || q.learningOutcomeId === loFilter
+    const matchBloom = !bloomFilter || q.bloomLevel === bloomFilter
+    return matchText && matchLo && matchBloom
+  })
 
   return (
-    <Modal title="Ngân hàng câu hỏi của khóa" open onClose={onClose}>
-      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm câu hỏi..." className="mb-3 h-9 w-full rounded-md border border-slate-300 px-3 text-sm" />
+    <Modal title="Ngân hàng câu hỏi của khóa" open onClose={onClose} size="xl">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Tìm câu hỏi..."
+          className="h-9 rounded-md border border-slate-300 px-3 text-sm"
+        />
+        <select
+          value={loFilter}
+          onChange={(e) => setLoFilter(e.target.value)}
+          className="h-9 rounded-md border border-slate-300 px-2 text-sm"
+        >
+          <option value="">Tất cả chuẩn đầu ra (LO)</option>
+          {outcomesQuery.data?.map((lo) => (
+            <option key={lo.id} value={lo.id}>{lo.code} — {lo.title}</option>
+          ))}
+        </select>
+        <select
+          value={bloomFilter}
+          onChange={(e) => setBloomFilter(e.target.value as BloomLevel | '')}
+          className="h-9 rounded-md border border-slate-300 px-2 text-sm"
+        >
+          <option value="">Tất cả mức Bloom</option>
+          <option value="REMEMBER">Nhớ (REMEMBER)</option>
+          <option value="UNDERSTAND">Hiểu (UNDERSTAND)</option>
+          <option value="APPLY">Vận dụng (APPLY)</option>
+        </select>
+      </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Button size="sm" variant="secondary" onClick={() => exportBank('csv')}>Xuất CSV</Button>
         <Button size="sm" variant="secondary" onClick={() => exportBank('json')}>Xuất JSON</Button>
@@ -81,7 +124,15 @@ export function QuestionBankModal({ courseId, quizId, nextPosition, existingIds,
           const inQuiz = existingIds.includes(q.questionId)
           return (
             <div key={q.questionId} className="rounded-md border border-slate-100 p-3">
-              <p className="text-sm text-slate-800">{q.questionText}</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-sm text-slate-800">{q.questionText}</p>
+                {q.learningOutcomeCode && (
+                  <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
+                    {q.learningOutcomeCode}
+                  </span>
+                )}
+                {q.bloomLevel && <Badge status={q.bloomLevel} />}
+              </div>
               <p className="mt-0.5 text-xs text-slate-400">{q.questionType} · dùng trong {q.usedInQuizzes} quiz</p>
               <div className="mt-2 flex gap-2">
                 <Button size="sm" variant="secondary" disabled={inQuiz || add.isPending} onClick={() => add.mutate(q.questionId)}>{inQuiz ? 'Đã có trong quiz' : 'Thêm vào quiz'}</Button>
