@@ -80,6 +80,10 @@ public class LessonContent extends BaseEntity {
     private int versionNumber = 1;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "learning_outcome_id", nullable = true)
+    private LearningOutcome learningOutcome;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "created_by", nullable = true)
     private User createdBy;
 

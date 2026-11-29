@@ -37,6 +37,9 @@ public class LessonCompletionRule extends BaseEntity {
     @Column(name = "require_assignment", nullable = false)
     private boolean requireAssignment = false;
 
+    @Column(name = "require_doc_read", nullable = false)
+    private boolean requireDocRead = false;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

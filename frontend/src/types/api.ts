@@ -2,6 +2,12 @@ export type UserRole = 'STUDENT' | 'INSTRUCTOR' | 'ADMIN'
 export type AccountStatus = 'PENDING_VERIFICATION' | 'ACTIVE' | 'DORMANT' | 'DISABLED'
 export type CourseLifecycleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'DISABLED'
 export type LearningMode = 'FREE_NAVIGATION' | 'SEQUENTIAL'
+export type BloomLevel = 'REMEMBER' | 'UNDERSTAND' | 'APPLY'
+export type QuizType = 'PRE_TEST' | 'POST_TEST' | 'MINI_QUIZ' | 'MASS_EXAM'
+export type InviteCodeType = 'ENROLLMENT' | 'EXTENSION'
+export type ContentFlagTargetType = 'LESSON' | 'LESSON_CONTENT' | 'QUIZ' | 'ASSIGNMENT' | 'RUBRIC'
+export type ContentFlagCategory = 'CONTENT_ERROR' | 'RUBRIC_ISSUE' | 'BROKEN_MEDIA' | 'OTHER'
+export type ContentFlagStatus = 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'DISMISSED'
 
 export interface AuthResponse {
   accessToken: string
@@ -116,6 +122,7 @@ export interface CourseResponse {
   capacity: number | null
   startAt: string | null
   endAt: string | null
+  accessPeriodDays?: number | null
   learningMode: LearningMode
   feeAmount: number | null
   createdByEmail: string
@@ -176,6 +183,12 @@ export interface InviteCodeResponse {
   createdAt: string
   maxUses: number | null
   usedCount: number
+  codeType?: InviteCodeType
+  extensionDays?: number | null
+  batchId?: string | null
+  revokedAt?: string | null
+  revokedReason?: string | null
+  reissuedFromId?: string | null
 }
 
 export interface AdminUserResponse {
@@ -202,6 +215,7 @@ export interface LessonCompletionRuleResponse {
   minVideoPercentage: number
   requireQuiz: boolean
   requireAssignment: boolean
+  requireDocRead?: boolean
 }
 
 export interface AuditLogResponse {
@@ -241,6 +255,8 @@ export interface LessonResponse {
   description: string | null
   position: number
   required: boolean
+  learningOutcomeId?: string | null
+  learningOutcomeCode?: string | null
 }
 
 export type ContentType = 'TEXT' | 'LINK' | 'VIDEO' | 'PDF' | 'SLIDE' | 'DOCUMENT' | 'FILE'
@@ -261,6 +277,8 @@ export interface LessonContentResponse {
   position: number
   transcodeStatus: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED' | null
   vttFileName?: string | null
+  learningOutcomeId?: string | null
+  learningOutcomeCode?: string | null
 }
 
 export interface UploadUrlResponse {
@@ -290,6 +308,8 @@ export interface QuizResponse {
   locked: boolean
   questionCount: number
   randomQuestionCount: number | null
+  quizType?: QuizType
+  weightPercent?: number | null
 }
 
 export type QuestionType = 'TRUE_FALSE' | 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'KEYWORD_FILL' | 'ESSAY'
@@ -309,7 +329,12 @@ export interface QuizQuestionResponse {
   position: number
   points: number
   options: OptionResponse[]
+  learningOutcomeId?: string | null
+  learningOutcomeCode?: string | null
+  bloomLevel?: BloomLevel | null
 }
+
+export type QuestionResponse = QuizQuestionResponse
 
 export interface AssignmentResponse {
   id: string
@@ -326,6 +351,7 @@ export interface AssignmentResponse {
   createdByEmail: string | null
   createdAt: string
   blindGrading: boolean
+  weightPercent?: number | null
 }
 
 // ---- Student-facing ----
@@ -348,7 +374,7 @@ export interface StudentCourseResponse {
   instructors: string[]
 }
 
-export type EnrollmentStatus = 'ACTIVE' | 'COMPLETED' | 'WITHDRAWN' | 'REMOVED' | 'WAITLISTED'
+export type EnrollmentStatus = 'ACTIVE' | 'COMPLETED' | 'WITHDRAWN' | 'REMOVED' | 'WAITLISTED' | 'ARCHIVED_STATIC'
 
 export interface MyEnrollmentResponse {
   enrollmentId: string
@@ -360,6 +386,9 @@ export interface MyEnrollmentResponse {
   completedAt: string | null
   withdrawnAt: string | null
   removedAt: string | null
+  accessExpiresAt?: string | null
+  archivedAt?: string | null
+  effectivelyArchived?: boolean
 }
 
 export interface AdminEnrollmentResponse {
@@ -375,6 +404,9 @@ export interface AdminEnrollmentResponse {
   feeAmount: number | null
   totalPaid: number | null
   paymentStatus: PaymentStatus
+  accessExpiresAt?: string | null
+  archivedAt?: string | null
+  effectivelyArchived?: boolean
 }
 
 export type LessonProgressStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'
@@ -402,8 +434,14 @@ export interface OutlineLesson {
   progressStatus: LessonProgressStatus
   watchedPercent: number
   timeSpentSeconds: number
-  completionRequirement: { minimumTimeSeconds: number; minVideoPercentage: number | null; requireQuiz: boolean; requireAssignment: boolean } | null
+  completionRequirement: { minimumTimeSeconds: number; minVideoPercentage: number | null; requireQuiz: boolean; requireAssignment: boolean; requireDocRead?: boolean } | null
   contents: OutlineContent[]
+  learningOutcomeId?: string | null
+  learningOutcomeCode?: string | null
+  bloomLevel?: BloomLevel | null
+  watchedSeconds?: number
+  docReadAt?: string | null
+  fastTracked?: boolean
 }
 
 export interface OutlineModule {
@@ -421,6 +459,8 @@ export interface CourseOutlineResponse {
   readOnly: boolean
   learningMode: LearningMode
   modules: OutlineModule[]
+  accessExpiresAt?: string | null
+  effectivelyArchived?: boolean
 }
 
 export interface ViewUrlResponse {
@@ -623,6 +663,7 @@ export interface MessageResponse {
   content: string
   createdAt: string
   attachments: { id: string; fileName: string | null; fileType: string | null; fileSize: number | null; url: string }[]
+  videoTimestampSeconds?: number | null
 }
 
 export interface MyCertificateResponse {
@@ -772,6 +813,7 @@ export interface QuizAnalyticsResponse {
 export interface BankQuestionResponse {
   questionId: string; questionType: QuestionType; questionText: string; keywordAnswer: string | null
   options: OptionResponse[]; usedInQuizzes: number; createdAt: string
+  learningOutcomeId?: string | null; learningOutcomeCode?: string | null; bloomLevel?: BloomLevel | null
 }
 
 export type AttendanceStatus = 'PRESENT' | 'LATE' | 'EXCUSED' | 'ABSENT'
@@ -833,3 +875,114 @@ export interface AttemptReviewResponse {
 }
 export interface ContentHistoryEntry { action: 'CREATED' | 'UPDATED' | 'FILE_REPLACED'; version: number; changedAt: string; changedBy: string | null }
 export type NotificationPrefs = Record<'COURSE_UPDATES' | 'GRADING' | 'REMINDERS' | 'MESSAGES', boolean>
+
+// ---- Wave 2: Authoring, Learning Outcomes, Access Period & Content Flags ----
+
+export interface LearningOutcomeResponse {
+  id: string
+  courseId: string
+  code: string
+  title: string
+  description: string | null
+  bloomLevel: BloomLevel
+  position: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RubricCriterionResponse {
+  id: string
+  assignmentId: string
+  title: string
+  description: string | null
+  maxPoints: number
+  position: number
+  createdAt: string
+}
+
+export interface PublishValidationItem {
+  code: string
+  severity: 'ERROR' | 'WARNING'
+  message: string
+  targetType?: string | null
+  targetId?: string | null
+}
+
+export interface PublishValidationResponse {
+  valid: boolean
+  canPublish?: boolean
+  items: PublishValidationItem[]
+  errors?: PublishValidationItem[]
+  warnings?: PublishValidationItem[]
+}
+
+export interface ImportStructureRequest {
+  learningOutcomes?: {
+    code: string
+    title: string
+    description?: string | null
+    bloomLevel: BloomLevel
+    position?: number
+  }[]
+  modules: {
+    title: string
+    description?: string | null
+    position?: number
+    lessons: {
+      title: string
+      description?: string | null
+      position?: number
+      required?: boolean
+      learningOutcomeCode?: string | null
+    }[]
+  }[]
+}
+
+export interface ImportStructureResponse {
+  createdOutcomes: number
+  createdModules: number
+  createdLessons: number
+  skippedDuplicates?: number
+}
+
+export interface BatchInviteCodeRequest {
+  count: number
+  codeType: InviteCodeType
+  expiresAt?: string | null
+  maxUses?: number | null
+  extensionDays?: number | null
+}
+
+export interface BatchInviteCodeResponse {
+  batchId: string
+  count: number
+  codeType: InviteCodeType
+  codes: InviteCodeResponse[]
+}
+
+export interface ContentFlagResponse {
+  id: string
+  courseId: string
+  targetType: ContentFlagTargetType
+  targetId: string
+  reportedBy: string
+  reportedByEmail?: string | null
+  reportedByName?: string | null
+  category: ContentFlagCategory
+  description: string
+  status: ContentFlagStatus
+  resolvedBy: string | null
+  resolvedAt: string | null
+  resolutionNote: string | null
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StreamHeartbeatResponse {
+  active: boolean
+  ttlSeconds: number
+  archivedMonthlyWatchedSeconds?: number | null
+  archivedMonthlyLimitSeconds?: number | null
+  archivedQuotaWarning?: boolean
+}
