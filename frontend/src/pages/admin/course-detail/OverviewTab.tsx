@@ -452,83 +452,97 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
         </form>
       </Modal>
 
-      <Modal title="Sửa thông tin khóa học" open={editOpen} onClose={() => setEditOpen(false)}>
-        <form onSubmit={handleEditSubmit}>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Môn học</label>
-          <select
-            required
-            value={editSubjectId}
-            onChange={(e) => setEditSubjectId(e.target.value)}
-            className="mb-4 h-10 w-full rounded-md border border-slate-300 px-3 text-sm"
-          >
-            {subjectsQuery.data?.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Tên khóa học</label>
-          <Input required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className="mb-4" />
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Mô tả / giới thiệu</label>
-          <Input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} className="mb-4" />
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Sĩ số tối đa (tùy chọn)</label>
-          <Input type="number" min={1} value={editCapacity} onChange={(e) => setEditCapacity(e.target.value)} className="mb-4" />
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Chế độ học</label>
-          <select
-            value={editLearningMode}
-            onChange={(e) => setEditLearningMode(e.target.value as LearningMode)}
-            className="mb-4 h-10 w-full rounded-md border border-slate-300 px-3 text-sm"
-          >
-            <option value="FREE_NAVIGATION">Tự do (học bài bất kỳ thứ tự)</option>
-            <option value="SEQUENTIAL">Tuần tự (phải học theo thứ tự)</option>
-          </select>
-
-          <div className="mb-4 grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Bắt đầu (tùy chọn)</label>
-              <Input type="datetime-local" value={editStartAt} onChange={(e) => setEditStartAt(e.target.value)} />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Kết thúc (tùy chọn)</label>
-              <Input type="datetime-local" value={editEndAt} onChange={(e) => setEditEndAt(e.target.value)} />
-            </div>
-          </div>
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Học phí (VNĐ, tùy chọn)</label>
-          <Input
-            type="number"
-            min={0}
-            step={1000}
-            value={editFeeAmount}
-            onChange={(e) => setEditFeeAmount(e.target.value)}
-            className="mb-4"
-          />
-          <div className="mb-4 mt-4 rounded-md border border-slate-200 bg-slate-50 p-3">
-            <div className="mb-2 text-sm font-medium text-slate-700">Cách tính điểm tổng kết</div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs text-slate-600">Trọng số quiz (%) — bài tập chiếm phần còn lại</label>
-                <Input type="number" min={0} max={100} value={editQuizWeight} onChange={(e) => setEditQuizWeight(e.target.value)} />
+      <Modal title="Sửa thông tin khóa học" open={editOpen} onClose={() => setEditOpen(false)} size="wide">
+        <form onSubmit={handleEditSubmit} className="space-y-4">
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Thông tin cơ bản</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="edit-course-subject" className="mb-2 block text-sm font-medium text-slate-700">Môn học</label>
+                <select
+                  id="edit-course-subject"
+                  required
+                  value={editSubjectId}
+                  onChange={(e) => setEditSubjectId(e.target.value)}
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                >
+                  {subjectsQuery.data?.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-slate-600">Điểm đạt tối thiểu (%) — để trống = không yêu cầu</label>
-                <Input type="number" min={0} max={100} value={editPassing} onChange={(e) => setEditPassing(e.target.value)} />
+              <div className="min-w-0">
+                <label htmlFor="edit-course-title" className="mb-2 block text-sm font-medium text-slate-700">Tên khóa học</label>
+                <Input id="edit-course-title" required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className="h-11" />
+              </div>
+              <div className="min-w-0 sm:col-span-2">
+                <label htmlFor="edit-course-description" className="mb-2 block text-sm font-medium text-slate-700">Mô tả / giới thiệu</label>
+                <textarea
+                  id="edit-course-description"
+                  rows={3}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="min-h-28 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                />
+              </div>
+              <div className="min-w-0 sm:col-span-2">
+                <label htmlFor="edit-course-learning-mode" className="mb-2 block text-sm font-medium text-slate-700">Chế độ học</label>
+                <select
+                  id="edit-course-learning-mode"
+                  value={editLearningMode}
+                  onChange={(e) => setEditLearningMode(e.target.value as LearningMode)}
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                >
+                  <option value="FREE_NAVIGATION">Tự do (học bài bất kỳ thứ tự)</option>
+                  <option value="SEQUENTIAL">Tuần tự (phải học theo thứ tự)</option>
+                </select>
               </div>
             </div>
-            <p className="mt-2 text-xs text-slate-400">Chứng chỉ chỉ cấp khi học sinh tự hoàn thành khóa và đạt điểm này (Admin vẫn có thể hoàn thành thủ công).</p>
-          </div>
+          </section>
 
-          {editError && <p className="mb-4 text-sm text-red-600">{editError}</p>}
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Quy mô và thời gian</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="edit-course-capacity" className="mb-2 block text-sm font-medium text-slate-700">Sĩ số tối đa <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-capacity" type="number" min={1} value={editCapacity} onChange={(e) => setEditCapacity(e.target.value)} placeholder="Không giới hạn" className="h-11" />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-fee" className="mb-2 block text-sm font-medium text-slate-700">Học phí (VNĐ) <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-fee" type="number" min={0} step={1000} value={editFeeAmount} onChange={(e) => setEditFeeAmount(e.target.value)} placeholder="0 = Miễn phí" className="h-11" />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-start" className="mb-2 block text-sm font-medium text-slate-700">Khai giảng <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-start" type="datetime-local" value={editStartAt} onChange={(e) => setEditStartAt(e.target.value)} className="h-11 min-w-0" />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-end" className="mb-2 block text-sm font-medium text-slate-700">Kết thúc <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-end" type="datetime-local" value={editEndAt} onChange={(e) => setEditEndAt(e.target.value)} className="h-11 min-w-0" />
+              </div>
+            </div>
+          </section>
 
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setEditOpen(false)}>
-              Hủy
-            </Button>
-            <Button type="submit" disabled={editMutation.isPending}>
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Đánh giá kết quả</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="edit-course-quiz-weight" className="mb-2 block text-sm font-medium text-slate-700">Trọng số quiz (%)</label>
+                <Input id="edit-course-quiz-weight" type="number" min={0} max={100} value={editQuizWeight} onChange={(e) => setEditQuizWeight(e.target.value)} className="h-11" />
+                <p className="mt-2 text-xs leading-5 text-slate-500">Phần còn lại dành cho bài tập.</p>
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-passing" className="mb-2 block text-sm font-medium text-slate-700">Điểm đạt tối thiểu (%)</label>
+                <Input id="edit-course-passing" type="number" min={0} max={100} value={editPassing} onChange={(e) => setEditPassing(e.target.value)} placeholder="Để trống nếu không áp dụng" className="h-11" />
+              </div>
+            </div>
+            <p className="mt-4 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500">Chứng chỉ chỉ cấp khi học sinh tự hoàn thành khóa và đạt điểm này (Admin vẫn có thể hoàn thành thủ công).</p>
+          </section>
+
+          {editError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{editError}</p>}
+
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="secondary" onClick={() => setEditOpen(false)} className="w-full sm:w-auto">Hủy</Button>
+            <Button type="submit" disabled={editMutation.isPending} className="w-full sm:w-auto">
               {editMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
             </Button>
           </div>

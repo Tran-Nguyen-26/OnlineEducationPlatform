@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Ban, CircleCheck, KeyRound, Plus, Search } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
 import type { AccountStatus, AdminUserResponse, CreateTeacherResponse, PageResponse, ResetLinkResponse, UserRole } from '../../types/api'
 import { useAuth } from '../../auth/AuthContext'
@@ -84,7 +84,7 @@ export function UsersPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Người dùng</h1>
         <Button
           onClick={() => {
@@ -99,80 +99,114 @@ export function UsersPage() {
         </Button>
       </div>
 
-      <div className="mb-4 flex flex-wrap gap-3">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Tìm theo họ tên hoặc email..."
-          className="h-9 w-72 rounded-md border border-slate-300 px-3 text-sm"
-        />
-        <select
-          value={role}
-          onChange={(e) => { setRole(e.target.value as UserRole | ''); setPage(0) }}
-          className="h-9 rounded-md border border-slate-300 px-3 text-sm"
-        >
-          <option value="">Tất cả vai trò</option>
-          {(Object.keys(ROLE_LABEL) as UserRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-        </select>
-        <select
-          value={status}
-          onChange={(e) => { setStatus(e.target.value as AccountStatus | ''); setPage(0) }}
-          className="h-9 rounded-md border border-slate-300 px-3 text-sm"
-        >
-          <option value="">Tất cả trạng thái</option>
-          <option value="ACTIVE">Đang hoạt động</option>
-          <option value="DISABLED">Tạm ngưng</option>
-        </select>
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Tìm theo họ tên hoặc email..."
+            aria-label="Tìm người dùng"
+            className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-10 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:flex">
+          <select
+            value={role}
+            onChange={(e) => { setRole(e.target.value as UserRole | ''); setPage(0) }}
+            aria-label="Lọc theo vai trò"
+            className="h-10 min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 sm:min-w-40"
+          >
+            <option value="">Tất cả vai trò</option>
+            {(Object.keys(ROLE_LABEL) as UserRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          </select>
+          <select
+            value={status}
+            onChange={(e) => { setStatus(e.target.value as AccountStatus | ''); setPage(0) }}
+            aria-label="Lọc theo trạng thái"
+            className="h-10 min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 sm:min-w-44"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="ACTIVE">Đang hoạt động</option>
+            <option value="DISABLED">Tạm ngưng</option>
+          </select>
+        </div>
       </div>
 
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-slate-500">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <table className="w-full min-w-[760px] table-fixed text-left text-sm">
+          <colgroup>
+            <col className="w-[36%]" />
+            <col className="w-[14%]" />
+            <col className="w-[19%]" />
+            <col className="w-[16%]" />
+            <col className="w-[15%]" />
+          </colgroup>
+          <thead className="bg-slate-50 text-xs font-semibold tracking-wide text-slate-500 uppercase">
             <tr>
-              <th className="px-4 py-3 font-medium">Họ tên</th>
-              <th className="px-4 py-3 font-medium">Email</th>
-              <th className="px-4 py-3 font-medium">Vai trò</th>
-              <th className="px-4 py-3 font-medium">Trạng thái</th>
-              <th className="px-4 py-3 font-medium">Ngày tạo</th>
-              <th className="px-4 py-3" />
+              <th className="px-5 py-3">Người dùng</th>
+              <th className="px-4 py-3">Vai trò</th>
+              <th className="px-4 py-3">Trạng thái</th>
+              <th className="px-4 py-3">Ngày tạo</th>
+              <th className="px-4 py-3 text-right">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {usersQuery.isLoading && (
-              <tr><td className="px-4 py-6 text-slate-400" colSpan={6}>Đang tải...</td></tr>
+              <tr><td className="px-5 py-6 text-slate-400" colSpan={5}>Đang tải...</td></tr>
             )}
             {result?.items.map((user) => (
-              <tr key={user.id}>
-                <td className="px-4 py-3 font-medium text-slate-900">
-                  <Link to={`/admin/users/${user.id}`} className="hover:underline">{user.fullName ?? '—'}</Link>
+              <tr key={user.id} className="transition-colors hover:bg-slate-50/70">
+                <td className="px-5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-700">
+                      {(user.fullName ?? user.email).trim().charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <Link to={`/admin/users/${user.id}`} title={user.fullName ?? user.email} className="block truncate font-semibold text-slate-900 hover:text-indigo-600 hover:underline">
+                        {user.fullName ?? user.email}
+                      </Link>
+                      {user.fullName && <span title={user.email} className="mt-0.5 block truncate text-xs text-slate-500">{user.email}</span>}
+                    </div>
+                  </div>
                 </td>
-                <td className="px-4 py-3 text-slate-500">{user.email}</td>
-                <td className="px-4 py-3 text-slate-500">{ROLE_LABEL[user.role]}</td>
-                <td className="px-4 py-3"><Badge status={user.accountStatus} /></td>
-                <td className="px-4 py-3 text-slate-500">{new Date(user.createdAt).toLocaleDateString('vi-VN')}</td>
-                <td className="px-4 py-3 text-right">
-                  <div className="flex justify-end gap-2">
-                    <Button size="sm" variant="secondary" disabled={resetLinkMutation.isPending} onClick={() => resetLinkMutation.mutate(user)}>
-                      Tạo link đặt lại MK
-                    </Button>
+                <td className="px-4 py-3 text-slate-600">{ROLE_LABEL[user.role]}</td>
+                <td className="whitespace-nowrap px-4 py-3"><Badge status={user.accountStatus} /></td>
+                <td className="px-4 py-3 whitespace-nowrap text-slate-500">
+                  <time dateTime={user.createdAt}>{new Date(user.createdAt).toLocaleDateString('vi-VN')}</time>
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      title="Tạo link đặt lại mật khẩu"
+                      aria-label={`Tạo link đặt lại mật khẩu cho ${user.fullName ?? user.email}`}
+                      disabled={resetLinkMutation.isPending}
+                      onClick={() => resetLinkMutation.mutate(user)}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-indigo-600 transition hover:border-indigo-200 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <KeyRound size={17} aria-hidden="true" />
+                    </button>
                     {user.id !== currentUser?.id && (
-                      <Button
-                        size="sm"
-                        variant={user.accountStatus === 'ACTIVE' ? 'danger' : 'secondary'}
+                      <button
+                        type="button"
+                        title={user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'}
+                        aria-label={`${user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'} ${user.fullName ?? user.email}`}
                         disabled={toggleStatusMutation.isPending}
                         onClick={() => toggleStatusMutation.mutate({ id: user.id, newStatus: user.accountStatus === 'ACTIVE' ? 'DISABLED' : 'ACTIVE' })}
+                        className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 ${user.accountStatus === 'ACTIVE' ? 'text-rose-600 hover:border-rose-200 hover:bg-rose-50' : 'text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50'}`}
                       >
-                        {user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'}
-                      </Button>
+                        {user.accountStatus === 'ACTIVE' ? <Ban size={17} aria-hidden="true" /> : <CircleCheck size={17} aria-hidden="true" />}
+                      </button>
                     )}
                   </div>
                 </td>
               </tr>
             ))}
             {result?.items.length === 0 && (
-              <tr><td className="px-4 py-6 text-slate-400" colSpan={6}>Không có người dùng nào khớp bộ lọc.</td></tr>
+              <tr><td className="px-5 py-6 text-slate-400" colSpan={5}>Không có người dùng nào khớp bộ lọc.</td></tr>
             )}
           </tbody>
         </table>

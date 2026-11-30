@@ -164,19 +164,18 @@ export function CoursesPage() {
       </div>
 
       <Modal title="Tạo khóa học" open={open} onClose={() => setOpen(false)} size="wide">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <section>
-            <h3 className="text-sm font-semibold text-slate-900">Thông tin cơ bản</h3>
-            <p className="mt-1 mb-4 text-xs text-slate-500">Giúp học sinh nhận biết nội dung và môn học của khóa.</p>
-            <div className="grid gap-4 sm:grid-cols-2">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Thông tin cơ bản</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
               <div className="min-w-0">
-                <label htmlFor="create-course-subject" className="mb-1.5 block text-sm font-medium text-slate-700">Môn học</label>
+                <label htmlFor="create-course-subject" className="mb-2 block text-sm font-medium text-slate-700">Môn học</label>
                 <select
                   id="create-course-subject"
                   required
                   value={subjectId}
                   onChange={(e) => setSubjectId(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
                 >
                   {subjects?.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
@@ -184,64 +183,63 @@ export function CoursesPage() {
                 </select>
               </div>
               <div className="min-w-0">
-                <label htmlFor="create-course-title" className="mb-1.5 block text-sm font-medium text-slate-700">Tên khóa học</label>
-                <Input id="create-course-title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Lập trình Python cơ bản" />
+                <label htmlFor="create-course-title" className="mb-2 block text-sm font-medium text-slate-700">Tên khóa học</label>
+                <Input id="create-course-title" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Lập trình Python cơ bản" className="h-11" />
               </div>
               <div className="min-w-0 sm:col-span-2">
-                <label htmlFor="create-course-description" className="mb-1.5 block text-sm font-medium text-slate-700">Mô tả / giới thiệu</label>
+                <label htmlFor="create-course-description" className="mb-2 block text-sm font-medium text-slate-700">Mô tả / giới thiệu</label>
                 <textarea
                   id="create-course-description"
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Giới thiệu ngắn gọn mục tiêu và nội dung khóa học..."
-                  className="min-h-24 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                  className="min-h-28 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
                 />
               </div>
             </div>
           </section>
 
-          <section className="border-t border-slate-100 pt-5">
-            <h3 className="mb-4 text-sm font-semibold text-slate-900">Quy mô và thời gian</h3>
-            <div className="grid gap-4 sm:grid-cols-2">
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Quy mô và thời gian</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
               <div className="min-w-0">
-                <label htmlFor="create-course-capacity" className="mb-1.5 block text-sm font-medium text-slate-700">Sĩ số tối đa <span className="font-normal text-slate-400">(tùy chọn)</span></label>
-                <Input id="create-course-capacity" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="Không giới hạn" />
+                <label htmlFor="create-course-capacity" className="mb-2 block text-sm font-medium text-slate-700">Sĩ số tối đa <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="create-course-capacity" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="Không giới hạn" className="h-11" />
               </div>
               <div className="min-w-0">
-                <label htmlFor="create-course-fee" className="mb-1.5 block text-sm font-medium text-slate-700">Học phí (VNĐ) <span className="font-normal text-slate-400">(tùy chọn)</span></label>
-                <Input id="create-course-fee" type="number" min={0} step={1000} value={feeAmount} onChange={(e) => setFeeAmount(e.target.value)} placeholder="0 = Miễn phí" />
+                <label htmlFor="create-course-fee" className="mb-2 block text-sm font-medium text-slate-700">Học phí (VNĐ) <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="create-course-fee" type="number" min={0} step={1000} value={feeAmount} onChange={(e) => setFeeAmount(e.target.value)} placeholder="0 = Miễn phí" className="h-11" />
               </div>
               <div className="min-w-0">
-                <label htmlFor="create-course-start" className="mb-1.5 block text-sm font-medium text-slate-700">Khai giảng <span className="font-normal text-slate-400">(tùy chọn)</span></label>
-                <Input id="create-course-start" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} className="min-w-0" />
+                <label htmlFor="create-course-start" className="mb-2 block text-sm font-medium text-slate-700">Khai giảng <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="create-course-start" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} className="h-11 min-w-0" />
               </div>
               <div className="min-w-0">
-                <label htmlFor="create-course-end" className="mb-1.5 block text-sm font-medium text-slate-700">Kết thúc <span className="font-normal text-slate-400">(tùy chọn)</span></label>
-                <Input id="create-course-end" type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} className="min-w-0" />
+                <label htmlFor="create-course-end" className="mb-2 block text-sm font-medium text-slate-700">Kết thúc <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="create-course-end" type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} className="h-11 min-w-0" />
               </div>
             </div>
-            <p className="mt-3 rounded-xl bg-indigo-50 px-3 py-2 text-xs leading-5 text-indigo-700">Trước ngày khai giảng, học sinh có thể ghi danh nhưng chưa vào học. Sau ngày kết thúc, khóa học chuyển sang chế độ xem lại.</p>
           </section>
 
-          <section className="border-t border-slate-100 pt-5">
-            <h3 className="mb-4 text-sm font-semibold text-slate-900">Đánh giá kết quả</h3>
-            <div className="grid gap-4 sm:grid-cols-2">
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Đánh giá kết quả</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
               <div className="min-w-0">
-                <label htmlFor="create-course-quiz-weight" className="mb-1.5 block text-sm font-medium text-slate-700">Trọng số quiz (%)</label>
-                <Input id="create-course-quiz-weight" type="number" min={0} max={100} value={quizWeight} onChange={(e) => setQuizWeight(e.target.value)} />
-                <p className="mt-1.5 text-xs text-slate-500">Phần còn lại dành cho bài tập.</p>
+                <label htmlFor="create-course-quiz-weight" className="mb-2 block text-sm font-medium text-slate-700">Trọng số quiz (%)</label>
+                <Input id="create-course-quiz-weight" type="number" min={0} max={100} value={quizWeight} onChange={(e) => setQuizWeight(e.target.value)} className="h-11" />
+                <p className="mt-2 text-xs leading-5 text-slate-500">Phần còn lại dành cho bài tập.</p>
               </div>
               <div className="min-w-0">
-                <label htmlFor="create-course-passing" className="mb-1.5 block text-sm font-medium text-slate-700">Điểm đạt tối thiểu (%)</label>
-                <Input id="create-course-passing" type="number" min={0} max={100} value={passing} onChange={(e) => setPassing(e.target.value)} placeholder="Để trống nếu không áp dụng" />
+                <label htmlFor="create-course-passing" className="mb-2 block text-sm font-medium text-slate-700">Điểm đạt tối thiểu (%)</label>
+                <Input id="create-course-passing" type="number" min={0} max={100} value={passing} onChange={(e) => setPassing(e.target.value)} placeholder="Để trống nếu không áp dụng" className="h-11" />
               </div>
             </div>
           </section>
 
           {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
-          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)} className="w-full sm:w-auto">Hủy</Button>
             <Button type="submit" disabled={createMutation.isPending} className="w-full sm:w-auto">
               {createMutation.isPending ? 'Đang tạo...' : 'Tạo khóa học'}
