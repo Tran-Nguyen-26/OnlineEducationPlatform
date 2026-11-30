@@ -355,6 +355,83 @@ paths:
         - AI_RATE_LIMITED
         - AI_SERVICE_UNAVAILABLE
 
+  /courses/{courseId}/ai/conversations/{conversationId}/messages/stream:
+    post:
+      tags: [AI Tutor Messages]
+      operationId: streamAiTutorMessage
+      summary: Stream a grounded, idempotent chat turn (F7)
+      description: |
+        Planned F7 transport. Apply the same public authorization and
+        Idempotency-Key rules as sendAiTutorMessage. Events are start, zero or
+        more provisional delta, then exactly one terminal final or error.
+        Only final carries a committed ChatTurnResponse and validated citations.
+        After a disconnect, retry POST with the same key; no Last-Event-ID resume.
+        See docs/sse-contract.md for disconnect and replay rules.
+      x-implementation-status: planned
+      parameters:
+        - $ref: '#/components/parameters/CourseId'
+        - $ref: '#/components/parameters/ConversationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SendMessageRequest' }
+      responses:
+        '200':
+          description: SSE stream with a terminal final or error event
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: "event: start\ndata: {\"request_id\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"}\n\nevent: delta\ndata: {\"text\":\"Answer...\"}\n\nevent: final\ndata: {\"conversation_id\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"user_message\":{},\"assistant_message\":{}}\n\n"
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /internal/v1/ai/courses/{courseId}/conversations/{conversationId}/messages/stream:
+    post:
+      tags: [AI Tutor Internal Chat]
+      operationId: streamPrivateAiTutorMessage
+      summary: Stream the signed, lesson-scoped chat turn to Spring (F7)
+      description: |
+        Planned private counterpart. Require an ai:student assertion bound to
+        this course and request ID. The body includes the Spring-computed
+        readable_lesson_ids matching the signed digest. Events and terminal
+        semantics match the public route. Never trust client identity headers.
+      x-implementation-status: planned
+      parameters:
+        - $ref: '#/components/parameters/CourseId'
+        - $ref: '#/components/parameters/ConversationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message, readable_lesson_ids]
+              properties:
+                message: { type: string, minLength: 1, maxLength: 4000 }
+                readable_lesson_ids:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Same SSE event stream as the public route
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /internal/v1/ai/index-jobs:
     post:
       tags: [AI Tutor Internal Indexing]

@@ -2,6 +2,7 @@
 
 ## Continuation — 30/11/2026
 
+- F7 SSE public/private contract now specifies POST paths, start/delta/final/error frames, provisional text, committed final citations, disconnects and same-key retry/replay. OpenAPI parsed with both operation IDs. No streaming implementation is claimed yet.
 - Added a 75-second outbound budget for JSON chat inside the existing Spring/gateway timeouts. M2/provider HTTP calls use remaining time; a new answer is not committed once the budget has expired. Provider timeout, network and 5xx failures get at most one short retry; 429 and other rejections do not. The N2 aggregate deadline item remains open because synchronous PostgreSQL work does not yet have a hard total cutoff.
 - Added a ten-case source-document prompt-injection probe with real Groq. The original prompt emitted attacker markers in two cited answers; the revised instruction produced ten factual cited answers with zero emitted markers and zero provider errors on the same synthetic cases. See `evaluation/SOURCE_INJECTION_REVIEW.md`. This does not cover the full public ingest/retrieval path or a separate holdout.
 - Full M7 suite passed 147 tests with no skips on disposable PostgreSQL/pgvector and RabbitMQ. The containers were stopped afterward. Automatic tool review rejected removal of the verified `E:\Caches\OnlineEducationPlatform\ai-tutor-test-postgres-1130` test-data directory, so it remains on E.
