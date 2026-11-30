@@ -9,6 +9,8 @@ from typing import Literal, Protocol
 
 import httpx
 
+from oep_ai_tutor.provider_http import provider_post
+
 
 class GenerationProviderError(RuntimeError):
     """A provider did not return a complete, usable answer."""
@@ -74,7 +76,7 @@ class _HttpGenerationProvider:
 
     def _post(self, url: str, body: dict, *, headers: dict[str, str]) -> dict:
         try:
-            response = self.client.post(url, json=body, headers=headers)
+            response = provider_post(self.client, url, body=body, headers=headers)
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPStatusError as exc:

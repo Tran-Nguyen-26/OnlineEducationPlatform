@@ -14,6 +14,8 @@ from typing import Protocol
 
 import httpx
 
+from oep_ai_tutor.provider_http import provider_post
+
 
 class EmbeddingProviderError(RuntimeError):
     """A provider failed or returned vectors unsafe to store or search."""
@@ -87,7 +89,7 @@ class _HttpEmbeddingProvider:
 
     def _post(self, url: str, body: dict, *, headers: dict[str, str]) -> dict:
         try:
-            response = self.client.post(url, json=body, headers=headers)
+            response = provider_post(self.client, url, body=body, headers=headers)
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPStatusError as exc:
