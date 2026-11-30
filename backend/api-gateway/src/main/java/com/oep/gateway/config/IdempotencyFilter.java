@@ -30,6 +30,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 /**
  * Idempotency for state-changing calls. A client sends a unique {@code Idempotency-Key}; repeating the same request
@@ -49,6 +50,10 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
     private static final Duration LOCK_TTL = Duration.ofSeconds(60);
     private static final Duration RESULT_TTL = Duration.ofHours(24);
     private static final int MAX_BODY = 1024 * 1024;
+    // M7 owns durable chat idempotency and rechecks access on every replay.
+    // Gateway response caching would buffer SSE and bypass those checks.
+    private static final Pattern AI_TUTOR_SEND = Pattern.compile(
+            "^/api/courses/[^/]+/ai/conversations/[^/]+/messages(?:/stream)?$");
 
     private final ReactiveStringRedisTemplate redis;
 
@@ -61,7 +66,8 @@ public class IdempotencyFilter implements GlobalFilter, Ordered {
         ServerHttpRequest req = exchange.getRequest();
         String idemKey = req.getHeaders().getFirst("Idempotency-Key");
         String path = req.getURI().getPath();
-        if (idemKey == null || !MUTATING.contains(req.getMethod()) || !path.startsWith("/api/")) {
+        if (idemKey == null || !MUTATING.contains(req.getMethod()) || !path.startsWith("/api/")
+                || AI_TUTOR_SEND.matcher(path).matches()) {
             return chain.filter(exchange);
         }
         if (idemKey.length() < 8 || idemKey.length() > 128) {
