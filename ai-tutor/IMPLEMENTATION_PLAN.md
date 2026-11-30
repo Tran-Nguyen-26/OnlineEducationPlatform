@@ -152,6 +152,7 @@ These targets are retained for a separate milestone; none is claimed met by the 
 ### N4. P5 AI Engineering report
 
 - [ ] Produce the four required report sections, at least three measured evidence tables/logs, and team review by two members; keep the report within 15 pages.
+  - [x] Draft `P5_AI_ENGINEERING_REPORT.md` with four sections covering architecture, answer quality, performance/reliability/security, and token-volume/operating decisions. It has four measured tables, 16 checked local evidence links and about 1,243 words. The report explicitly keeps missed targets and small samples visible. Two actual team reviews and final pagination in the submission format remain open.
 
 ## Engineering contracts to finalize before cross-service integration
 
