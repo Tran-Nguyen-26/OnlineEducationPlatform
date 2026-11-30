@@ -64,11 +64,18 @@ export function SessionsPanel({ courseId, staff }: { courseId: string; staff: bo
   return (
     <div className="space-y-6">
       <div>
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm text-slate-500">{staff ? 'Lịch các buổi học của khóa. Tạo buổi học sẽ gửi thông báo cho học sinh đang học.' : 'Lịch các buổi học và trạng thái điểm danh của bạn.'}</p>
-          {staff && <Button size="sm" onClick={() => { setError(null); setCreateOpen(true) }}>Thêm buổi học</Button>}
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm leading-6 text-slate-600">{staff ? 'Lịch các buổi học của khóa. Tạo buổi học sẽ gửi thông báo cho học sinh đang học.' : 'Lịch các buổi học và trạng thái điểm danh của bạn.'}</p>
+          {staff && <Button size="sm" className="self-start sm:shrink-0" onClick={() => { setError(null); setCreateOpen(true) }}>Thêm buổi học</Button>}
         </div>
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        {sessions.isLoading && <p role="status" className="surface p-6 text-sm text-slate-600">Đang tải lịch học...</p>}
+        {sessions.isError && (
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+            Không thể tải lịch học: {getApiErrorMessage(sessions.error)}
+            <Button type="button" variant="secondary" size="sm" className="mt-3 flex" onClick={() => void sessions.refetch()}>Thử lại</Button>
+          </div>
+        )}
+        {sessions.data && <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-500"><tr>
               <th className="px-4 py-3 font-medium">Buổi học</th><th className="px-4 py-3 font-medium">Thời gian</th><th className="px-4 py-3 font-medium">Địa điểm</th>
@@ -97,16 +104,23 @@ export function SessionsPanel({ courseId, staff }: { courseId: string; staff: bo
               {sessions.data?.length === 0 && <tr><td className="px-4 py-6 text-slate-400" colSpan={staff ? 5 : 4}>Chưa có buổi học nào được lên lịch.</td></tr>}
             </tbody>
           </table>
-        </div>
+        </div>}
       </div>
 
       {staff && (
         <div>
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-slate-700">Chuyên cần theo học sinh</h3>
             <Button size="sm" variant="secondary" onClick={exportSummary} disabled={!summary.data?.length}>Xuất CSV</Button>
           </div>
-          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+          {summary.isLoading && <p role="status" className="surface p-6 text-sm text-slate-600">Đang tải chuyên cần...</p>}
+          {summary.isError && (
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+              Không thể tải chuyên cần: {getApiErrorMessage(summary.error)}
+              <Button type="button" variant="secondary" size="sm" className="mt-3 flex" onClick={() => void summary.refetch()}>Thử lại</Button>
+            </div>
+          )}
+          {summary.data && <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-500"><tr>
                 <th className="px-4 py-3 font-medium">Học sinh</th><th className="px-4 py-3 font-medium">Đã điểm danh</th><th className="px-4 py-3 font-medium">Có mặt</th>
@@ -124,7 +138,7 @@ export function SessionsPanel({ courseId, staff }: { courseId: string; staff: bo
                 {summary.data?.length === 0 && <tr><td className="px-4 py-6 text-slate-400" colSpan={7}>Chưa có học sinh.</td></tr>}
               </tbody>
             </table>
-          </div>
+          </div>}
           <p className="mt-1 text-xs text-slate-400">Chuyên cần = (có mặt + muộn + có phép) / số buổi đã điểm danh. Dưới 80% hoặc vắng từ 3 buổi được tô đỏ.</p>
         </div>
       )}
