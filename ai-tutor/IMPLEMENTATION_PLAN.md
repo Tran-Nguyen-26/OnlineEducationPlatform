@@ -146,6 +146,7 @@ These targets are retained for a separate milestone; none is claimed met by the 
 ### N3. Cost, retention and provider migration
 
 - [ ] Measure p50/p95 latency, token use, cost per 1,000 questions and indexing cost for 100 documents. Forecast 100/500/1,000 students and demonstrate ≥20% input-token or per-question cost reduction from a measured baseline.
+  - [x] Summarize nine provider-reported usage records from the ten-case strict-prompt probe and add a rate-parameterized 100/500/1,000-student volume forecast. Mean input/output usage was 2,723.7/357.8 tokens per completed probe call; the cost calculator tests passed 2/2. See `evaluation/COST_BASELINE.md`. This is a candidate-prompt probe, not a production chat/indexing cost baseline; verified provider rates, 100-document indexing, full cost and 20% savings remain open.
 - [ ] Agree on retention/deletion and backup-purge periods; implement scheduled purge, spend alerts and provider/model migration plus re-embedding procedures.
 
 ### N4. P5 AI Engineering report
