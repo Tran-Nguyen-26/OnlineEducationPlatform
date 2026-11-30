@@ -3,19 +3,18 @@ info:
   title: Online Education Platform — M7 AI Tutor API
   version: 0.1.0
   description: |
-    REVIEW DRAFT (updated 2026-11-20). The external Spring Boot proxy routes,
-    internal assertion verifier and issuer are implemented; private Python
-    send/index handlers and vector storage are pending; private
-    status/conversation/history handlers are implemented. The initial M7 relational
-    migration is implemented. Public error examples
-    below still need alignment with Spring's live ProblemDetail envelope.
+    Implementation contract (updated 2026-11-30). Spring owns public authorization
+    and proxies to private FastAPI handlers. Completed JSON chat and SSE chat,
+    indexing, status, conversation history, vector storage and M7 migrations are
+    implemented. Public error examples below still need alignment with Spring's
+    live ProblemDetail envelope.
 
     Functional phase: course-grounded RAG, own conversation history, citation,
     abstention and course-based authorization. Frontend calls Spring Boot;
     FastAPI is a separately deployed private Python service called by Spring.
-    This draft describes the agreed first-release completed JSON chat turn;
-    SSE is retained as a later functional enhancement. Non-functional
-    performance/cost targets are tracked later.
+    JSON chat remains available; SSE adds provisional text and a terminal
+    committed, citation-validated result. Non-functional performance/cost
+    targets are tracked separately.
     No general/open-domain answer mode, video transcription or AI Agent in MVP.
 
     Student access requires PUBLISHED course and ACTIVE M3 enrollment.
@@ -41,8 +40,8 @@ info:
     generation_provider: 'INITIAL CONFIGURATION: Groq openai/gpt-oss-120b; Groq, OpenAI and Gemini adapters behind a provider-neutral interface'
     embedding_provider: 'AGREED INITIAL CONFIGURATION: Jina jina-embeddings-v5-text-small, 1024 dimensions, query/passage task modes; Jina, OpenAI and Gemini adapters selected by configuration'
     vector_store: 'AGREED: pgvector temporary default; pgvector and Pinecone adapters behind VectorStore, selected by configuration; embedding spaces are recorded and indexed separately; switching stores requires vector migration/re-indexing'
-    spring_python_api: 'DRAFT: private route mapping in docs/java-python-api.md; Python student assertion verifier and Java issuer implemented, authorized proxy and private chat handlers pending'
-    chat_transport: 'AGREED: completed JSON response first; SSE retained as a later functional enhancement'
+    spring_python_api: 'IMPLEMENTED: signed private route mapping in docs/java-python-api.md, including SSE chat transport'
+    chat_transport: 'IMPLEMENTED: completed JSON and POST text/event-stream with a committed final event'
     access_guardrails: 'AGREED: Student-only M7; block chat/history during IN_PROGRESS quiz in same course; retrieve eligible AVAILABLE content in authorized PUBLISHED course; no per-lesson AI switch'
     general_assistant: 'OUT OF SCOPE for initial MVP; no ungrounded response fallback'
     content_deletion: 'AGREED: M2 makes source unavailable, waits for synchronous M7 deactivation acknowledgement, then finalizes; retry if M7 is unavailable'
@@ -361,13 +360,13 @@ paths:
       operationId: streamAiTutorMessage
       summary: Stream a grounded, idempotent chat turn (F7)
       description: |
-        Planned F7 transport. Apply the same public authorization and
+        F7 transport. Apply the same public authorization and
         Idempotency-Key rules as sendAiTutorMessage. Events are start, zero or
         more provisional delta, then exactly one terminal final or error.
         Only final carries a committed ChatTurnResponse and validated citations.
         After a disconnect, retry POST with the same key; no Last-Event-ID resume.
         See docs/sse-contract.md for disconnect and replay rules.
-      x-implementation-status: planned
+      x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/CourseId'
         - $ref: '#/components/parameters/ConversationId'
@@ -398,11 +397,11 @@ paths:
       operationId: streamPrivateAiTutorMessage
       summary: Stream the signed, lesson-scoped chat turn to Spring (F7)
       description: |
-        Planned private counterpart. Require an ai:student assertion bound to
+        Private counterpart. Require an ai:student assertion bound to
         this course and request ID. The body includes the Spring-computed
         readable_lesson_ids matching the signed digest. Events and terminal
         semantics match the public route. Never trust client identity headers.
-      x-implementation-status: planned
+      x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/CourseId'
         - $ref: '#/components/parameters/ConversationId'

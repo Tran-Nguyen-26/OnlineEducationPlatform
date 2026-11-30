@@ -10,7 +10,7 @@ from typing import Iterator, Literal, Protocol
 
 import httpx
 
-from oep_ai_tutor.provider_http import provider_post
+from oep_ai_tutor.provider_http import DeadlineClient, provider_post
 
 
 class GenerationProviderError(RuntimeError):
@@ -130,6 +130,8 @@ class _HttpGenerationProvider:
             with self.client.stream("POST", url, json=body, headers=headers) as response:
                 response.raise_for_status()
                 for event in _stream_events(response):
+                    if isinstance(self.client, DeadlineClient):
+                        self.client.remaining()
                     yield event
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code

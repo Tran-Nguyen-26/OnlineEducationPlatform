@@ -50,6 +50,9 @@ def test_expired_deadline_prevents_network_call() -> None:
                             lambda request: pytest.fail("Network call after deadline"))) as client:
         with pytest.raises(httpx.TimeoutException):
             client.get("https://example.test/source")
+        with pytest.raises(httpx.TimeoutException):
+            with client.stream("POST", "https://example.test/generation"):
+                pytest.fail("Stream opened after deadline")
 
 
 def test_non_chat_client_does_not_retry() -> None:

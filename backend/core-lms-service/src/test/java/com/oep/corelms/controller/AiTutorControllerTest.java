@@ -6,6 +6,7 @@ import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.UUID;
@@ -58,5 +59,26 @@ class AiTutorControllerTest {
                 controller.list(student, courseId, null, 0, 20));
         assertEquals(ErrorCode.VALIDATION_FAILED, badPage.getCode());
         verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void streamDerivesIdentityAndRejectsClientSuppliedScope() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        UUID key = UUID.randomUUID();
+        StreamingResponseBody body = output -> output.write("event: final\n\n".getBytes());
+        when(proxy.streamMessage(eq(userId), eq("STUDENT"), eq(courseId), eq(requestId),
+                eq(conversationId), eq(key), eq("Question")))
+                .thenReturn(ResponseEntity.ok(body));
+
+        assertEquals(200, controller.stream(student, courseId, conversationId,
+                requestId.toString(), key.toString(),
+                mapper.readTree("{\"message\":\"Question\"}")).getStatusCode().value());
+        verify(proxy).streamMessage(userId, "STUDENT", courseId, requestId,
+                conversationId, key, "Question");
+
+        BusinessException invalid = assertThrows(BusinessException.class, () -> controller.stream(
+                student, courseId, conversationId, requestId.toString(), key.toString(),
+                mapper.readTree("{\"message\":\"Question\",\"readable_lesson_ids\":[]}")));
+        assertEquals(ErrorCode.VALIDATION_FAILED, invalid.getCode());
     }
 }

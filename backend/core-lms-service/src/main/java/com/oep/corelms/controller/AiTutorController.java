@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.UUID;
 
@@ -102,6 +103,27 @@ public class AiTutorController {
             throw invalid("Idempotency-Key must be a UUID v4");
         }
         return proxy.sendMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
+                conversationId, key, body.get("message").asText());
+    }
+
+    @PostMapping(value = "/conversations/{conversationId}/messages/stream",
+            produces = "text/event-stream")
+    public ResponseEntity<StreamingResponseBody> stream(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
+            @PathVariable UUID conversationId,
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestBody JsonNode body) {
+        requireObject(body, "message");
+        if (!body.has("message") || !body.get("message").isTextual()
+                || body.get("message").asText().isBlank() || body.get("message").asText().length() > 4000) {
+            throw invalid("message must contain 1 to 4000 characters");
+        }
+        UUID key = parseUuid(idempotencyKey, "Idempotency-Key");
+        if (key.version() != 4) {
+            throw invalid("Idempotency-Key must be a UUID v4");
+        }
+        return proxy.streamMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
                 conversationId, key, body.get("message").asText());
     }
 

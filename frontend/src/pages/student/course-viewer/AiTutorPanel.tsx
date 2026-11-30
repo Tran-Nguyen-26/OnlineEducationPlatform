@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Loader2, MessageSquarePlus, Send, Trash2 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
+import { streamAiTutorTurn } from '../../../lib/aiTutorStream'
 
 type Citation = {
   chunk_id: string
@@ -51,6 +52,10 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [retry, setRetry] = useState<{ text: string; key: string; conversationId: string } | null>(null)
+  const [provisional, setProvisional] = useState('')
+  const activeStream = useRef<AbortController | null>(null)
+
+  useEffect(() => () => activeStream.current?.abort(), [])
 
   const status = useQuery({
     queryKey: ['ai-tutor', courseId, 'status'],
@@ -85,17 +90,22 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
       }
       const key = retry?.text === text && retry.conversationId === target ? retry.key : crypto.randomUUID()
       setRetry({ text, key, conversationId: target })
-      await apiClient.post(`${root}/conversations/${target}/messages`, { message: text }, {
-        headers: { 'Idempotency-Key': key },
-      })
+      const controller = new AbortController()
+      activeStream.current = controller
+      setProvisional('')
+      await streamAiTutorTurn(`${root}/conversations/${target}/messages/stream`, text, key,
+        (part) => setProvisional((current) => current + part), controller.signal)
       setDraft('')
       setRetry(null)
+      setProvisional('')
       await queryClient.invalidateQueries({ queryKey: ['ai-tutor', courseId, 'messages', target] })
       await queryClient.invalidateQueries({ queryKey: ['ai-tutor', courseId, 'conversations'] })
       await queryClient.invalidateQueries({ queryKey: ['ai-tutor', courseId, 'status'] })
     } catch (cause) {
-      setError(getApiErrorMessage(cause))
+      setProvisional('')
+      setError(cause instanceof Error ? cause.message : getApiErrorMessage(cause))
     } finally {
+      activeStream.current = null
       setSending(false)
     }
   }
@@ -124,7 +134,7 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
             <h2 className="text-xl font-semibold text-slate-900">AI Tutor</h2>
             <p className="mt-1 text-sm text-slate-600">Hỏi đáp dựa trên tài liệu của khóa học, kèm nguồn trích dẫn.</p>
           </div>
-          <button type="button" onClick={() => { setConversationId(null); setDraft(''); setRetry(null); setError(null) }}
+          <button type="button" onClick={() => { activeStream.current?.abort(); setConversationId(null); setDraft(''); setRetry(null); setProvisional(''); setError(null) }}
             className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50">
             <MessageSquarePlus size={16} /> Cuộc trò chuyện mới
           </button>
@@ -187,6 +197,10 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
                 </div>}
               </article>
             ))}
+            {sending && provisional && <article className="max-w-[92%] rounded-xl border border-dashed border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-slate-700">
+              <p className="mb-2 text-xs font-medium text-indigo-700">Đang tạo câu trả lời; chưa kiểm chứng nguồn</p>
+              <p className="whitespace-pre-wrap break-words">{provisional}</p>
+            </article>}
           </div>
           <div className="border-t border-slate-100 p-4">
             {error && <p className="mb-2 text-sm text-rose-700" role="alert">{error}</p>}

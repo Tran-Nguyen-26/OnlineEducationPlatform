@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
+from collections.abc import Iterator
 
 import httpx
 
@@ -26,6 +28,14 @@ class DeadlineClient(httpx.Client):
         kwargs["timeout"] = min(float(timeout) if isinstance(timeout, (int, float))
                                 else 30.0, limit)
         return super().request(method, url, **kwargs)
+
+    @contextmanager
+    def stream(self, method: str, url: str | httpx.URL, **kwargs) -> Iterator[httpx.Response]:
+        timeout = kwargs.get("timeout")
+        kwargs["timeout"] = min(float(timeout) if isinstance(timeout, (int, float))
+                                else 30.0, self.remaining())
+        with super().stream(method, url, **kwargs) as response:
+            yield response
 
 
 def provider_post(client: httpx.Client, url: str, *, body: dict,

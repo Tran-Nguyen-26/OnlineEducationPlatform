@@ -16,8 +16,15 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,20 +39,31 @@ public class AiTutorProxyService {
     private final AiTutorAssertionIssuer issuer;
     private final RestClient client;
     private final ObjectMapper mapper;
+    private final String baseUrl;
+    private final HttpClient streamClient;
 
     @Autowired
     public AiTutorProxyService(AiTutorAccessPolicy accessPolicy, AiTutorAssertionIssuer issuer,
                                RestClient.Builder builder, ObjectMapper mapper,
                                @Value("${oep.ai-tutor.base-url:}") String baseUrl) {
-        this(accessPolicy, issuer, configuredClient(builder, baseUrl), mapper);
+        this(accessPolicy, issuer, configuredClient(builder, baseUrl), mapper,
+                baseUrl, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
     }
 
     AiTutorProxyService(AiTutorAccessPolicy accessPolicy, AiTutorAssertionIssuer issuer,
                         RestClient client, ObjectMapper mapper) {
+        this(accessPolicy, issuer, client, mapper, "", null);
+    }
+
+    AiTutorProxyService(AiTutorAccessPolicy accessPolicy, AiTutorAssertionIssuer issuer,
+                        RestClient client, ObjectMapper mapper, String baseUrl,
+                        HttpClient streamClient) {
         this.accessPolicy = accessPolicy;
         this.issuer = issuer;
         this.mapper = mapper;
         this.client = client;
+        this.baseUrl = baseUrl;
+        this.streamClient = streamClient;
     }
 
     private static RestClient configuredClient(RestClient.Builder builder, String baseUrl) {
@@ -103,6 +121,58 @@ public class AiTutorProxyService {
         return execute(courseId, requestId, HttpMethod.POST,
                 "conversations/" + conversationId + "/messages",
                 Map.of("message", message, "readable_lesson_ids", lessonIds), idempotencyKey, assertion);
+    }
+
+    public ResponseEntity<StreamingResponseBody> streamMessage(
+            UUID userId, String role, UUID courseId, UUID requestId,
+            UUID conversationId, UUID idempotencyKey, String message) {
+        AiTutorAccessPolicy.AuthorizedLessonScope scope =
+                accessPolicy.requireAuthorizedLessonScope(userId, role, courseId);
+        List<UUID> lessonIds = scope.lessonIds();
+        String assertion = issuer.issueStudentWithLessonScope(userId, courseId, requestId, lessonIds);
+        if (streamClient == null || baseUrl.isBlank()) {
+            throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
+        }
+        try {
+            byte[] body = mapper.writeValueAsBytes(
+                    Map.of("message", message, "readable_lesson_ids", lessonIds));
+            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + ROOT + courseId
+                            + "/conversations/" + conversationId + "/messages/stream"))
+                    .timeout(Duration.ofSeconds(90))
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + assertion)
+                    .header("X-Request-Id", requestId.toString())
+                    .header("Idempotency-Key", idempotencyKey.toString())
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .header(HttpHeaders.ACCEPT, MediaType.TEXT_EVENT_STREAM_VALUE)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+            HttpResponse<InputStream> response = streamClient.send(
+                    request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() != 200) {
+                try (InputStream input = response.body()) {
+                    throw mappedError(new Downstream(response.statusCode(), input.readAllBytes()));
+                }
+            }
+            String contentType = response.headers().firstValue(HttpHeaders.CONTENT_TYPE).orElse("");
+            if (!contentType.startsWith(MediaType.TEXT_EVENT_STREAM_VALUE)) {
+                response.body().close();
+                throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
+            }
+            StreamingResponseBody stream = output -> {
+                try (InputStream input = response.body()) {
+                    input.transferTo(output);
+                    output.flush();
+                }
+            };
+            return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM)
+                    .header(HttpHeaders.CACHE_CONTROL, "no-cache")
+                    .header("X-Accel-Buffering", "no")
+                    .header("X-Request-Id", requestId.toString()).body(stream);
+        } catch (IOException ex) {
+            throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
+        }
     }
 
     private ResponseEntity<byte[]> forward(UUID userId, String role, UUID courseId, UUID requestId,
