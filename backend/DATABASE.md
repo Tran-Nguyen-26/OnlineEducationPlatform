@@ -293,3 +293,23 @@ Wave 3 giữ nguyên bất biến `V1–V9` và bổ sung `V10__wave3_exam_essay
 | `assignment_submissions` | Thêm `claimed_by` (FK `users`), `claimed_at`, `claim_expires_at`, `lock_token` (`uuid`) + index `idx_assignment_submissions_status_claim_expires(status, claim_expires_at)`; `AssignmentStatus` thêm `CLAIMED`. | Khóa chấm bài nguyên tử 30 phút bền vững trên `DS-01` (hỗ trợ gia hạn 5m không tăng `@Version` và thu hồi tự động qua `ClaimExpiryScheduler`). |
 | `assignment_grade_rubric_scores` *(mới)* | `id`, `grade_id` (FK `assignment_grades` `ON DELETE CASCADE`), `criterion_id` (FK `assignment_rubric_criteria` `ON DELETE SET NULL`), `criterion_title`, `max_points`, `awarded_points`, `comment`, `position` + index `idx_grade_rubric_scores_grade(grade_id, position)`. | Snapshot điểm từng tiêu chí Rubric tại thời điểm chấm (bền vững ngay cả khi Admin sửa tiêu chí về sau). |
 | `submission_files` | Thêm `extracted_word_count` (`integer`), `extracted_char_count` (`integer`). | Lưu số từ Unicode & số ký tự đọc được sau khi kiểm tra PDFBox / DOCX text-searchable (`>= 50` từ & `>= 300` ký tự). |
+
+## 11. Bổ sung Wave 4 (`V11__wave4_ai_badges_analytics.sql` & `oep_ai V4__wave4_socratic_finops_timestamps.sql`)
+
+Wave 4 giữ nguyên bất biến `V1–V10` (`oep`) và `V1–V3` (`oep_ai`), bổ sung:
+
+### 11.1 Primary DB `oep` (`V11__wave4_ai_badges_analytics.sql`)
+
+| Bảng | Thay đổi trong V11 | Mục đích |
+|---|---|---|
+| `course_surveys` *(mới)* | `id`, `enrollment_id` (UNIQUE FK `enrollments` `ON DELETE CASCADE`), `course_id` (FK `courses`), `student_id` (FK `users`), `csat_score` (`1..5`), `nps_score` (`0..10`), `comment`, `submitted_at` + index `idx_course_surveys_course_submitted(course_id, submitted_at DESC)`. | Khảo sát CSAT/NPS cuối khóa gắn với hoàn thành khóa học & thống kê Admin/GV. |
+| `ai_mistake_explanations` *(mới)* | `id`, `course_id`, `question_id`, `selected_option_id`, `prompt_version` (default `'v1'`), `explanation`, `source` (`AI_GENERATED`/`ADMIN_EDITED`), `hit_count`, `input_tokens`, `output_tokens`, `model`, `created_at`, `updated_at` + `UNIQUE(question_id, selected_option_id, prompt_version)` + index `idx_ai_mistake_course_updated(course_id, updated_at DESC)`. | Cache giải thích lỗi sai (phục vụ `<50ms` cho cả `ACTIVE` & `ARCHIVED_STATIC` và kể cả khi bật `system:exam-panic`). |
+| `certificates` | Thêm `final_percent` (`numeric(5,2)`), `open_badge_json` (`jsonb`), `open_badge_jwt` (`text`), `badge_kid` (`varchar(128)`), `revoked_at` (`timestamptz`), `revocation_reason` (`varchar(500)`). | Lưu Open Badges 3.0 / W3C VC v2 JSON-LD + chữ ký RS256 JWS (`vc+jwt`), điểm tổng kết & trạng thái thu hồi chứng chỉ. |
+
+### 11.2 AI Vector DB `oep_ai` (`V4__wave4_socratic_finops_timestamps.sql`)
+
+| Bảng (`ai_tutor.*`) | Thay đổi trong `oep_ai V4` | Mục đích |
+|---|---|---|
+| `ai_messages` | Mở rộng `ai_messages_role_status` thêm `'FALLBACK'`; thêm `input_tokens`, `output_tokens`, `model`, `latency_ms`, `prompt_version`, `ephemeral_session_hash`, `video_timestamp_seconds` + partial index `idx_ai_messages_created_finops(created_at DESC) WHERE role = 'ASSISTANT'`. | Telemetry FinOps (token/chi phí/latency p95), ẩn danh phiên LLM (`ephemeral_session_hash`) và ngữ cảnh mốc giây video. |
+| `ai_source_revisions` | Mở rộng `ai_source_revisions_type` cho phép `'DOCUMENT'` và `'VIDEO'` (cạnh `'TEXT'`, `'PDF'`, `'FILE'`). | Index tài liệu `.docx` và phụ đề video `.vtt`/`.srt`. |
+| `ai_source_chunks`, `ai_message_citations` | Thêm `start_seconds` (`INT`), `end_seconds` (`INT`) + partial index `idx_ai_source_chunks_timestamps(lesson_id, start_seconds, end_seconds) WHERE start_seconds IS NOT NULL`. | Truy hồi ưu tiên đoạn video/phụ đề `±90s` và trích dẫn bấm tua `MM:SS` trên UI. |
