@@ -98,6 +98,7 @@ The M7 design and OpenAPI describe intended behavior, not implemented endpoints.
 
 - [ ] Add SSE streaming as the later functional enhancement from the original checklist. Specify event types, final validated citations, terminal errors, disconnects and retry/replay rules in both public and private contracts before implementation.
   - [x] Specify separate public/private POST stream paths, start/delta/final/error events, provisional-text handling, final citation validation, pre-stream HTTP errors, disconnect cancellation and same-key replay in `docs/sse-contract.md` and OpenAPI. Both YAML paths parsed. Implementing the provider, Python, Spring and React streaming path remains open.
+  - [x] Add provider-neutral streaming text iterators for Groq/OpenAI chat completions and Gemini generateContent. Parse bounded SSE frames, require a normal terminal finish, reject truncated/malformed streams and classify upstream errors without exposing provider bodies. Eighteen focused tests passed; a live Groq call returned two text chunks. Chat-route persistence and public transport remain open.
 
 ## Phase N — Non-functional requirements later
 

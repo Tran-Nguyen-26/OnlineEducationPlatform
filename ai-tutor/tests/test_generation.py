@@ -129,6 +129,58 @@ def test_generation_classifies_timeout() -> None:
     assert "private request detail" not in str(error.value)
 
 
+@pytest.mark.parametrize("provider_type", [GroqGenerationProvider, OpenAIGenerationProvider])
+def test_chat_completion_stream_requires_stop_and_done(provider_type) -> None:
+    events = (
+        'data: {"choices":[{"delta":{"content":"Hello "},"finish_reason":null}]}\n\n'
+        'data: {"choices":[{"delta":{"content":"world"},"finish_reason":null}]}\n\n'
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+        'data: [DONE]\n\n'
+    )
+
+    def respond(request):
+        assert json.loads(request.content)["stream"] is True
+        return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                              text=events)
+
+    with _client(respond) as client:
+        provider = provider_type("model", "secret", client)
+        assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == [
+            "Hello ", "world"]
+
+
+def test_stream_rejects_truncated_output_and_safe_rate_limit() -> None:
+    with _client(lambda request: httpx.Response(200, text=(
+        'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":null}]}\n\n'
+    ))) as client:
+        provider = GroqGenerationProvider("model", "secret", client)
+        with pytest.raises(GenerationProviderError, match="complete answer"):
+            list(provider.stream("Rules", [GenerationMessage("user", "Question")]))
+    with _client(lambda request: httpx.Response(429, text="private provider detail")) as client:
+        provider = GroqGenerationProvider("model", "secret", client)
+        with pytest.raises(GenerationProviderError) as error:
+            list(provider.stream("Rules", [GenerationMessage("user", "Question")]))
+    assert (error.value.category, error.value.upstream_status) == ("rate_limited", 429)
+    assert "private provider detail" not in str(error.value)
+
+
+def test_gemini_stream_yields_parts_and_requires_stop() -> None:
+    events = (
+        'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\n'
+        'data: {"candidates":[{"content":{"parts":[{"text":"world"}]},"finishReason":"STOP"}]}\n\n'
+    )
+
+    def respond(request):
+        assert request.url.path.endswith(":streamGenerateContent")
+        assert request.url.params["alt"] == "sse"
+        return httpx.Response(200, text=events)
+
+    with _client(respond) as client:
+        provider = GeminiGenerationProvider("gemini-2.5-flash", "secret", client)
+        assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == [
+            "Hello ", "world"]
+
+
 def test_prompt_validation_and_provider_selection(monkeypatch) -> None:
     with pytest.raises(ValueError):
         GenerationMessage("system", "Never allowed")
