@@ -121,7 +121,7 @@ export function UsersPage() {
         >
           <option value="">Tất cả trạng thái</option>
           <option value="ACTIVE">Đang hoạt động</option>
-          <option value="DISABLED">Đã vô hiệu hóa</option>
+          <option value="DISABLED">Tạm ngưng</option>
         </select>
       </div>
 
@@ -164,7 +164,7 @@ export function UsersPage() {
                         disabled={toggleStatusMutation.isPending}
                         onClick={() => toggleStatusMutation.mutate({ id: user.id, newStatus: user.accountStatus === 'ACTIVE' ? 'DISABLED' : 'ACTIVE' })}
                       >
-                        {user.accountStatus === 'ACTIVE' ? 'Vô hiệu hóa' : 'Kích hoạt lại'}
+                        {user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'}
                       </Button>
                     )}
                   </div>

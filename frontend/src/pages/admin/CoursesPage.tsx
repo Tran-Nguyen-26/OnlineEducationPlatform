@@ -102,7 +102,7 @@ export function CoursesPage() {
           <option value="DRAFT">Lưu nháp</option>
           <option value="PUBLISHED">Công khai</option>
           <option value="ARCHIVED">Lưu trữ</option>
-          <option value="DISABLED">Vô hiệu hóa</option>
+          <option value="DISABLED">Tạm ngưng</option>
         </select>
       </div>
 

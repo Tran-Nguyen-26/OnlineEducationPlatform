@@ -35,7 +35,7 @@ const STATUS_LABEL: Record<CourseLifecycleStatus, string> = {
   DRAFT: 'Lưu nháp',
   PUBLISHED: 'Công khai',
   ARCHIVED: 'Lưu trữ',
-  DISABLED: 'Vô hiệu hóa',
+  DISABLED: 'Tạm ngưng',
 }
 
 export function OverviewTab({ course }: { course: CourseResponse }) {
@@ -345,7 +345,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
                         onClick={() => deactivateCodeMutation.mutate(code.id)}
                         className="rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
                       >
-                        Vô hiệu hóa
+                        Tạm ngưng
                       </button>
                     )}
                   </td>
