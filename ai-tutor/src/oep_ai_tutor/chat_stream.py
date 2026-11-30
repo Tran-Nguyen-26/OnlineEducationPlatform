@@ -165,7 +165,12 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                 except GeneratorExit:
                     raise
                 except Exception as exc:
-                    LOG.warning("Chat stream failed after start type=%s", type(exc).__name__)
+                    if isinstance(exc, (EmbeddingProviderError, GenerationProviderError)):
+                        LOG.warning("Chat stream provider failure stage=%s category=%s upstream_status=%s",
+                                    "embedding" if isinstance(exc, EmbeddingProviderError)
+                                    else "generation", exc.category, exc.upstream_status)
+                    else:
+                        LOG.warning("Chat stream failed after start type=%s", type(exc).__name__)
                     fail_chat_request(connection, identity, conversation_id, claim,
                                       retryable=True)
                     released = True
