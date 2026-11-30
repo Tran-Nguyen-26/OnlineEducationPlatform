@@ -1,0 +1,7 @@
+[BUG-008] Worker Queue Binding Type Mismatch & Outbox Retry Counter Bug
+Components:
+1. backend/worker-service/src/main/java/com/oep/worker/config/MessagingConfig.java (lines 47-49)
+   backend/worker-service/src/main/java/com/oep/worker/listener/NotificationListener.java (lines 13-17)
+   - QUEUE_NOTIFICATION is bound to RK_QUIZ_PUBLISHED (QuizPublishedEvent), but NotificationListener only accepts NotificationRequestedEvent.
+2. backend/worker-service/src/main/java/com/oep/worker/service/OutboxPollingWorker.java (lines 196-201, 259-265)
+   - Events >256KB are marked FAILED and excluded from eventMap, but catch(Exception) iterates over chunk and increments retryCount on the already-FAILED oversized event.

@@ -56,6 +56,19 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>${jacoco.version}</version>
+                <configuration>
+                    <excludes>
+                        <exclude>**/entity/**</exclude>
+                        <exclude>**/dto/**</exclude>
+                        <exclude>**/config/**</exclude>
+                        <exclude>**/constant/**</exclude>
+                        <exclude>**/enums/**</exclude>
+                        <exclude>**/event/**</exclude>
+                        <exclude>**/exception/**</exclude>
+                        <exclude>**/datasource/**</exclude>
+                        <exclude>**/*Application.*</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>
@@ -76,17 +89,6 @@
                             <goal>check</goal>
                         </goals>
                         <configuration>
-                            <excludes>
-                                <exclude>**/entity/**</exclude>
-                                <exclude>**/dto/**</exclude>
-                                <exclude>**/config/**</exclude>
-                                <exclude>**/constant/**</exclude>
-                                <exclude>**/enums/**</exclude>
-                                <exclude>**/event/**</exclude>
-                                <exclude>**/exception/**</exclude>
-                                <exclude>**/datasource/**</exclude>
-                                <exclude>**/*Application.*</exclude>
-                            </excludes>
                             <rules>
                                 <rule>
                                     <element>BUNDLE</element>

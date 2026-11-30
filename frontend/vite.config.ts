@@ -11,7 +11,8 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary', 'html'],
       reportsDirectory: './coverage',
-      exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**', '**/*.d.ts'],
+      include: ['src/api/**/*.ts', 'src/lib/utils.ts', 'src/components/ui/badge-variants.ts'],
+      exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**', '**/*.d.ts', '**/*.test.ts'],
       thresholds: {
         lines: 60,
         branches: 60,

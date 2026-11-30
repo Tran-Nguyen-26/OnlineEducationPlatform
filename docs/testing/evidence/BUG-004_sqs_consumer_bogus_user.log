@@ -1,0 +1,14 @@
+[BUG-004] NotificationSqsConsumer Inserts Bogus @oep.invalid User Rows
+Component: backend/worker-service/src/main/java/com/oep/worker/service/NotificationSqsConsumer.java (lines 215-223)
+
+Trace:
+When userRepository.findById(recipientUserId) returns Optional.empty():
+  User fallbackUser = new User();
+  fallbackUser.setId(recipientUserId); // BaseEntity.id has @GeneratedValue(strategy = GenerationType.UUID)
+  fallbackUser.setEmail("user-" + recipientUserId + "@oep.invalid");
+  fallbackUser.setRole(UserRole.STUDENT);
+  fallbackUser.setAccountStatus(AccountStatus.ACTIVE);
+  recipient = userRepository.save(fallbackUser);
+
+Impact:
+Spring Data JPA sees non-null ID -> calls EntityManager.merge() -> Hibernate inserts a new row with a newly generated UUID (mismatching recipientUserId) and pollutes the users table with fake active STUDENT accounts.

@@ -1,0 +1,5 @@
+[BUG-007] Archived/Disabled Courses Block Read-Only Module & Lesson Queries
+Component: backend/core-lms-service/src/main/java/com/oep/corelms/service/CourseManagementService.java (lines 274, 305, 349, 376)
+
+Trace:
+listModules, getModule, listLessons, and getLesson are annotated @Transactional(readOnly = true), yet invoke requireEditableCourse(courseId, actorId), throwing HTTP 409 COURSE_NOT_EDITABLE for ARCHIVED or DISABLED courses even when queried by the course OWNER or ADMIN.

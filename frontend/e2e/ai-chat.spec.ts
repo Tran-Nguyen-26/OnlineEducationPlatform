@@ -1,25 +1,26 @@
 import { test, expect } from '@playwright/test'
+import { setupMockBackend } from './helpers/mock-backend'
 
 /**
- * E2E Flow — Stream L1 (Assessment & Learning Assistant Interactions)
- * Flow: Điều hướng bài kiểm tra/đánh giá → Kiểm tra danh sách câu hỏi & điểm số
+ * E2E Flow — Stream L1 (Assessment & Quiz Engine View)
+ * Verifies quiz cards, open/locked status badges, and exam player modal
  */
 test.describe('Assessment & Interactive Learning Flows', () => {
-  test('Assessment page displays quizzes, submission statuses, and scores', async ({ page }) => {
+  test('Assessment page displays quizzes, status badges, and launches StudentQuizPlayer', async ({
+    page,
+  }) => {
+    await setupMockBackend(page)
     await page.goto('/assessment')
 
     // 1. Verify assessment page heading
-    const pageHeading = page.locator('h1, h2').first()
-    await expect(pageHeading).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('heading', { name: /Kiểm tra & Bài tập/i })).toBeVisible()
 
-    // 2. Verify quiz list items are visible
-    const quizItems = page.locator('text=Kiểm tra, text=Quiz, text=REST API')
-    await expect(quizItems.first()).toBeVisible()
+    // 2. Verify quiz card & open badge are rendered from API
+    await expect(page.getByText('Kiểm tra Chương 1: REST API & JWT Security')).toBeVisible()
+    await expect(page.getByText('Đang mở làm bài')).toBeVisible()
 
-    // 3. Verify status badges (graded, pending, submitted)
-    const statusBadges = page
-      .locator('span, div')
-      .filter({ hasText: /graded|pending|submitted|Điểm|score/i })
-    expect(await statusBadges.count()).toBeGreaterThan(0)
+    // 3. Launch quiz player and verify Exam Mode header
+    await page.getByRole('button', { name: /Làm bài ngay/i }).click()
+    await expect(page.getByText('Exam Mode')).toBeVisible()
   })
 })

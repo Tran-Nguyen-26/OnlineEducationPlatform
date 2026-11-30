@@ -1,0 +1,12 @@
+[BUG-003] API Gateway Missing Route Predicates
+Component: backend/api-gateway/src/main/resources/application.yml (lines 35-40)
+           backend/api-gateway/src/main/java/com/oep/gateway/config/SecurityConfig.java (lines 20-24)
+
+Configured predicate in api-gateway:
+  Path=/api/auth/**,/api/v1/courses/**,/api/users/**,/api/courses/**,/api/enrollments/**,/api/notifications/**,/api/audit-logs/**,/api/admin/**
+
+Unrouted core-lms-service endpoints:
+1. GET /api/v1/my/courses        -> Called by frontend/src/api/quiz.ts (fetchTeachingCourses) -> 404 via Gateway
+2. GET /api/v1/admin/quizzes     -> Called by frontend/src/api/quiz.ts (adminFetchQuizzes)    -> 404 via Gateway
+3. /api/v1/notifications/**      -> Mapped on NotificationController                          -> 404 via Gateway
+4. GET /.well-known/jwks.json    -> Blocked by SecurityConfig.anyExchange().denyAll()         -> 403 via Gateway

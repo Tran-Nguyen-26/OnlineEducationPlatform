@@ -9,4 +9,8 @@ openspec
 *.tfplan
 crash.log
 
+# Raw Playwright test-results trace archives (curated screenshots/videos/logs are tracked)
+docs/testing/evidence/playwright-artifacts/
+
+
 

@@ -1,0 +1,8 @@
+[BUG-010] Missing Frontend Route & Role Guards
+Components:
+- frontend/src/lib/router.tsx
+- frontend/src/layouts/RootLayout.tsx
+- frontend/src/layouts/AdminLayout.tsx
+
+Trace:
+Navigating directly to /admin/users, /admin/instructor-applications, or /dashboard without localStorage.access_token (or with role=STUDENT) renders the protected layout and page UI because no PrivateRoute / RequireRole wrapper is configured in createBrowserRouter, and axios/fetch clients in adminUsers.ts, instructorApplications.ts, and quiz.ts lack 401 redirect interceptors.

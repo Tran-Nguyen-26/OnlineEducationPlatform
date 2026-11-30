@@ -1,0 +1,13 @@
+[BUG-002] Spring Security @PreAuthorize AccessDeniedException Converted to HTTP 500
+Component: backend/core-lms-service/src/main/java/com/oep/corelms/exception/GlobalExceptionHandler.java (lines 55-63)
+
+Reproduction trace:
+Request:  GET /api/admin/users
+Headers:  Authorization: Bearer <valid_RS256_JWT_with_role_STUDENT>
+Expected: HTTP 403 Forbidden
+Actual:   HTTP 500 Internal Server Error
+Body:     {"status":500,"error":"INTERNAL_SERVER_ERROR","message":"Access Denied"}
+
+Root cause:
+@PreAuthorize("hasRole('ADMIN')") throws AuthorizationDeniedException (subclass of AccessDeniedException).
+GlobalExceptionHandler.@ExceptionHandler(Exception.class) intercepts it before Spring Security's ExceptionTranslationFilter can return 403 Forbidden.

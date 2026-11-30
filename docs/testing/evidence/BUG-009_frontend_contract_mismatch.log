@@ -1,0 +1,7 @@
+[BUG-009] Frontend-Backend API Contract Mismatches
+Components:
+1. frontend/src/api/auth.ts (line 255): checks errData?.error === 'OTP_MAX_ATTEMPTS', whereas ForgotPasswordService throws ErrorCode.OTP_MAX_ATTEMPTS_EXCEEDED.
+2. frontend/src/api/quiz.ts (line 8): defines QuestionType 'SHORT_ANSWER', whereas backend enum QuestionType uses 'KEYWORD_FILL'.
+3. frontend/src/api/adminUsers.ts (line 4): defines AccountStatus 'SUSPENDED', which does not exist in backend AccountStatus enum.
+4. frontend/src/api/quiz.ts (lines 207-220): fetchTeachingCourses() silently falls back to public /api/v1/courses on error, listing courses the instructor does not manage.
+5. frontend/src/features/auth/registerInstructor/RegisterInstructorPage.tsx (line 284): placeholder "0912 345 678" contains spaces that fail backend @Pattern("^$|^(0|\\+84)[0-9]{9,10}$").

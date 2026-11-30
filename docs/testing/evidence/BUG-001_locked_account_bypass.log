@@ -1,0 +1,12 @@
+[BUG-001] AccountStatus.LOCKED Bypass Evidence
+Component: backend/core-lms-service/src/main/java/com/oep/corelms/service/AuthService.java (lines 97-99, 132-134)
+           backend/core-lms-service/src/main/java/com/oep/corelms/service/AdminUserService.java (lines 75-103)
+
+Code inspection & test trace:
+1. AdminUserService.updateUserStatus(...) updates targetUser.setAccountStatus(AccountStatus.LOCKED) without calling refreshTokenRepository.revokeAllByUserId(targetUserId).
+2. AuthService.login(...) only checks:
+   if (user.getAccountStatus() == AccountStatus.DISABLED) {
+       throw new BusinessException(ErrorCode.ACCOUNT_DISABLED, "Account is disabled");
+   }
+3. Actual result: A user locked by an administrator (AccountStatus.LOCKED) receives HTTP 200 OK with a fresh RS256 accessToken and refreshToken on POST /api/auth/login and POST /api/auth/refresh.
+Expected result: Reject login/refresh with HTTP 403 Forbidden and revoke all active refresh tokens immediately when locking/disabling an account.

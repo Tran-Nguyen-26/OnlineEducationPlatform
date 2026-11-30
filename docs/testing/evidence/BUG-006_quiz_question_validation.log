@@ -1,0 +1,9 @@
+[BUG-006] QuizManagementService.updateQuestion Skips Option Validation When options == null
+Component: backend/core-lms-service/src/main/java/com/oep/corelms/service/QuizManagementService.java (lines 322-353)
+
+Trace:
+1. Question is created as MULTIPLE_CHOICE with 2 correct options.
+2. PATCH /api/v1/courses/{courseId}/quizzes/{quizId}/questions/{questionId}
+   Body: { "question_type": "SINGLE_CHOICE" } (options omitted / null).
+3. question.setQuestionType(SINGLE_CHOICE) executes, but validateQuestionOptions(...) is skipped because req.options() == null.
+4. Question is persisted as SINGLE_CHOICE while retaining 2 correct options in question_options.
