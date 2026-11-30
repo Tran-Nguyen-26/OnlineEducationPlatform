@@ -22,7 +22,7 @@ from oep_ai_tutor.vector_store import VectorRecord, VectorStore, vector_store_fr
 
 LOG = logging.getLogger(__name__)
 CHUNK_NAMESPACE = UUID("d535704f-b2be-486f-b89b-e0ae9d464a4b")
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 4  # Initial try plus at most three retries.
 MAX_PARALLEL_JOBS = 3
 CLAIM_LOCK_ID = 0x0AE70002
 
@@ -55,7 +55,8 @@ def claim_next_job(connection: psycopg.Connection) -> dict | None:
             "action, attempt_count FROM ai_tutor.ai_index_jobs "
             "WHERE action = 'UPSERT' AND (status = 'QUEUED' "
             "OR (status = 'FAILED' AND error_code = 'RETRYABLE' "
-            "AND attempt_count < %s AND updated_at < now() - interval '30 seconds') "
+            "AND attempt_count < %s AND updated_at < now() - "
+            "make_interval(secs => LEAST(120, 15 * (1 << LEAST(attempt_count - 1, 3))))) "
             "OR (status = 'PROCESSING' AND updated_at < now() - interval '15 minutes')) "
             "AND NOT EXISTS (SELECT 1 FROM ai_tutor.ai_course_access AS access "
             "WHERE access.course_id = ai_index_jobs.course_id AND access.active = false) "
@@ -135,8 +136,12 @@ class IndexWorker:
                 pass
             except (SourceFetchError, EmbeddingProviderError, httpx.HTTPError,
                     psycopg.Error, ValueError) as exc:
-                LOG.warning("AI index job %s will retry: %s", job["id"], type(exc).__name__)
-                final = job["attempt_count"] >= MAX_ATTEMPTS
+                retryable = (not isinstance(exc, EmbeddingProviderError) or
+                             exc.category in ("rate_limited", "upstream_error", "timeout", "network"))
+                final = not retryable or job["attempt_count"] >= MAX_ATTEMPTS
+                LOG.warning("AI index job failed: type=%s retryable=%s attempt=%s",
+                            type(exc).__name__, retryable and not final,
+                            job["attempt_count"])
                 self._finish(connection, job, state="FAILED" if final else None,
                              error_code="INDEX_FAILED" if final else "RETRYABLE")
             return True
