@@ -169,7 +169,7 @@ class PgvectorStore:
 
     def health(self) -> bool:
         try:
-            with self._connect() as connection:
+            with psycopg.connect(self.dsn, connect_timeout=2) as connection:
                 return connection.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'").fetchone() is not None
         except psycopg.Error:
             return False

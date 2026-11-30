@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import os
 
-from fastapi import FastAPI
+import httpx
+from fastapi import FastAPI, HTTPException
 
 from oep_ai_tutor.conversations import router as conversations_router
 from oep_ai_tutor.chat_routes import router as chat_router
@@ -13,6 +14,7 @@ from oep_ai_tutor.errors import AiTutorError, handle_ai_tutor_error
 from oep_ai_tutor.index_routes import router as index_router
 from oep_ai_tutor.security import AssertionVerifier
 from oep_ai_tutor.status import router as status_router
+from oep_ai_tutor.vector_store import vector_store_from_env
 
 
 def create_app() -> FastAPI:
@@ -31,5 +33,20 @@ def create_app() -> FastAPI:
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/readyz", include_in_schema=False)
+    def readyz() -> dict[str, str]:
+        if not app.state.database_url or not app.state.embedding_space_key or not secret:
+            raise HTTPException(status_code=503, detail="AI Tutor is not ready")
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                store = vector_store_from_env(
+                    client=client,
+                    environ={**os.environ, "AI_TUTOR_DATABASE_URL": app.state.database_url})
+                if store.health():
+                    return {"status": "ready"}
+        except (ValueError, httpx.HTTPError):
+            pass
+        raise HTTPException(status_code=503, detail="AI Tutor is not ready")
 
     return app
