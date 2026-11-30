@@ -81,6 +81,23 @@ For the core LMS terminal, load the same `.env.local` file with `. ..\ai-tutor\s
 
 Run the consumer, worker and API in separate terminals. `GET /healthz` returns `{"status":"ok"}`. The service refuses to start when `AI_TUTOR_SERVICE_JWT_SECRET` is absent or shorter than 32 bytes. Do not reuse the public end-user JWT signing key. Keep the private service off public gateway routes. A course must be `PUBLISHED`, the Student must have active access, eligible content must finish indexing, and no same-course quiz may be in progress. The first response is completed JSON; the UI shows the cited source and opens a fresh protected M2 file URL when selected. The live Jina/Groq demo passed for TEXT, PDF, Markdown and JSON; a headless browser submitted a PDF question through the Student UI and displayed the cited answer. The full setup and reproduction steps are in the [testing guide](TESTING_GUIDE.md).
 
+## Operations probes
+
+`GET /healthz` checks API liveness; `GET /readyz` returns 200 only when the
+required configuration and vector backend are ready. The index consumer routes
+malformed/conflicting events to `oep.ai-tutor.index.dlq`; database failures
+remain unacknowledged for redelivery. With `AI_TUTOR_DATABASE_URL` and
+`AI_TUTOR_RABBITMQ_URL` set for the same environment, run:
+
+```powershell
+uv run --locked python -m oep_ai_tutor.ops_status
+```
+
+The command reports index-job states/error codes, chat-request states in the
+last hour, pending queue depth and dead-letter queue depth. It never prints
+questions, source text, user identifiers or credentials. A missing queue is an
+operational error; start the consumer to declare its topology first.
+
 ## Tests
 
 ```powershell
