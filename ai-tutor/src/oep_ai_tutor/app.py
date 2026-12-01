@@ -5,13 +5,17 @@ from __future__ import annotations
 import os
 
 import httpx
+import pika
+import psycopg
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import Response
 
 from oep_ai_tutor.conversations import router as conversations_router
 from oep_ai_tutor.chat_routes import router as chat_router
 from oep_ai_tutor.chat_stream import router as chat_stream_router
 from oep_ai_tutor.errors import AiTutorError, handle_ai_tutor_error
 from oep_ai_tutor.index_routes import router as index_router
+from oep_ai_tutor.metrics import render as render_metrics
 from oep_ai_tutor.security import AssertionVerifier
 from oep_ai_tutor.status import router as status_router
 from oep_ai_tutor.vector_store import vector_store_from_env
@@ -48,5 +52,14 @@ def create_app() -> FastAPI:
         except (ValueError, httpx.HTTPError):
             pass
         raise HTTPException(status_code=503, detail="AI Tutor is not ready")
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics() -> Response:
+        try:
+            body = render_metrics(app.state.database_url,
+                                  os.environ.get("AI_TUTOR_RABBITMQ_URL", ""))
+        except (ValueError, psycopg.Error, pika.exceptions.AMQPError) as exc:
+            raise HTTPException(status_code=503, detail="AI Tutor metrics unavailable") from exc
+        return Response(body, media_type="text/plain; version=0.0.4")
 
     return app

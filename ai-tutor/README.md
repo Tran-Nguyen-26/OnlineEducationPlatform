@@ -83,8 +83,13 @@ Run the consumer, worker and API in separate terminals. `GET /healthz` returns `
 
 ## Operations probes
 
+See the [operations runbook](docs/operations-runbook.md) for readiness, queue,
+provider-failure and dead-letter response steps.
+
 `GET /healthz` checks API liveness; `GET /readyz` returns 200 only when the
-required configuration and vector backend are ready. The index consumer routes
+required configuration and vector backend are ready. Private `GET /metrics`
+exports safe index-job, recent chat and Rabbit queue counts for Prometheus; it
+returns 503 when its dependencies are unavailable. The index consumer routes
 malformed/conflicting events to `oep.ai-tutor.index.dlq`; database failures
 remain unacknowledged for redelivery. With `AI_TUTOR_DATABASE_URL` and
 `AI_TUTOR_RABBITMQ_URL` set for the same environment, run:

@@ -106,13 +106,14 @@ jobs:
           - { name: worker-service, context: backend, args: "MODULE=worker-service\nINSTALL_FFMPEG=true" }
           - { name: api-gateway, context: backend, args: "MODULE=api-gateway" }
           - { name: frontend, context: frontend, args: "VITE_API_BASE_URL=" }
+          - { name: ai-tutor, context: ai-tutor, args: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
-          file: ${{ matrix.context == 'backend' && 'backend/Dockerfile' || 'frontend/Dockerfile' }}
+          file: ${{ matrix.context }}/Dockerfile
           build-args: ${{ matrix.args }}
           push: false
           tags: oep/${{ matrix.name }}:ci
@@ -130,6 +131,11 @@ jobs:
           scripts/gen-secrets.sh
           docker compose -f docker-compose.prod.yml --env-file .env.prod config -q
           AWS_REGION=ap-southeast-1 docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml --env-file .env.prod config -q
+          cp ../ai-tutor/.env.example ../ai-tutor/.env.local
+          docker compose config -q
+      - name: Prometheus scrape and alert rules are valid
+        working-directory: backend
+        run: docker run --rm --entrypoint promtool -v "$PWD/monitoring:/etc/prometheus:ro" prom/prometheus:v2.54.1 check config /etc/prometheus/prometheus.yml
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"

@@ -1,10 +1,10 @@
 # P5 AI Engineering — AI Tutor evidence report
 
-**Draft, 30 November 2026.** Scope: document-grounded Q&A for authorized
+**Review draft, 1 December 2026.** Scope: document-grounded Q&A for authorized
 students in OnlineEducationPlatform. The report covers the local demo and
 repeatable evaluations. It is not a production SLA or a completed team review.
-The four sections below are intended for a report of at most 15 pages; final
-pagination must be checked in the submission format.
+The four sections fit within the 15-page limit in the A4 PDF review copy.
+Pagination in any different submission format should be checked again.
 
 ## 1. System and data flow
 

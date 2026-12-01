@@ -11,7 +11,6 @@ from uuid import UUID, uuid4
 
 import httpx
 import psycopg
-from psycopg.rows import dict_row
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
@@ -20,6 +19,7 @@ from oep_ai_tutor.chat_requests import (
     ChatReplay, claim_chat_request, fail_chat_request, finish_chat_request,
     normalized_payload_hash, replay_chat_request,
 )
+from oep_ai_tutor.chat_db import connect_chat
 from oep_ai_tutor.chat_routes import (
     ABSTENTION, CHAT_DEADLINE_SECONDS, INSTRUCTIONS, MIN_COSINE_SIMILARITY,
     SendTurn, _check_saved_citations, _check_sources, _cited_chunks, _history,
@@ -81,7 +81,7 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
             raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503,
                                "AI Tutor is unavailable") from exc
         try:
-            with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as connection:
+            with connect_chat(dsn) as connection:
                 own_conversation(connection, conversation_id, identity)
                 if not has_ready_source(connection, course_id=identity.course_id,
                                         space_key=space_key, dimension=embedding.dimension):
@@ -144,11 +144,13 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                         yield _frame("delta", {"text": piece})
                     answer = _normalize_citation_markers("".join(pieces))
                     if _looks_like_refusal(answer):
+                        client.remaining()
                         final = finish_chat_request(connection, identity, conversation_id,
                                                     claim, question, ABSTENTION)
                     else:
                         cited = _cited_chunks(answer, evidence)
                         if not cited:
+                            client.remaining()
                             final = finish_chat_request(connection, identity, conversation_id,
                                                         claim, question, ABSTENTION)
                         else:

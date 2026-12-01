@@ -77,7 +77,8 @@ def run(course_id: UUID, question: str, email: str, password: str) -> dict:
                       final.get("assistant_message", {}).get("answer_status") == "ANSWERED" and
                       len(final["assistant_message"].get("citations", [])) >= 1)
             return {"passed": passed, "first_status": first["status"],
-                    "first_events": [first_names[0], f"delta x{first_names.count('delta')}", first_names[-1]],
+                    "first_events": ([first_names[0], f"delta x{first_names.count('delta')}",
+                                      first_names[-1]] if first_names else []),
                     "first_bytes": first["bytes"],
                     "terminal_event": first_names[-1] if first_names else None,
                     "error_code": terminal_error.get("code") if terminal_error else None,

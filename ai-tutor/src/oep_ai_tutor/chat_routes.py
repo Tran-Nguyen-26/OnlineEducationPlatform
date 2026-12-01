@@ -10,7 +10,6 @@ from uuid import UUID, uuid4
 
 import httpx
 import psycopg
-from psycopg.rows import dict_row
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -18,6 +17,7 @@ from oep_ai_tutor.chat_requests import (
     ChatReplay, claim_chat_request, fail_chat_request, finish_chat_request,
     normalized_payload_hash, replay_chat_request,
 )
+from oep_ai_tutor.chat_db import connect_chat
 from oep_ai_tutor.conversations import own_conversation
 from oep_ai_tutor.embeddings import EmbeddingProviderError, embedding_provider_from_env
 from oep_ai_tutor.errors import AiTutorError
@@ -165,7 +165,7 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
             except ValueError as exc:
                 raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503,
                                    "AI Tutor is unavailable") from exc
-            with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as connection:
+            with connect_chat(dsn) as connection:
                 own_conversation(connection, conversationId, identity)
                 if not has_ready_source(connection, course_id=identity.course_id,
                                         space_key=space_key, dimension=embedding.dimension):

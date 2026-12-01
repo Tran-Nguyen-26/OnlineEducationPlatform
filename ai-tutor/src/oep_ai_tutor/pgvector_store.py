@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import math
+import time
 from uuid import UUID
 
 import psycopg
+import httpx
 from psycopg.rows import dict_row
 from pgvector import Vector
 from pgvector.psycopg import register_vector
@@ -33,17 +35,40 @@ def _checked_vector(values: list[float]) -> Vector:
 
 
 class PgvectorStore:
-    def __init__(self, dsn: str, *, search_mode: str = "exact"):
+    def __init__(self, dsn: str, *, search_mode: str = "exact",
+                 deadline: float | None = None):
         if not dsn:
             raise ValueError("PostgreSQL DSN is required")
         if search_mode not in ("exact", "hnsw"):
             raise ValueError("Unsupported pgvector search mode")
         self.dsn = dsn
         self.search_mode = search_mode
+        self.deadline = deadline
+
+    def _remaining(self) -> float | None:
+        if self.deadline is None:
+            return None
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise httpx.ReadTimeout("AI Tutor request deadline exceeded")
+        return remaining
 
     def _connect(self) -> psycopg.Connection:
-        connection = psycopg.connect(self.dsn, row_factory=dict_row)
-        register_vector(connection)
+        remaining = self._remaining()
+        if remaining is None:
+            connection = psycopg.connect(self.dsn, row_factory=dict_row)
+        else:
+            connection = psycopg.connect(
+                self.dsn, row_factory=dict_row,
+                connect_timeout=max(1, min(3, math.ceil(remaining))),
+                options=f"-c statement_timeout={max(1, min(5000, math.ceil(remaining * 1000)))}",
+            )
+        try:
+            register_vector(connection)
+            self._remaining()
+        except Exception:
+            connection.close()
+            raise
         return connection
 
     def upsert(self, record: VectorRecord) -> None:
@@ -78,6 +103,7 @@ class PgvectorStore:
                     if self.search_mode == "hnsw" and len(vector) == 1024
                     else self._query_exact(connection, course_id, lesson_ids,
                                            space_key, embedding, len(vector), limit))
+        self._remaining()
         return [VectorMatch(row["id"], float(row["score"])) for row in rows]
 
     def _query_exact(self, connection: psycopg.Connection, course_id: UUID,
