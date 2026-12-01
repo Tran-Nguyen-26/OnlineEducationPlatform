@@ -181,6 +181,8 @@ services:
     environment:
       <<: [*db, *rabbit, *storage]
       SPRING_PROFILES_ACTIVE: dev
+      REDIS_HOST: redis
+      SPRING_DATA_REDIS_HOST: redis
       JWK_SET_URI: http://core-lms-service:8081/.well-known/jwks.json
       JAVA_TOOL_OPTIONS: -Duser.timezone=UTC -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
       OTEL_SDK_DISABLED: "true"
@@ -188,18 +190,22 @@ services:
     ports: ["8082:8082"]
     depends_on:
       core-lms-service: {condition: service_healthy}
+      redis: {condition: service_healthy}
 
   worker-service:
     build: {context: ., args: {MODULE: worker-service, INSTALL_FFMPEG: "true"}}
     environment:
       <<: [*db, *rabbit, *storage]
       SPRING_PROFILES_ACTIVE: dev
+      REDIS_HOST: redis
+      SPRING_DATA_REDIS_HOST: redis
       JAVA_TOOL_OPTIONS: -Duser.timezone=UTC -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
       OTEL_SDK_DISABLED: "true"
       MANAGEMENT_TRACING_ENABLED: "false"
     ports: ["8083:8083"]
     depends_on:
       core-lms-service: {condition: service_healthy}
+      redis: {condition: service_healthy}
 
   api-gateway:
     build: {context: ., args: {MODULE: api-gateway}}
