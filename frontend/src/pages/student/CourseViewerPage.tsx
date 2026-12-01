@@ -162,7 +162,7 @@ export function CourseViewerPage() {
 
         <div className="mt-3 border-t border-slate-200 pt-3">
           <div className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Khóa học</div>
-          {VIEWS.map((v) => (
+          {VIEWS.filter((v) => !(outline.readOnly && v.key === 'ai')).map((v) => (
             <button
               key={v.key}
               onClick={() => setParams({ view: v.key })}
@@ -198,7 +198,11 @@ export function CourseViewerPage() {
       </header>
 
       {outline.readOnly && (
-        <div className="shrink-0 bg-emerald-50 px-4 py-1.5 text-center text-xs text-emerald-800">Bạn đã hoàn thành khóa học này — đang ở chế độ xem lại, tiến độ không thay đổi.</div>
+        <div className="shrink-0 bg-emerald-50 px-4 py-1.5 text-center text-xs text-emerald-800">
+          {outline.enrollmentStatus === 'COMPLETED'
+            ? 'Bạn đã hoàn thành khóa học này — đang ở chế độ xem lại, tiến độ không thay đổi.'
+            : 'Khóa học hiện ở chế độ chỉ đọc (đã kết thúc hoặc hết hạn truy cập).'}
+        </div>
       )}
       <div className="relative flex min-h-0 flex-1">
         <aside className={cn('absolute inset-y-0 left-0 z-20 w-80 border-r border-slate-200 bg-white/95 backdrop-blur lg:static lg:block', menuOpen ? 'block shadow-xl' : 'hidden')}>{sidebar}</aside>
@@ -225,8 +229,8 @@ export function CourseViewerPage() {
               {!current && view === 'assignments' && <ViewShell title="Bài tập"><AssignmentsTab courseId={courseId} /></ViewShell>}
               {!current && view === 'sessions' && <ViewShell title="Lịch học & điểm danh"><SessionsPanel courseId={courseId} staff={false} /></ViewShell>}
               {!current && view === 'announcements' && <ViewShell title="Thông báo của khóa"><AnnouncementsPanel courseId={courseId} canPost={false} /></ViewShell>}
-              {!current && view === 'qa' && <ViewShell title="Hỏi đáp chung"><CourseQaTab courseId={courseId} /></ViewShell>}
-              {!current && view === 'ai' && <AiTutorPanel courseId={courseId} onOpenCitation={(citation) => {
+              {!current && view === 'qa' && <ViewShell title="Hỏi đáp chung"><CourseQaTab courseId={courseId} readOnly={outline.readOnly} /></ViewShell>}
+              {!current && view === 'ai' && !outline.readOnly && <AiTutorPanel courseId={courseId} onOpenCitation={(citation) => {
                 const content = flat.find((lesson) => lesson.id === citation.lesson_id)?.contents.find((item) => item.id === citation.content_id)
                 if (content && content.contentType !== 'TEXT') {
                   const opened = window.open('', '_blank')

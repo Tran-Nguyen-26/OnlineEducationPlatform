@@ -19,7 +19,7 @@ spring:
       minimum-idle: 2
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: validate
     open-in-view: false
     properties:
       hibernate:
@@ -27,6 +27,13 @@ spring:
         jdbc.batch_size: 50
         order_inserts: true
         order_updates: true
+  data:
+    redis:
+      timeout: 500ms
+      connect-timeout: 500ms
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   rabbitmq:
     host: ${RABBIT_HOST:localhost}
     port: ${RABBIT_PORT:5673}
@@ -46,7 +53,22 @@ spring:
           multiplier: 2
           max-interval: 15s
 
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:25}
+    username: ${MAIL_USER:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_AUTH:false}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
 oep:
+  mail:
+    enabled: ${MAIL_ENABLED:false}   # off by default: set MAIL_ENABLED=true plus MAIL_HOST/PORT/USER/PASSWORD (e.g. Amazon SES SMTP)
+    from: ${MAIL_FROM:no-reply@oep.local}
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
     access-key: ${STORAGE_ACCESS_KEY:oep}
@@ -64,6 +86,9 @@ management:
       probes:
         enabled: true
       show-details: when-authorized
+  health:
+    mail:
+      enabled: ${MAIL_ENABLED:false}
 
   metrics:
     tags:

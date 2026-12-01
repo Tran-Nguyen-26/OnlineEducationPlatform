@@ -34,10 +34,16 @@ public class StudentContentController {
         return ResponseEntity.noContent().build();
     }
 
+    public record VideoProgressRequest(
+            @jakarta.validation.constraints.NotNull
+            @jakarta.validation.constraints.Min(0)
+            @jakarta.validation.constraints.Max(100)
+            Integer percent) {}
+
     @PatchMapping("/api/lessons/{lessonId}/video-progress")
     public ResponseEntity<Void> videoProgress(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId,
-                                               @RequestBody java.util.Map<String, Integer> body) {
-        contentService.reportVideoProgress(lessonId, UUID.fromString(jwt.getSubject()), body.getOrDefault("percent", 0));
+                                               @Valid @RequestBody VideoProgressRequest body) {
+        contentService.reportVideoProgress(lessonId, UUID.fromString(jwt.getSubject()), body.percent());
         return ResponseEntity.noContent().build();
     }
 }

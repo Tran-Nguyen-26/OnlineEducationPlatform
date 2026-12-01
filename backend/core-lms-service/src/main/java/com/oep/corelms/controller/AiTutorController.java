@@ -95,8 +95,8 @@ public class AiTutorController {
                                        @RequestBody JsonNode body) {
         requireObject(body, "message");
         if (!body.has("message") || !body.get("message").isTextual()
-                || body.get("message").asText().isBlank() || body.get("message").asText().length() > 4000) {
-            throw invalid("message must contain 1 to 4000 characters");
+                || body.get("message").asText().isBlank() || body.get("message").asText().length() > 1000) {
+            throw invalid("message must contain 1 to 1000 characters");
         }
         UUID key = parseUuid(idempotencyKey, "Idempotency-Key");
         if (key.version() != 4) {

@@ -149,7 +149,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                 }
                 if (s % 4 != 3) { // most students already took the quiz
                     QuizAttempt a = new QuizAttempt();
-                    a.setQuiz(qs[c]); a.setEnrollment(e); a.setAttemptNumber(1); a.setStatus(QuizAttemptStatus.GRADED);
+                    a.setQuiz(qs[c]); a.setEnrollment(e); a.setAttemptNumber(1); a.setStatus(QuizAttemptStatus.SUBMITTED);
                     a.setStartedAt(now.minus(Duration.ofDays(4))); a.setSubmittedAt(now.minus(Duration.ofDays(4)).plusSeconds(540));
                     em.persist(a);
                     QuizResult r = new QuizResult();

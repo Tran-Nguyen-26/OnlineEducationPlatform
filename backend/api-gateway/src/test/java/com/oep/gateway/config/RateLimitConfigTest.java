@@ -15,9 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 class RateLimitConfigTest {
 
     private RateLimitConfig config(int hops) {
-        RateLimitConfig c = new RateLimitConfig();
-        ReflectionTestUtils.setField(c, "trustedProxyHops", hops);
-        return c;
+        ClientIpResolver resolver = new ClientIpResolver();
+        ReflectionTestUtils.setField(resolver, "trustedProxyHops", hops);
+        return new RateLimitConfig(resolver);
     }
 
     private MockServerWebExchange exchange(String xff, String routeId) {

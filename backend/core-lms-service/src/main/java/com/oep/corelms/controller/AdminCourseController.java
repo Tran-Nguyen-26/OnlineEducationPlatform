@@ -35,6 +35,7 @@ public class AdminCourseController {
     private AiTutorCourseLifecycleService aiTutorLifecycle;
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public CourseResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateCourseRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
         CourseResponse response = courseService.create(adminId, request);
@@ -53,6 +54,7 @@ public class AdminCourseController {
     }
 
     @PatchMapping("/{id}")
+    @org.springframework.transaction.annotation.Transactional
     public CourseResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                   @Valid @RequestBody UpdateCourseRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -62,6 +64,7 @@ public class AdminCourseController {
     }
 
     @PatchMapping("/{id}/status")
+    @org.springframework.transaction.annotation.Transactional
     public CourseResponse updateStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                         @Valid @RequestBody UpdateCourseStatusRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());

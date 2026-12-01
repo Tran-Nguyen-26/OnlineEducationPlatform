@@ -18,6 +18,8 @@ import java.util.UUID;
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByEmailIgnoreCase(String email);
+
     boolean existsByRole(UserRole role);
 
     List<User> findByRoleAndAccountStatus(UserRole role, AccountStatus accountStatus);

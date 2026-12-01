@@ -25,7 +25,7 @@ public class BroadcastService {
     private final UserRepository users;
     private final EventNotifier eventNotifier;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public int broadcast(BroadcastRequest request) {
         List<UserRole> roles = switch (request.audience()) {
             case STUDENTS -> List.of(UserRole.STUDENT);

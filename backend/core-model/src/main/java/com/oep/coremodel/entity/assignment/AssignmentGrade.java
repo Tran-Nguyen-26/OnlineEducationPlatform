@@ -51,4 +51,8 @@ public class AssignmentGrade extends BaseEntity {
 
     @Column(name = "regrade_reason", nullable = true, columnDefinition = "text")
     private String regradeReason;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 }

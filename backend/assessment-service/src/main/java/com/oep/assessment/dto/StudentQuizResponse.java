@@ -19,5 +19,7 @@ public record StudentQuizResponse(
         boolean locked,
         int attemptsUsed,
         boolean canAttempt,
+        boolean hasInProgress,
+        boolean passed,
         BigDecimal bestScore) {
 }

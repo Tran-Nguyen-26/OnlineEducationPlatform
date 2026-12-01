@@ -50,27 +50,30 @@ public class AssignmentSubmissionService {
 
     @Transactional(readOnly = true)
     public List<StudentAssignmentResponse> listForCourse(UUID courseId, UUID studentId) {
-        Enrollment enrollment = requireEnrollment(courseId, studentId);
+        Enrollment enrollment = requireReadableEnrollment(courseId, studentId);
         return assignments.findByCourse_IdOrderByCreatedAtDesc(courseId).stream()
                 .map(assignment -> toResponse(assignment, enrollment))
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Optional<MySubmissionResponse> getMySubmission(UUID assignmentId, UUID studentId) {
         Assignment assignment = findAssignment(assignmentId);
-        Enrollment enrollment = requireEnrollment(assignment.getCourse().getId(), studentId);
+        Enrollment enrollment = requireReadableEnrollment(assignment.getCourse().getId(), studentId);
         return submissions.findByAssignment_IdAndEnrollment_Id(assignmentId, enrollment.getId()).map(this::toSubmissionResponse);
     }
 
     @Transactional
     public MySubmissionResponse submitText(UUID assignmentId, UUID studentId, String textContent) {
         Assignment assignment = findAssignment(assignmentId);
-        Enrollment enrollment = requireEnrollment(assignment.getCourse().getId(), studentId);
+        Enrollment enrollment = requireActiveEnrollment(assignment.getCourse().getId(), studentId);
         CoursePhaseGuard.requireOpen(assignment.getCourse());
 
         if (textContent != null && !textContent.isBlank() && !assignment.isAllowText()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "This assignment does not accept text submissions");
+        }
+        if (assignment.isAllowText() && !assignment.isAllowFiles() && (textContent == null || textContent.isBlank())) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Vui lòng nhập nội dung bài làm");
         }
 
         boolean late = assignment.getDeadline() != null && Instant.now().isAfter(assignment.getDeadline());
@@ -105,10 +108,22 @@ public class AssignmentSubmissionService {
     @Transactional
     public UploadUrlResponse requestFileUploadUrl(UUID submissionId, UUID studentId, RequestFileUploadRequest request) {
         AssignmentSubmission submission = findOwnedSubmission(submissionId, studentId);
-        if (!submission.getAssignment().isAllowFiles()) {
+        Assignment assignment = submission.getAssignment();
+        if (submission.getEnrollment().getStatus() != EnrollmentStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
+        }
+        CoursePhaseGuard.requireOpen(assignment.getCourse());
+        if (assignment.getDeadline() != null && Instant.now().isAfter(assignment.getDeadline()) && !assignment.isAllowLateSubmission()) {
+            throw new BusinessException(ErrorCode.LATE_SUBMISSION_NOT_ALLOWED, "The deadline for this assignment has passed");
+        }
+        if (submission.getStatus() == AssignmentStatus.GRADED) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Bài đã chấm, vui lòng bấm nộp lại trước khi đính kèm tệp mới");
+        }
+        if (!assignment.isAllowFiles()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "This assignment does not accept file submissions");
         }
 
+        requireSubmissionFileAllowed(request.fileName(), request.fileSize());
         String objectKey = storageService.newObjectKey(request.fileName());
         SubmissionFile file = new SubmissionFile();
         file.setSubmission(submission);
@@ -117,22 +132,68 @@ public class AssignmentSubmissionService {
         file.setFileType(request.mimeType());
         file.setFileSize(0);
         file.setUploadStatus(UploadStatus.PENDING);
-        submissionFiles.save(file);
+        file = submissionFiles.save(file);
 
         String uploadUrl = storageService.presignUpload(objectKey, request.mimeType());
-        return new UploadUrlResponse(uploadUrl, objectKey, 900);
+        return new UploadUrlResponse(file.getId(), uploadUrl, objectKey, 900);
     }
 
     @Transactional
     public SubmissionFileResponse completeFileUpload(UUID fileId, UUID studentId, CompleteFileUploadRequest request) {
         SubmissionFile file = submissionFiles.findById(fileId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Submission file not found"));
-        if (!file.getSubmission().getEnrollment().getStudent().getId().equals(studentId)) {
+        AssignmentSubmission submission = file.getSubmission();
+        if (!submission.getEnrollment().getStudent().getId().equals(studentId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "This file does not belong to you");
         }
-        file.setFileSize(request.fileSize());
+        if (file.getUploadStatus() != UploadStatus.PENDING) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Upload already completed");
+        }
+        CoursePhaseGuard.requireOpen(submission.getAssignment().getCourse());
+        StorageService.StoredObjectInfo info;
+        try {
+            info = storageService.inspectObject(file.getObjectKey());
+        } catch (RuntimeException e) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tệp chưa được tải lên thành công");
+        }
+        if (info.sizeBytes() <= 0 || info.sizeBytes() > MAX_SUBMISSION_FILE_BYTES) {
+            storageService.deleteObject(file.getObjectKey());
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tệp quá lớn hoặc rỗng: tối đa 20 MB");
+        }
+        file.setFileSize(info.sizeBytes());
         file.setUploadStatus(UploadStatus.AVAILABLE);
-        return SubmissionFileResponse.from(submissionFiles.save(file));
+        SubmissionFile saved = submissionFiles.save(file);
+        audit.record(studentId, "SUBMISSION_FILE_UPLOAD", "SUBMISSION", submission.getId(),
+                java.util.Map.of("fileId", saved.getId().toString(), "sizeBytes", info.sizeBytes()));
+        return SubmissionFileResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public String getFileViewUrl(UUID fileId, UUID callerId, String role) {
+        SubmissionFile file = submissionFiles.findById(fileId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Submission file not found"));
+        if (file.getUploadStatus() != UploadStatus.AVAILABLE) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "File is not available");
+        }
+        AssignmentSubmission sub = file.getSubmission();
+        UUID ownerId = sub.getEnrollment().getStudent().getId();
+        UUID courseId = sub.getAssignment().getCourse().getId();
+        boolean allowed = ownerId.equals(callerId)
+                || "ADMIN".equals(role)
+                || ("INSTRUCTOR".equals(role) && courseInstructors.existsByCourse_IdAndInstructor_Id(courseId, callerId));
+        if (!allowed) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this submission file");
+        }
+        return storageService.presignView(file.getObjectKey());
+    }
+
+    /** BRD: submission files are at most 20 MB (file types are not restricted beyond the blocked executable types). */
+    static final long MAX_SUBMISSION_FILE_BYTES = 20L * 1024 * 1024;
+
+    private void requireSubmissionFileAllowed(String fileName, long bytes) {
+        if (bytes > MAX_SUBMISSION_FILE_BYTES) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tệp quá lớn: tối đa 20 MB");
+        }
     }
 
     private AssignmentSubmission findOwnedSubmission(UUID submissionId, UUID studentId) {
@@ -190,7 +251,7 @@ public class AssignmentSubmissionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Assignment not found"));
     }
 
-    private Enrollment requireEnrollment(UUID courseId, UUID studentId) {
+    private Enrollment requireActiveEnrollment(UUID courseId, UUID studentId) {
         Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
         if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
@@ -199,17 +260,27 @@ public class AssignmentSubmissionService {
         return enrollment;
     }
 
-    /** Tells every instructor assigned to the course that new work is waiting (idempotent per submission + count). */
+    private Enrollment requireReadableEnrollment(UUID courseId, UUID studentId) {
+        Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.COMPLETED) {
+            throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
+        }
+        return enrollment;
+    }
+
+    /** Tells every instructor assigned to the course that new work is waiting (idempotent per submission + count, blind-safe). */
     private void notifyInstructors(Assignment assignment, Enrollment enrollment, AssignmentSubmission submission) {
         UUID courseId = assignment.getCourse().getId();
-        String who = userProfiles.findById(enrollment.getStudent().getId()).map(p -> p.getFullName()).orElse(enrollment.getStudent().getEmail());
-        for (var ci : courseInstructors.findAll()) {
-            if (ci.getCourse().getId().equals(courseId)) {
-                notifications.send(ci.getInstructor().getId(), "ASSIGNMENT_SUBMITTED",
-                        "Bài nộp mới — " + assignment.getCourse().getTitle(),
-                        who + " vừa nộp \"" + assignment.getTitle() + "\"" + (submission.isLate() ? " (nộp muộn)" : ""),
-                        "submission:" + submission.getId() + ":" + submission.getSubmissionCount() + ":" + ci.getInstructor().getId(), courseId);
-            }
+        String realName = userProfiles.findById(enrollment.getStudent().getId()).map(p -> p.getFullName()).orElse(enrollment.getStudent().getEmail());
+        String who = assignment.isBlindGrading()
+                ? "Học viên ẩn danh #" + submission.getId().toString().substring(0, 4).toUpperCase()
+                : realName;
+        for (var ci : courseInstructors.findByCourse_Id(courseId)) {
+            notifications.send(ci.getInstructor().getId(), "ASSIGNMENT_SUBMITTED",
+                    "Bài nộp mới — " + assignment.getCourse().getTitle(),
+                    who + " vừa nộp \"" + assignment.getTitle() + "\"" + (submission.isLate() ? " (nộp muộn)" : ""),
+                    "submission:" + submission.getId() + ":" + submission.getSubmissionCount() + ":" + ci.getInstructor().getId(), courseId);
         }
     }
 }

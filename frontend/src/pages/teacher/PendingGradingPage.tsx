@@ -25,7 +25,7 @@ function EssayRow({ e, readOnly }: { e: PendingEssay; readOnly: boolean }) {
   })
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <div className="mb-1 text-xs text-slate-400">{e.courseTitle} · {e.quizTitle} · {e.studentName} ({e.studentEmail}) · {new Date(e.submittedAt).toLocaleString('vi-VN')}</div>
+      <div className="mb-1 text-xs text-slate-400">{e.courseTitle} · {e.quizTitle} · {e.studentName}{e.studentEmail ? ` (${e.studentEmail})` : ''} · {new Date(e.submittedAt).toLocaleString('vi-VN')}</div>
       <div className="font-medium text-slate-900">{e.questionText}</div>
       <div className="mt-2 whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-sm text-slate-700">{e.textAnswer || <span className="text-slate-400">(Học sinh bỏ trống)</span>}</div>
       {readOnly ? <p className="mt-2 text-xs text-slate-400">Giáo viên phụ trách sẽ chấm câu này (tối đa {e.maxPoints} điểm).</p> : <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -60,7 +60,7 @@ function AppealCard({ a, readOnly }: { a: AppealResponse; readOnly: boolean }) {
   })
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <div className="mb-1 text-xs text-slate-400">{a.courseTitle} · {a.studentName} ({a.studentEmail}) · {new Date(a.createdAt).toLocaleString('vi-VN')}</div>
+      <div className="mb-1 text-xs text-slate-400">{a.courseTitle} · {a.studentName}{a.studentEmail ? ` (${a.studentEmail})` : ''} · {new Date(a.createdAt).toLocaleString('vi-VN')}</div>
       <div className="font-medium text-slate-900">{a.targetType === 'QUIZ_ATTEMPT' ? 'Quiz' : 'Bài tập'}: {a.targetTitle}</div>
       <div className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-slate-700"><span className="font-medium">Lý do học sinh nêu:</span> {a.reason}</div>
       {a.status === 'OPEN' && readOnly ? (

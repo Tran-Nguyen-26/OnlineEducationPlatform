@@ -59,13 +59,14 @@ INSTRUCTIONS = (
     "If the excerpts do not support an answer, output exactly INSUFFICIENT_EVIDENCE "
     "with no citation. Do not use outside facts."
 )
-MARKER = re.compile(r"\[(\d{1,2})\]")
+MARKER = re.compile(r"(?<![\w`])\[(\d{1,2})\](?![\w`])")
 ALTERNATE_MARKER = re.compile(r"【(\d{1,2})(?:†L\d+(?:-L\d+)?)?】|［(\d{1,2})］")
+_CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```|`[^`\n]+`")
 
 
 class SendTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    message: str = Field(min_length=1, max_length=4000)
+    message: str = Field(min_length=1, max_length=1000)
     readable_lesson_ids: list[str] = Field(max_length=20000)
 
     @field_validator("message")
@@ -122,7 +123,8 @@ def _prompt(question: str, evidence: list[Evidence]) -> str:
 
 
 def _cited_chunks(answer: str, evidence: list[Evidence]) -> tuple[UUID, ...]:
-    numbers = [int(value) for value in MARKER.findall(answer)]
+    prose = _CODE_BLOCK_RE.sub(" ", answer)
+    numbers = [int(value) for value in MARKER.findall(prose)]
     if not numbers or any(number < 1 or number > len(evidence) for number in numbers):
         return ()
     return tuple(evidence[number - 1].chunk_id for number in dict.fromkeys(numbers))
@@ -135,7 +137,8 @@ def _normalize_citation_markers(answer: str) -> str:
 
 
 def _looks_like_refusal(answer: str) -> bool:
-    normalized = " ".join(answer.casefold().split())
+    prose = _CODE_BLOCK_RE.sub(" ", answer)
+    normalized = " ".join(prose.casefold().split())
     return any(phrase in normalized for phrase in REFUSAL_PHRASES)
 
 
@@ -246,9 +249,9 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                         LOG.warning("Chat source/transport failure type=%s", type(exc).__name__)
                     raise AiTutorError("AI_PROVIDER_UNAVAILABLE", 503,
                                        "AI provider is unavailable") from exc
-                except AiTutorError:
+                except AiTutorError as exc:
                     fail_chat_request(connection, identity, conversationId, claim,
-                                      retryable=True)
+                                      retryable=exc.status_code >= 500)
                     raise
     except psycopg.Error as exc:
         raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503, "AI Tutor is unavailable") from exc

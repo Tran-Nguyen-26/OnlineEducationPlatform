@@ -57,14 +57,16 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (users.findByEmail(request.email()).isPresent()) {
+        String email = normalizeEmail(request.email());
+        if (users.findByEmailIgnoreCase(email).isPresent()) {
             throw new BusinessException(ErrorCode.EMAIL_ALREADY_REGISTERED, "Email already registered");
         }
 
         User user = new User();
-        user.setEmail(request.email());
+        user.setEmail(email);
         user.setRole(UserRole.STUDENT);
         user.setAccountStatus(AccountStatus.ACTIVE);
+        user.setConsentAt(java.time.Instant.now());
         user = users.save(user);
 
         AuthIdentity identity = new AuthIdentity();
@@ -88,13 +90,13 @@ public class AuthService {
      * at once. The lookup and the token issuing are separate short transactions; the hashing runs without a connection.
      */
     public AuthResponse login(LoginRequest request) {
-        String email = request.email().trim().toLowerCase();
+        String email = normalizeEmail(request.email());
         loginAttempts.assertNotLocked(email);
         TransactionTemplate tx = new TransactionTemplate(txManager);
         User[] found = new User[1];
         AuthIdentity[] foundIdentity = new AuthIdentity[1];
         tx.executeWithoutResult(s -> {
-            found[0] = users.findByEmail(request.email()).orElse(null);
+            found[0] = users.findByEmailIgnoreCase(email).orElse(null);
             foundIdentity[0] = found[0] == null ? null : authIdentities.findByUser_IdAndProvider(found[0].getId(), AuthProvider.LOCAL).orElse(null);
         });
         User user = found[0];
@@ -124,7 +126,7 @@ public class AuthService {
 
     @Transactional
     public AuthResponse refresh(String rawRefreshToken) {
-        RefreshToken existing = refreshTokens.findByTokenHash(tokenService.hashToken(rawRefreshToken))
+        RefreshToken existing = refreshTokens.findByTokenHashForUpdate(tokenService.hashToken(rawRefreshToken))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN, "Invalid refresh token"));
         if (existing.isRevoked() || existing.getExpiresAt().isBefore(Instant.now())) {
             throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN, "Refresh token expired or revoked");
@@ -176,12 +178,13 @@ public class AuthService {
      * what a real email send would deliver. Admins can also mint a link directly — see {@link #adminGenerateResetToken}.
      */
     @Transactional
-    public void forgotPassword(String email) {
-        users.findByEmail(email).ifPresent(user ->
+    public void forgotPassword(String rawEmail) {
+        String email = normalizeEmail(rawEmail);
+        users.findByEmailIgnoreCase(email).ifPresent(user ->
                 authIdentities.findByUser_IdAndProvider(user.getId(), AuthProvider.LOCAL).ifPresent(identity -> {
-                    String rawToken = issueResetToken(user);
-                    log.info("Password reset requested for {}: token={} (expires in {} minutes)",
-                            email, rawToken, RESET_TOKEN_TTL_SECONDS / 60);
+                    issueResetToken(user);
+                    log.info("Password reset requested for userId={} (expires in {} minutes)",
+                            user.getId(), RESET_TOKEN_TTL_SECONDS / 60);
                 }));
     }
 
@@ -212,7 +215,7 @@ public class AuthService {
 
     @Transactional
     public void resetPassword(String rawToken, String newPassword) {
-        PasswordResetToken token = passwordResetTokens.findByTokenHash(tokenService.hashToken(rawToken))
+        PasswordResetToken token = passwordResetTokens.findByTokenHashForUpdate(tokenService.hashToken(rawToken))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_RESET_TOKEN, "Invalid or expired reset token"));
         if (token.isUsed() || token.getExpiresAt().isBefore(Instant.now())) {
             throw new BusinessException(ErrorCode.INVALID_RESET_TOKEN, "Invalid or expired reset token");
@@ -244,6 +247,10 @@ public class AuthService {
         String fullName = userProfiles.findById(userId).map(UserProfile::getFullName).orElse(null);
         return new MeResponse(user.getId(), user.getEmail(), user.getRole().name(), fullName,
                 mustChangePassword, user.getAccountStatus().name());
+    }
+
+    private static String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private AuthResponse issueTokens(User user, boolean mustChangePassword) {

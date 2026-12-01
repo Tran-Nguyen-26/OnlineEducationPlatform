@@ -104,9 +104,20 @@ public class AdminLessonContentService {
 
     @Transactional
     public void delete(UUID contentId) {
-        findOrThrow(contentId);
+        LessonContent content = findOrThrow(contentId);
+        String objectKey = content.getObjectKey();
         changeLogs.deleteByContent_Id(contentId);
         contents.deleteById(contentId);
+        if (objectKey != null && !objectKey.isBlank()
+                && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            storageService.deleteObject(objectKey);
+                        }
+                    });
+        }
     }
 
     @Transactional
@@ -118,7 +129,9 @@ public class AdminLessonContentService {
         }
 
         AiTutorLearningFilePolicy.maximumBytes(content.getContentType(), request.fileName(), request.mimeType());
-
+        if (request.fileSize() != null) {
+            requireWithinLimit(content.getContentType(), request.fileName(), request.fileSize());
+        }
         String objectKey = storageService.newObjectKey(request.fileName());
         content.setObjectKey(objectKey);
         content.setFileName(request.fileName());
@@ -140,20 +153,41 @@ public class AdminLessonContentService {
         }
         long maximumBytes = AiTutorLearningFilePolicy.maximumBytes(
                 content.getContentType(), content.getFileName(), content.getMimeType());
+        long size;
         if (maximumBytes > 0) {
-            StorageService.StoredObjectInfo stored = storageService.inspectObject(content.getObjectKey());
+            StorageService.StoredObjectInfo stored;
+            try {
+                stored = storageService.inspectObject(content.getObjectKey());
+            } catch (RuntimeException e) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Uploaded file could not be found in storage");
+            }
             if (stored.sizeBytes() != request.fileSize()
                     || !AiTutorLearningFilePolicy.baseMime(stored.mimeType()).equals(
                     AiTutorLearningFilePolicy.baseMime(content.getMimeType()))) {
+                storageService.deleteObject(content.getObjectKey());
                 throw new BusinessException(ErrorCode.VALIDATION_FAILED,
                         "Uploaded file size or MIME type does not match the confirmed learning content");
             }
             if (stored.sizeBytes() > maximumBytes) {
+                storageService.deleteObject(content.getObjectKey());
                 throw new BusinessException(ErrorCode.VALIDATION_FAILED,
                         "Learning content exceeds the allowed upload size");
             }
+            size = stored.sizeBytes();
+        } else {
+            Long actual = storageService.objectSize(content.getObjectKey());
+            if (actual == null || actual <= 0) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Uploaded file could not be found in storage");
+            }
+            size = actual;
         }
-        content.setFileSize(request.fileSize());
+        try {
+            requireWithinLimit(content.getContentType(), content.getFileName(), size);
+        } catch (BusinessException tooLarge) {
+            storageService.deleteObject(content.getObjectKey());
+            throw tooLarge;
+        }
+        content.setFileSize(size);
         content.setDurationSeconds(request.durationSeconds());
         content.setUploadStatus(UploadStatus.AVAILABLE);
         transcodeRequester.request(content);   // VIDEO only: adaptive HLS version is prepared in the background
@@ -167,10 +201,30 @@ public class AdminLessonContentService {
     public LessonContentResponse retranscode(UUID contentId) {
         LessonContent content = findOrThrow(contentId);
         requireNotDeleting(content);
+        if (content.getUploadStatus() != UploadStatus.AVAILABLE) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Video must be uploaded and AVAILABLE before transcoding");
+        }
         if (!transcodeRequester.request(content)) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Only uploaded videos can be transcoded");
         }
         return LessonContentResponse.from(contents.saveAndFlush(content));
+    }
+
+    // BRD v1.3 upload limits: video 2 GB, subtitles (.vtt/.srt) 5 MB, documents (PDF/DOCX/...) 20 MB.
+    static final long MAX_VIDEO_BYTES = 2L * 1024 * 1024 * 1024;
+    static final long MAX_SUBTITLE_BYTES = 5L * 1024 * 1024;
+    static final long MAX_DOCUMENT_BYTES = 20L * 1024 * 1024;
+
+    private void requireWithinLimit(ContentType type, String fileName, long bytes) {
+        String name = fileName == null ? "" : fileName.toLowerCase();
+        long max;
+        String label;
+        if (name.endsWith(".vtt") || name.endsWith(".srt")) { max = MAX_SUBTITLE_BYTES; label = "phụ đề (.vtt/.srt) tối đa 5 MB"; }
+        else if (type == ContentType.VIDEO) { max = MAX_VIDEO_BYTES; label = "video tối đa 2 GB"; }
+        else { max = MAX_DOCUMENT_BYTES; label = "tài liệu tối đa 20 MB"; }
+        if (bytes > max) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tệp quá lớn: " + label);
+        }
     }
 
     private LessonContent findOrThrow(UUID contentId) {

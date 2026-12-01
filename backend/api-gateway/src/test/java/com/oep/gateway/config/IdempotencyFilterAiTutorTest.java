@@ -17,7 +17,7 @@ class IdempotencyFilterAiTutorTest {
     void aiTutorJsonAndSseReplayReachAuthoritativeService() {
         ReactiveStringRedisTemplate redis = mock(ReactiveStringRedisTemplate.class);
         GatewayFilterChain chain = mock(GatewayFilterChain.class);
-        IdempotencyFilter filter = new IdempotencyFilter(redis);
+        IdempotencyFilter filter = new IdempotencyFilter(redis, mock(ClientIpResolver.class));
         for (String suffix : new String[]{"/messages", "/messages/stream"}) {
             var exchange = MockServerWebExchange.from(MockServerHttpRequest.post(
                     "/api/courses/course-id/ai/conversations/conversation-id" + suffix)

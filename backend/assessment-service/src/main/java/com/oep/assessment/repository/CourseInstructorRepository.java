@@ -10,5 +10,9 @@ import java.util.UUID;
 public interface CourseInstructorRepository extends JpaRepository<CourseInstructor, CourseInstructorId> {
     List<CourseInstructor> findByInstructor_Id(UUID instructorId);
 
+    List<CourseInstructor> findByCourse_Id(UUID courseId);
+
+    List<CourseInstructor> findByCourse_Subject_Id(UUID subjectId);
+
     boolean existsByCourse_IdAndInstructor_Id(UUID courseId, UUID instructorId);
 }

@@ -40,6 +40,7 @@ public class AdminLessonContentController {
     private final com.oep.corelms.service.ContentChangeLogService changeLog;
 
     @PostMapping("/api/admin/lessons/{lessonId}/contents")
+    @org.springframework.transaction.annotation.Transactional
     public LessonContentResponse create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId,
                                          @Valid @RequestBody CreateLessonContentRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -56,6 +57,7 @@ public class AdminLessonContentController {
     }
 
     @PatchMapping("/api/admin/lesson-contents/{contentId}")
+    @org.springframework.transaction.annotation.Transactional
     public LessonContentResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contentId,
                                          @Valid @RequestBody UpdateLessonContentRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -71,6 +73,7 @@ public class AdminLessonContentController {
     }
 
     @PostMapping("/api/admin/lesson-contents/{contentId}/transcode")
+    @org.springframework.transaction.annotation.Transactional
     public LessonContentResponse retranscode(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contentId) {
         LessonContentResponse r = contentService.retranscode(contentId);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "RETRANSCODE_VIDEO", "LESSON_CONTENT", contentId, null);
@@ -81,7 +84,7 @@ public class AdminLessonContentController {
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contentId) {
         if (aiTutorDeletion == null) contentService.delete(contentId);
         else aiTutorDeletion.delete(contentId);
-        auditLogService.record(UUID.fromString(jwt.getSubject()), "DELETE_LESSON_CONTENT", "LESSON_CONTENT", contentId, null);
+        auditLogService.recordIndependent(UUID.fromString(jwt.getSubject()), "DELETE_LESSON_CONTENT", "LESSON_CONTENT", contentId, null);
         return ResponseEntity.noContent().build();
     }
 

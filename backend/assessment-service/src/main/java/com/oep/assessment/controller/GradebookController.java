@@ -4,6 +4,7 @@ import com.oep.assessment.dto.GradebookResponse;
 import com.oep.assessment.dto.PendingGradingResponse;
 import com.oep.assessment.service.GradebookService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +26,7 @@ public class GradebookController {
     }
 
     @GetMapping("/api/gradebook/pending-grading")
+    @PreAuthorize("hasAnyRole('INSTRUCTOR','ADMIN')")
     public List<PendingGradingResponse> pendingGrading(@AuthenticationPrincipal Jwt jwt) {
         return gradebookService.pendingGrading(UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("role"));
     }

@@ -125,9 +125,16 @@ def deactivate(contentId: UUID, body: DeactivateBody, request: Request) -> Respo
             lesson_id=body.lesson_id, version_number=body.version_number)
     if revision_ids:
         try:
-            store = vector_store_from_env()
-            for revision_id in revision_ids:
-                store.deactivate_revision(revision_id)
+            store = vector_store_from_env(
+                environ={**os.environ, "AI_TUTOR_DATABASE_URL": request.app.state.database_url}
+            )
+            try:
+                for revision_id in revision_ids:
+                    store.deactivate_revision(revision_id)
+            finally:
+                client = getattr(store, "_client", None)
+                if client is not None and hasattr(client, "close"):
+                    client.close()
         except Exception as exc:
             raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503, "Source cleanup is unavailable") from exc
     return Response(status_code=204)

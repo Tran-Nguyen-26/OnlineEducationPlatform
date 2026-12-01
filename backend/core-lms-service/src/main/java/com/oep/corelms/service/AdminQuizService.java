@@ -37,7 +37,7 @@ public class AdminQuizService {
 
         Quiz quiz = new Quiz();
         quiz.setCourse(course);
-        quiz.setLesson(resolveLesson(request.lessonId()));
+        quiz.setLesson(resolveLesson(courseId, request.lessonId()));
         quiz.setCreatedBy(users.getReferenceById(adminId));
         applyFields(quiz, request.title(), request.description(), request.timeLimitSeconds(), request.deadline(),
                 request.maxAttempts(), request.gradingPolicy(), request.randomizeQuestions(), request.randomizeAnswers(),
@@ -62,7 +62,7 @@ public class AdminQuizService {
         if (request.version() != null && !request.version().equals(quiz.getVersion())) {
             throw new BusinessException(ErrorCode.STALE_VERSION, "Quiz đã được người khác cập nhật. Hãy tải lại trang rồi sửa lại.");
         }
-        quiz.setLesson(resolveLesson(request.lessonId()));
+        quiz.setLesson(resolveLesson(quiz.getCourse().getId(), request.lessonId()));
         applyFields(quiz, request.title(), request.description(), request.timeLimitSeconds(), request.deadline(),
                 request.maxAttempts(), request.gradingPolicy(), request.randomizeQuestions(), request.randomizeAnswers(),
                 request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount());
@@ -81,7 +81,10 @@ public class AdminQuizService {
 
     @Transactional
     public void delete(UUID quizId) {
-        findOrThrow(quizId);
+        Quiz quiz = findOrThrow(quizId);
+        if (quiz.isLocked()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Quiz is locked");
+        }
         quizzes.deleteById(quizId);
     }
 
@@ -90,10 +93,14 @@ public class AdminQuizService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Quiz not found"));
     }
 
-    private Lesson resolveLesson(UUID lessonId) {
+    private Lesson resolveLesson(UUID courseId, UUID lessonId) {
         if (lessonId == null) return null;
-        return lessons.findById(lessonId)
+        Lesson lesson = lessons.findById(lessonId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Lesson not found"));
+        if (!lesson.getModule().getCourse().getId().equals(courseId)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Lesson does not belong to this course");
+        }
+        return lesson;
     }
 
     private void applyFields(Quiz quiz, String title, String description, Integer timeLimitSeconds,

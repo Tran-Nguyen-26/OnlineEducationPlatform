@@ -52,8 +52,7 @@ public class AdminEnrollmentService {
     }
 
     private String csvField(String value) {
-        if (value == null) return "";
-        return "\"" + value.replace("\"", "\"\"") + "\"";
+        return com.oep.coremodel.util.CsvSanitizer.escape(value);
     }
 
     /**

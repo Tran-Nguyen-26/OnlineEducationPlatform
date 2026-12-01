@@ -13,6 +13,7 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [appealing, setAppealing] = useState(false)
 
   const invalidate = () => {
@@ -30,21 +31,7 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
     enabled: open,
   })
 
-  const submitMutation = useMutation({
-    mutationFn: () => apiClient.post<MySubmissionResponse>(`/api/assignments/${assignment.id}/submissions`, { textContent: text }),
-    onSuccess: () => {
-      invalidate()
-      setText('')
-    },
-    onError: (err) => setError(getApiErrorMessage(err)),
-  })
-
-  async function handleFileUpload(file: File) {
-    const submissionId = mySubmissionQuery.data?.id;
-    if (!submissionId) {
-      setError('Hãy nộp nội dung văn bản trước (có thể để trống) để tạo bài nộp, rồi đính file.')
-      return
-    }
+  async function uploadToSubmission(submissionId: string, file: File) {
     setUploading(true)
     setError(null)
     try {
@@ -52,11 +39,15 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
       const { data } = await apiClient.post<UploadUrlResponse>(`/api/submissions/${submissionId}/files/upload-url`, {
         fileName: file.name,
         mimeType,
+        fileSize: file.size,
       })
       const putResponse = await fetch(data.uploadUrl, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: file })
       if (!putResponse.ok) throw new Error(`Tải file lên thất bại (HTTP ${putResponse.status})`)
-      const files = (await apiClient.get<MySubmissionResponse>(`/api/assignments/${assignment.id}/my-submission`)).data.files
-      const fileId = files.find((f) => f.fileName === file.name && f.uploadStatus === 'PENDING')?.id
+      let fileId = data.fileId
+      if (!fileId) {
+        const files = (await apiClient.get<MySubmissionResponse>(`/api/assignments/${assignment.id}/my-submission`)).data.files
+        fileId = files.find((f) => f.fileName === file.name && f.uploadStatus === 'PENDING')?.id
+      }
       if (fileId) {
         await apiClient.post(`/api/submission-files/${fileId}/complete-upload`, { fileSize: file.size })
       }
@@ -66,6 +57,35 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
     } finally {
       setUploading(false)
     }
+  }
+
+  const submitMutation = useMutation({
+    mutationFn: async () => {
+      const { data } = await apiClient.post<MySubmissionResponse>(`/api/assignments/${assignment.id}/submissions`, { textContent: text })
+      if (pendingFile) {
+        await uploadToSubmission(data.id, pendingFile)
+        setPendingFile(null)
+      }
+      return data
+    },
+    onSuccess: () => {
+      invalidate()
+      setText('')
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
+  })
+
+  async function handleFileUpload(file: File) {
+    if (file.size > 20 * 1024 * 1024) {
+      setError('Tệp bài nộp tối đa 20 MiB.')
+      return
+    }
+    const submissionId = mySubmissionQuery.data?.id
+    if (!submissionId) {
+      setPendingFile(file)
+      return
+    }
+    await uploadToSubmission(submissionId, file)
   }
 
   return (
@@ -93,8 +113,23 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
               {mySubmissionQuery.data.textContent && <p className="mt-1 whitespace-pre-wrap text-slate-600">{mySubmissionQuery.data.textContent}</p>}
               <ul className="mt-2 space-y-1">
                 {mySubmissionQuery.data.files.map((f) => (
-                  <li key={f.id} className="flex items-center gap-1 text-xs text-slate-500">
-                    <Paperclip size={12} /> {f.fileName} <Badge status={f.uploadStatus} />
+                  <li key={f.id} className="flex items-center gap-2 text-xs text-slate-500">
+                    <Paperclip size={12} />
+                    {f.uploadStatus === 'AVAILABLE' ? (
+                      <button
+                        type="button"
+                        className="text-blue-600 hover:underline"
+                        onClick={async () => {
+                          const { data } = await apiClient.get<{ viewUrl: string }>(`/api/submission-files/${f.id}/view-url`)
+                          window.open(data.viewUrl, '_blank', 'noopener,noreferrer')
+                        }}
+                      >
+                        {f.fileName}
+                      </button>
+                    ) : (
+                      <span>{f.fileName}</span>
+                    )}
+                    <Badge status={f.uploadStatus} />
                   </li>
                 ))}
               </ul>
@@ -118,20 +153,27 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                 />
               )}
-              {assignment.allowFiles && mySubmissionQuery.data && (
-                <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-dashed border-slate-300 px-2 py-1 text-xs text-slate-500 hover:border-slate-400">
-                  <Upload size={12} />
-                  {uploading ? 'Đang tải lên...' : 'Đính kèm file'}
-                  <input
-                    type="file"
-                    className="hidden"
-                    disabled={uploading}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      if (f) handleFileUpload(f)
-                    }}
-                  />
-                </label>
+              {assignment.allowFiles && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-dashed border-slate-300 px-2 py-1 text-xs text-slate-500 hover:border-slate-400">
+                    <Upload size={12} />
+                    {uploading ? 'Đang tải lên...' : 'Đính kèm file'}
+                    <input
+                      type="file"
+                      accept=".pdf,.docx"
+                      className="hidden"
+                      disabled={uploading || submitMutation.isPending}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) void handleFileUpload(f)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  {pendingFile && !mySubmissionQuery.data && (
+                    <span className="text-xs text-slate-600">Sẽ tải kèm: {pendingFile.name}</span>
+                  )}
+                </div>
               )}
               {error && <p className="text-sm text-red-600">{error}</p>}
               <div>

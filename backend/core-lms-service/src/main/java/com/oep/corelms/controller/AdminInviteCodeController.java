@@ -29,10 +29,11 @@ public class AdminInviteCodeController {
     private final AuditLogService auditLogService;
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public InviteCodeResponse generate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                         @Valid @RequestBody GenerateInviteCodeRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
-        InviteCodeResponse response = inviteCodeService.generate(courseId, request.expiresAt(), adminId);
+        InviteCodeResponse response = inviteCodeService.generate(courseId, request.expiresAt(), request.maxUses(), adminId);
         auditLogService.record(adminId, "GENERATE_INVITE_CODE", "COURSE", courseId, Map.of("code", response.code()));
         return response;
     }
@@ -43,6 +44,7 @@ public class AdminInviteCodeController {
     }
 
     @PatchMapping("/{codeId}/deactivate")
+    @org.springframework.transaction.annotation.Transactional
     public InviteCodeResponse deactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                           @PathVariable UUID codeId) {
         InviteCodeResponse response = inviteCodeService.deactivate(courseId, codeId);

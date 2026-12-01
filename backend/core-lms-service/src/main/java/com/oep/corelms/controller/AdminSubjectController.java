@@ -30,6 +30,7 @@ public class AdminSubjectController {
     private final AuditLogService auditLogService;
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public SubjectResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateSubjectRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
         SubjectResponse response = subjectService.create(request);
@@ -43,6 +44,7 @@ public class AdminSubjectController {
     }
 
     @PatchMapping("/{id}")
+    @org.springframework.transaction.annotation.Transactional
     public SubjectResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                    @Valid @RequestBody UpdateSubjectRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());

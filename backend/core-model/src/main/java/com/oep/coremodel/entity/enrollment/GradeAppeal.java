@@ -9,6 +9,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -58,4 +59,8 @@ public class GradeAppeal extends BaseEntity {
 
     @Column(name = "resolved_at", nullable = true)
     private Instant resolvedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 }

@@ -104,7 +104,9 @@ class AiTutorLearningUploadTest {
         content.setFileName("worksheet.txt");
         content.setMimeType("text/plain");
         content.setUploadStatus(UploadStatus.PENDING);
-        service.completeUpload(content.getId(), new CompleteUploadRequest(50L * 1024 * 1024, null));
+        long otherBytes = 10L * 1024 * 1024;
+        when(storage.objectSize(content.getObjectKey())).thenReturn(otherBytes);
+        service.completeUpload(content.getId(), new CompleteUploadRequest(otherBytes, null));
         verify(storage).inspectObject(content.getObjectKey());
     }
 }

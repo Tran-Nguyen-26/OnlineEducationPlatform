@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import threading
+import uuid
 
 import httpx
 import pika
 import psycopg
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
 from oep_ai_tutor.conversations import router as conversations_router
@@ -33,6 +35,20 @@ def create_app() -> FastAPI:
     app.include_router(chat_stream_router)
     app.include_router(status_router)
     app.include_router(index_router)
+
+    metrics_lock = threading.Lock()
+    request_counts: dict[int, int] = {}
+
+    @app.middleware("http")
+    async def correlation_and_metrics_middleware(request: Request, call_next) -> Response:
+        correlation_id = (request.headers.get("X-Correlation-Id") or "").strip()[:64] or str(uuid.uuid4())
+        request.state.correlation_id = correlation_id
+        response = await call_next(request)
+        response.headers.setdefault("X-Correlation-Id", correlation_id)
+        if request.url.path != "/metrics":
+            with metrics_lock:
+                request_counts[response.status_code] = request_counts.get(response.status_code, 0) + 1
+        return response
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:
@@ -61,5 +77,4 @@ def create_app() -> FastAPI:
         except (ValueError, psycopg.Error, pika.exceptions.AMQPError) as exc:
             raise HTTPException(status_code=503, detail="AI Tutor metrics unavailable") from exc
         return Response(body, media_type="text/plain; version=0.0.4")
-
     return app

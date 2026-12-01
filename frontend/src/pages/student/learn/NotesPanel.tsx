@@ -15,14 +15,19 @@ export function NotesPanel({ lessonId }: { lessonId: string }) {
   const timer = useRef<number | undefined>(undefined)
 
   useEffect(() => {
+    loaded.current = null
+    setText('')
+    setState('idle')
+    return () => window.clearTimeout(timer.current)
+  }, [lessonId])
+
+  useEffect(() => {
     if (note.data && loaded.current !== lessonId) {
       loaded.current = lessonId
       setText(note.data.content)
       setState('idle')
     }
   }, [note.data, lessonId])
-
-  useEffect(() => () => window.clearTimeout(timer.current), [lessonId])
 
   function change(value: string) {
     setText(value)

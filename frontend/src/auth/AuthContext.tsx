@@ -44,15 +44,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function register(email: string, password: string, fullName: string): Promise<MeResponse> {
-    const { data } = await apiClient.post<AuthResponse>('/api/auth/register', { email, password, fullName })
+    const { data } = await apiClient.post<AuthResponse>('/api/auth/register', { email, password, fullName, consent: true })
     tokenStore.setTokens(data.accessToken, data.refreshToken)
     return refreshMe()
   }
 
   function logout() {
+    const accessToken = tokenStore.getAccessToken()
     const refreshToken = tokenStore.getRefreshToken()
-    if (refreshToken) {
-      apiClient.post('/api/auth/logout', { refreshToken }).catch(() => undefined)
+    if (refreshToken && accessToken) {
+      apiClient
+        .post('/api/auth/logout', { refreshToken }, { headers: { Authorization: `Bearer ${accessToken}` } })
+        .catch(() => undefined)
     }
     tokenStore.clear()
     setUser(null)

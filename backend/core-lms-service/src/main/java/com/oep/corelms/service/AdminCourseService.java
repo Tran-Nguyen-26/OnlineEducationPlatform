@@ -5,6 +5,7 @@ import com.oep.corelms.dto.admin.CreateCourseRequest;
 import com.oep.corelms.dto.admin.UpdateCourseRequest;
 import com.oep.corelms.repository.CourseRepository;
 import com.oep.corelms.repository.LessonContentRepository;
+import com.oep.corelms.repository.LessonRepository;
 import com.oep.corelms.repository.SubjectRepository;
 import com.oep.corelms.repository.UserRepository;
 import com.oep.coremodel.entity.course.Course;
@@ -28,11 +29,14 @@ public class AdminCourseService {
     private final CourseRepository courses;
     private final SubjectRepository subjects;
     private final UserRepository users;
+    private final LessonRepository lessons;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private AiTutorIndexOutbox aiIndexOutbox;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LessonContentRepository lessonContents;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WaitlistService waitlistService;
 
     @Transactional
     public CourseResponse create(UUID adminId, CreateCourseRequest request) {
@@ -78,6 +82,7 @@ public class AdminCourseService {
         Subject subject = subjects.findById(request.subjectId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Subject not found"));
 
+        Integer previousCapacity = course.getCapacity();
         course.setSubject(subject);
         course.setTitle(request.title());
         course.setDescription(request.description());
@@ -92,7 +97,13 @@ public class AdminCourseService {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Ngày kết thúc phải sau ngày bắt đầu");
         }
 
-        return CourseResponse.from(courses.saveAndFlush(course));
+        Course saved = courses.saveAndFlush(course);
+        boolean capacityExpanded = (request.capacity() == null && previousCapacity != null)
+                || (request.capacity() != null && previousCapacity != null && request.capacity() > previousCapacity);
+        if (capacityExpanded && waitlistService != null) {
+            waitlistService.promoteAvailable(id);
+        }
+        return CourseResponse.from(saved);
     }
 
     /** DRAFT is only ever the initial state; a published course is never sent back to DRAFT. */
@@ -103,6 +114,12 @@ public class AdminCourseService {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Cannot move a course back to DRAFT");
         }
         CourseLifecycleStatus previous = course.getLifecycleStatus();
+        if (target == CourseLifecycleStatus.PUBLISHED) {
+            // BRD publish validation: an empty course must not reach learners (even via ARCHIVED -> PUBLISHED).
+            if (lessons.countByCourseIds(List.of(id)).stream().mapToLong(r -> ((Number) r[1]).longValue()).sum() == 0) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Không thể phát hành: khóa học chưa có bài học nào");
+            }
+        }
         course.setLifecycleStatus(target);
         CourseResponse response = CourseResponse.from(courses.saveAndFlush(course));
         if (target == CourseLifecycleStatus.PUBLISHED && previous != CourseLifecycleStatus.PUBLISHED

@@ -81,7 +81,7 @@ def claim_chat_request(connection: psycopg.Connection, identity: StudentAssertio
             return ChatClaim(inserted["id"], inserted["attempt_count"])
         row = connection.execute(
             "SELECT id, payload_hash, status, response_message_id, attempt_count, "
-            "updated_at < now() - interval '60 seconds' AS stale "
+            "updated_at < now() - interval '120 seconds' AS stale "
             "FROM ai_tutor.ai_chat_requests "
             "WHERE user_id = %s AND conversation_id = %s AND idempotency_key = %s FOR UPDATE",
             (identity.user_id, conversation_id, key),

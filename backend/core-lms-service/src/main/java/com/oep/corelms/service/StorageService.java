@@ -45,7 +45,7 @@ public class StorageService {
             "application/x-executable", "application/x-dosexec", "application/javascript", "text/javascript", "application/java-archive");
 
     public String presignUpload(String objectKey, String contentType) {
-        String ct = contentType == null ? "" : contentType.toLowerCase().trim();
+        String ct = contentType == null ? "" : contentType.split(";", 2)[0].toLowerCase(java.util.Locale.ROOT).trim();
         if (BLOCKED_TYPES.contains(ct) || objectKey.toLowerCase().matches(".*\\.(exe|sh|bat|cmd|msi|jar|html?|js|svg)$")) {
             throw new com.oep.coremodel.exception.BusinessException(com.oep.coremodel.exception.ErrorCode.VALIDATION_FAILED,
                     "Loại tệp này không được phép tải lên");
@@ -60,6 +60,23 @@ public class StorageService {
                 .putObjectRequest(putRequest)
                 .build();
         return presigner.presignPutObject(presignRequest).url().toString();
+    }
+
+    /** Real size of an uploaded object (null if it cannot be read) — the client-declared size is never trusted alone. */
+    public Long objectSize(String objectKey) {
+        try {
+            return s3.headObject(software.amazon.awssdk.services.s3.model.HeadObjectRequest.builder().bucket(bucket).key(objectKey).build()).contentLength();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    public void deleteObject(String objectKey) {
+        try {
+            s3.deleteObject(software.amazon.awssdk.services.s3.model.DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build());
+        } catch (RuntimeException ignored) {
+            // best effort: an orphan object is harmless, the content row is not marked AVAILABLE
+        }
     }
 
     public long viewUrlTtlSeconds() {

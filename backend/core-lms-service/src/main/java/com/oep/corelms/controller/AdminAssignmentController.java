@@ -24,6 +24,7 @@ public class AdminAssignmentController {
     private final AuditLogService auditLogService;
 
     @PostMapping("/api/admin/courses/{courseId}/assignments")
+    @org.springframework.transaction.annotation.Transactional
     public AssignmentResponse create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                       @Valid @RequestBody CreateAssignmentRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -38,6 +39,7 @@ public class AdminAssignmentController {
     }
 
     @PatchMapping("/api/admin/assignments/{assignmentId}")
+    @org.springframework.transaction.annotation.Transactional
     public AssignmentResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID assignmentId,
                                       @Valid @RequestBody UpdateAssignmentRequest request) {
         AssignmentResponse response = assignmentService.update(assignmentId, request);
@@ -47,6 +49,7 @@ public class AdminAssignmentController {
     }
 
     @DeleteMapping("/api/admin/assignments/{assignmentId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID assignmentId) {
         assignmentService.delete(assignmentId);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "DELETE_ASSIGNMENT", "ASSIGNMENT", assignmentId, null);
