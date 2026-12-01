@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, Award, Bell, Bot, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Circle, FileQuestion, Menu, MessageCircle, Lock, Search, X,
+  ArrowLeft, Award, Bell, Bot, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Circle, FileQuestion, LayoutList, MessageCircle, Lock, Search, X,
 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
 import { extractHeadings } from '../../lib/markdown'
@@ -43,6 +43,8 @@ export function CourseViewerPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null)
   const scrollRef = useRef<HTMLElement | null>(null)
+  const tocButtonRef = useRef<HTMLButtonElement | null>(null)
+  const tocCloseRef = useRef<HTMLButtonElement | null>(null)
 
   const outlineQuery = useQuery({
     enabled: !!courseId,
@@ -88,6 +90,20 @@ export function CourseViewerPage() {
     setMenuOpen(false)
   }, [current?.id, view, courseId])
 
+  useEffect(() => {
+    if (!menuOpen) return
+    const previousOverflow = document.body.style.overflow
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false) }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+    requestAnimationFrame(() => tocCloseRef.current?.focus())
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+      requestAnimationFrame(() => tocButtonRef.current?.focus())
+    }
+  }, [menuOpen])
+
   const headings = useMemo(
     () => (current ? current.contents.flatMap((c, i) => (c.contentType === 'TEXT' ? extractHeadings(c.textContent ?? '', `c${i}`) : [])) : []),
     [current],
@@ -108,12 +124,12 @@ export function CourseViewerPage() {
   const go = (lessonId: string) => setParams({ lesson: lessonId })
   const q = filter.trim().toLowerCase()
 
-  const sidebar = (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-slate-200 p-3">
+  const contents = (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="border-b border-indigo-100 bg-[#faf9ff] p-3.5">
         <div className="relative">
-          <Search size={14} className="absolute top-2.5 left-2.5 text-slate-400" />
-          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Tìm bài học..." className="h-9 w-full rounded-md border border-slate-300 pr-3 pl-8 text-sm" />
+          <Search size={15} className="absolute top-3 left-3 text-indigo-500" />
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Tìm bài học..." className="h-11 w-full rounded-xl border border-indigo-100 bg-white pr-3 pl-9 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" />
         </div>
       </div>
       <nav className="flex-1 overflow-y-auto p-2">
@@ -126,7 +142,7 @@ export function CourseViewerPage() {
             <div key={m.id} className="mb-1">
               <button
                 onClick={() => setCollapsed((s) => { const n = new Set(s); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n })}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-semibold text-slate-800 hover:bg-slate-100"
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm font-semibold text-slate-800 hover:bg-indigo-50"
               >
                 {open ? <ChevronDown size={14} className="shrink-0" /> : <ChevronRight size={14} className="shrink-0" />}
                 <span className="flex-1">{mi + 1}. {m.title}</span>
@@ -141,8 +157,8 @@ export function CourseViewerPage() {
                       <li key={l.id}>
                         <button
                           onClick={() => go(l.id)}
-                          className={cn('-ml-px flex w-full items-start gap-2 border-l-2 py-1.5 pr-2 pl-3 text-left text-sm', l.locked && 'opacity-60',
-                            active ? 'border-blue-600 bg-blue-50 font-medium text-blue-800' : 'border-transparent text-slate-600 hover:bg-slate-50')}
+                          className={cn('-ml-px flex min-h-11 w-full items-start gap-2 border-l-2 py-2 pr-2 pl-3 text-left text-sm', l.locked && 'opacity-60',
+                            active ? 'border-indigo-600 bg-indigo-50 font-semibold text-indigo-900' : 'border-transparent text-slate-600 hover:bg-indigo-50/70')}
                         >
                           {l.locked ? <Lock size={15} className="mt-0.5 shrink-0 text-slate-400" /> : l.progressStatus === 'COMPLETED' ? <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-green-600" />
                             : l.progressStatus === 'IN_PROGRESS' ? <Circle size={15} className="mt-0.5 shrink-0 fill-amber-200 text-amber-500" />
@@ -166,7 +182,7 @@ export function CourseViewerPage() {
             <button
               key={v.key}
               onClick={() => setParams({ view: v.key })}
-              className={cn('flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm', view === v.key ? 'bg-blue-50 font-medium text-blue-800' : 'text-slate-600 hover:bg-slate-100')}
+              className={cn('flex min-h-11 w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm', view === v.key ? 'bg-indigo-50 font-semibold text-indigo-900' : 'text-slate-600 hover:bg-indigo-50/70')}
             >
               <v.icon size={15} /> {v.label}
             </button>
@@ -177,19 +193,19 @@ export function CourseViewerPage() {
   )
 
   return (
-    <div className="flex h-screen flex-col bg-white">
-      <header className="glass relative z-30 flex h-16 shrink-0 items-center gap-3 border-x-0 border-t-0 border-b-slate-200/80 px-4">
-        <button className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMenuOpen((v) => !v)} aria-label="Mục lục">
-          {menuOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
-        <button onClick={() => navigate('/student/my-courses')} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+    <div className="flex h-full min-h-0 flex-col bg-[#faf8ff]">
+      <header className="relative z-30 flex h-16 shrink-0 items-center gap-2 border-x-0 border-t-0 border-b border-indigo-100 bg-white px-3 shadow-sm sm:gap-3 sm:px-5">
+        <button onClick={() => navigate('/student/my-courses')} className="flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-1 text-sm font-medium text-slate-500 hover:bg-indigo-50 hover:text-indigo-800">
           <ArrowLeft size={16} /> <span className="hidden sm:inline">Khóa học của tôi</span>
         </button>
         <div className="mx-2 hidden h-5 w-px bg-slate-200 sm:block" />
-        <h1 className="flex-1 truncate text-base font-bold text-slate-900">{outline.title}</h1>
+        <h1 className="flex-1 truncate text-sm font-bold text-slate-950 sm:text-base">{outline.title}</h1>
+        <button ref={tocButtonRef} type="button" onClick={() => setMenuOpen(true)} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-semibold text-indigo-800 shadow-sm transition hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" aria-haspopup="dialog" aria-expanded={menuOpen}>
+          <LayoutList size={17} /> <span>Mục lục</span>
+        </button>
         {!outline.readOnly && <button type="button" onClick={() => setParams({ view: 'ai' })}
-          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100">
-          <Bot size={16} /> AI Tutor
+          className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 sm:px-3">
+          <Bot size={16} /> <span className="hidden sm:inline">AI Tutor</span>
         </button>}
         <div className="flex items-center gap-3">
           <ProgressRing value={percent} size={42} stroke={5} />
@@ -205,14 +221,17 @@ export function CourseViewerPage() {
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
-        <aside className={cn('absolute inset-y-0 left-0 z-20 w-80 border-r border-slate-200 bg-white/95 backdrop-blur lg:static lg:block', menuOpen ? 'block shadow-xl' : 'hidden')}>{sidebar}</aside>
-
         <main ref={(el) => { scrollRef.current = el; if (el !== scrollEl) setScrollEl(el) }} className="min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex max-w-6xl gap-10 px-6 py-8 lg:px-10">
-            <div className="min-w-0 max-w-3xl flex-1">
+          <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8 lg:px-10">
+            <div className="mx-auto w-full max-w-4xl">
               {current && (
                 <div key={current.id} className="animate-fade-up">
-                <LessonView
+                {headings.length > 1 && <details open className="mb-5 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm">
+                  <summary className="min-h-10 cursor-pointer content-center text-sm font-semibold text-slate-800">Trong bài này</summary>
+                  <div className="mt-3"><Toc headings={headings} scrollEl={scrollEl} /></div>
+                </details>}
+                <div className="rounded-[26px] border border-indigo-100 bg-white p-4 shadow-[0_6px_24px_rgb(73_56_161/0.06)] sm:p-6 lg:p-8">
+                  <LessonView
                   courseId={courseId}
                   lesson={current}
                   prev={idx > 0 ? flat[idx - 1] : null}
@@ -221,7 +240,8 @@ export function CourseViewerPage() {
                   quizzes={quizzesQuery.data ?? []}
                   assignments={assignmentsQuery.data ?? []}
                   readOnly={outline.readOnly}
-                />
+                  />
+                </div>
                 </div>
               )}
               {!current && view === 'completion' && <ViewShell title="Hoàn thành khóa học"><CompletionPanel courseId={courseId} /></ViewShell>}
@@ -242,18 +262,27 @@ export function CourseViewerPage() {
               }} />}
               {!current && !view && flat.length === 0 && <p className="text-slate-400">Khóa học chưa có bài học nào.</p>}
             </div>
-            {current && headings.length > 1 && <aside className="hidden w-56 shrink-0 xl:block"><Toc headings={headings} scrollEl={scrollEl} /></aside>}
           </div>
         </main>
       </div>
+
+      {menuOpen && <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) setMenuOpen(false) }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="course-toc-title" className="flex h-[min(78dvh,720px)] w-[min(94vw,480px)] max-h-full flex-col overflow-hidden rounded-3xl border border-indigo-100 bg-white shadow-2xl">
+          <div className="flex shrink-0 items-center justify-between border-b border-indigo-100 px-4 py-3.5 sm:px-5">
+            <div className="min-w-0"><p className="text-[11px] font-bold tracking-[0.12em] text-indigo-700 uppercase">Không gian học tập</p><h2 id="course-toc-title" className="truncate text-lg font-bold text-slate-950">Mục lục khóa học</h2></div>
+            <button ref={tocCloseRef} type="button" onClick={() => setMenuOpen(false)} aria-label="Đóng mục lục" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-600"><X size={20} /></button>
+          </div>
+          {contents}
+        </section>
+      </div>}
     </div>
   )
 }
 
 function ViewShell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div>
-      <h1 className="mb-6 text-3xl font-bold tracking-tight text-slate-900">{title}</h1>
+    <div className="rounded-[26px] border border-indigo-100 bg-white p-5 shadow-[0_6px_24px_rgb(73_56_161/0.06)] sm:p-7">
+      <h1 className="mb-6 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">{title}</h1>
       {children}
     </div>
   )

@@ -72,7 +72,11 @@ export function useCourseTasks() {
   })
 
   const loading = progressQuery.isLoading || quizQueries.some((q) => q.isLoading) || assignmentQueries.some((q) => q.isLoading)
-  return { tasks, progress: progressQuery.data ?? [], loading }
+  const error = progressQuery.error
+    ?? quizQueries.find((query) => query.isError)?.error
+    ?? assignmentQueries.find((query) => query.isError)?.error
+    ?? null
+  return { tasks, progress: progressQuery.data ?? [], loading, error }
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
