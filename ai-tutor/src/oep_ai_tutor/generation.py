@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
 import re
@@ -95,6 +95,7 @@ class _HttpGenerationProvider:
     client: httpx.Client
     max_output_tokens: int = 1024
     session_hash: str | None = None
+    stream_usage: tuple[int | None, int | None] | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         if not self.model or not self.api_key or self.max_output_tokens <= 0:
@@ -159,10 +160,13 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
 
     def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]:
         _validate_prompt(instructions, messages)
+        self.stream_usage = None
         body = {"model": self.model, "stream": True,
                 "max_completion_tokens": self.max_output_tokens,
                 "messages": [{"role": self.instruction_role, "content": instructions}]
                 + [{"role": item.role, "content": item.content} for item in messages]}
+        if isinstance(self, OpenAIGenerationProvider):
+            body["stream_options"] = {"include_usage": True}
         if self.session_hash:
             body[self.session_field] = self.session_hash
         text_seen = False
@@ -173,6 +177,13 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
             if event == "[DONE]":
                 done = True
                 break
+            if isinstance(event, dict) and event.get("choices") == []:
+                usage = event.get("usage")
+                if not isinstance(usage, dict) or not stopped:
+                    raise GenerationProviderError("Malformed generation stream")
+                self.stream_usage = (_usage(usage.get("prompt_tokens")),
+                                     _usage(usage.get("completion_tokens")))
+                continue
             if not isinstance(event, dict) or not isinstance(event.get("choices"), list) or len(event["choices"]) != 1:
                 raise GenerationProviderError("Malformed generation stream")
             choice = event["choices"][0]
@@ -239,6 +250,7 @@ class GeminiGenerationProvider(_HttpGenerationProvider):
 
     def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]:
         _validate_prompt(instructions, messages)
+        self.stream_usage = None
         body = {"systemInstruction": {"parts": [{"text": instructions}]},
                 "contents": [{"role": "model" if item.role == "assistant" else "user",
                               "parts": [{"text": item.content}]} for item in messages],
@@ -249,7 +261,19 @@ class GeminiGenerationProvider(_HttpGenerationProvider):
             f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:streamGenerateContent?alt=sse",
             body, headers={"x-goog-api-key": self.api_key},
         ):
-            if not isinstance(event, dict) or not isinstance(event.get("candidates"), list) or len(event["candidates"]) != 1:
+            if not isinstance(event, dict):
+                raise GenerationProviderError("Malformed generation stream")
+            usage = event.get("usageMetadata")
+            if usage is not None:
+                if not isinstance(usage, dict):
+                    raise GenerationProviderError("Invalid provider usage")
+                self.stream_usage = (_usage(usage.get("promptTokenCount")),
+                                     _usage(usage.get("candidatesTokenCount")))
+            if event.get("candidates") in (None, []):
+                if usage is not None and stopped:
+                    continue
+                raise GenerationProviderError("Malformed generation stream")
+            if not isinstance(event.get("candidates"), list) or len(event["candidates"]) != 1:
                 raise GenerationProviderError("Malformed generation stream")
             candidate = event["candidates"][0]
             if not isinstance(candidate, dict):

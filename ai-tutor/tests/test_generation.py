@@ -142,8 +142,10 @@ def test_chat_completion_stream_requires_stop_and_done(provider_type, session_fi
     )
 
     def respond(request):
-        assert json.loads(request.content)["stream"] is True
-        assert json.loads(request.content)[session_field] == "anonymous-session"
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        assert body[session_field] == "anonymous-session"
+        assert body.get("stream_options") == ({"include_usage": True} if provider_type is OpenAIGenerationProvider else None)
         return httpx.Response(200, headers={"content-type": "text/event-stream"},
                               text=events)
 
@@ -152,6 +154,21 @@ def test_chat_completion_stream_requires_stop_and_done(provider_type, session_fi
         provider.session_hash = "anonymous-session"
         assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == [
             "Hello ", "world"]
+        assert provider.stream_usage is None
+
+
+@pytest.mark.parametrize("provider_type", [GroqGenerationProvider, OpenAIGenerationProvider])
+def test_chat_completion_stream_captures_final_usage(provider_type) -> None:
+    events = (
+        'data: {"choices":[{"delta":{"content":"Answer"},"finish_reason":null}]}\n\n'
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+        'data: {"choices":[],"usage":{"prompt_tokens":24,"completion_tokens":5}}\n\n'
+        'data: [DONE]\n\n'
+    )
+    with _client(lambda request: httpx.Response(200, text=events)) as client:
+        provider = provider_type("model", "secret", client)
+        assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == ["Answer"]
+        assert provider.stream_usage == (24, 5)
 
 
 def test_stream_rejects_truncated_output_and_safe_rate_limit() -> None:
@@ -173,6 +190,7 @@ def test_gemini_stream_yields_parts_and_requires_stop() -> None:
     events = (
         'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\n'
         'data: {"candidates":[{"content":{"parts":[{"text":"world"}]},"finishReason":"STOP"}]}\n\n'
+        'data: {"usageMetadata":{"promptTokenCount":18,"candidatesTokenCount":3}}\n\n'
     )
 
     def respond(request):
@@ -184,6 +202,7 @@ def test_gemini_stream_yields_parts_and_requires_stop() -> None:
         provider = GeminiGenerationProvider("gemini-2.5-flash", "secret", client)
         assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == [
             "Hello ", "world"]
+        assert provider.stream_usage == (18, 3)
 
 
 def test_prompt_validation_and_provider_selection(monkeypatch) -> None:

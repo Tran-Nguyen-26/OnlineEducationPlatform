@@ -264,6 +264,9 @@ def test_sse_turn_replay_and_terminal_error(chat_dsn: str,
         "TEXT", "Lesson", "The source states the answer.", None, None, None, None))
 
     class StreamGeneration:
+        model = "stream-test-model"
+        stream_usage = (28, 7)
+
         def stream(self, instructions, messages):
             yield "The source states "
             yield "the answer. [1]"
@@ -313,6 +316,13 @@ def test_sse_turn_replay_and_terminal_error(chat_dsn: str,
         assert response.text.count("event: delta") == 2
         assert response.text.count("event: final") == 1
         assert "event: error" not in response.text
+        with psycopg.connect(chat_dsn) as connection:
+            usage = connection.execute(
+                "SELECT input_tokens, output_tokens, generation_model "
+                "FROM ai_tutor.ai_messages WHERE conversation_id = %s "
+                "AND role = 'ASSISTANT' ORDER BY created_at DESC LIMIT 1",
+                (conversation,)).fetchone()
+        assert usage == (28, 7, "stream-test-model")
         replay = client.post(path, headers=_headers(user, course, (lesson,), key), json=body)
         assert replay.status_code == 200
         assert "event: final" in replay.text and "event: delta" not in replay.text

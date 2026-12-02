@@ -167,16 +167,24 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                         yield _frame("final", final)
                         return
                     answer = _normalize_citation_markers("".join(pieces))
+                    usage = getattr(provider, "stream_usage", None)
+                    generation_fields = {
+                        "input_tokens": usage[0] if usage else None,
+                        "output_tokens": usage[1] if usage else None,
+                        "generation_model": getattr(provider, "model", None),
+                    }
                     if _looks_like_refusal(answer):
                         client.remaining()
                         final = finish_chat_request(connection, identity, conversation_id,
-                                                    claim, question, ABSTENTION)
+                                                    claim, question, ABSTENTION,
+                                                    **generation_fields)
                     else:
                         cited = _cited_chunks(answer, evidence)
                         if not cited:
                             client.remaining()
                             final = finish_chat_request(connection, identity, conversation_id,
-                                                        claim, question, ABSTENTION)
+                                                        claim, question, ABSTENTION,
+                                                        **generation_fields)
                         else:
                             _check_sources([item for item in evidence if item.chunk_id in cited],
                                            base_url=base_url, secret=secret, client=client)
@@ -185,7 +193,7 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                                 connection, identity, conversation_id, claim, question,
                                 answer, answer_status="ANSWERED", cited_chunk_ids=cited,
                                 readable_lesson_ids=lesson_ids, space_key=space_key,
-                                dimension=embedding.dimension)
+                                dimension=embedding.dimension, **generation_fields)
                     completed = True
                     yield _frame("final", final)
                 except GeneratorExit:
