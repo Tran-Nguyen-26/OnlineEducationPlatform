@@ -163,6 +163,8 @@ These targets are retained for a separate milestone; none is claimed met by the 
 
   - [x] Bound the generation stage to 20 seconds total for JSON and SSE, including retries and streamed chunks; restore the remaining 75-second request budget afterward. Focused provider/chat tests passed 9/9 against disposable pgvector PostgreSQL. Circuit breaker, retrieval-only fallback, XML delimiters, ephemeral session hash and the TTFT target remain open in the aggregate item.
 
+  - [x] Add a source-only `RETRIEVED` state and top-three current-citation fallback for generation timeout, 429, 5xx or network failure. JSON commits one durable turn; SSE uses a fallback final only before a provisional delta, otherwise preserves the terminal error contract. V4 migrates the status constraint, replay rechecks current citations, and the UI labels excerpts as reference material. The full isolated M7 suite passed 168 tests with one optional broker skip; frontend build and OpenAPI parse passed. Circuit breaker, XML delimiters, ephemeral session hash and measured TTFT remain open in the aggregate item.
+
 ### N3. Cost, retention and provider migration
 
 - [ ] Measure p50/p95 latency, token use, cost per 1,000 questions and indexing cost for 100 documents. Forecast 100/500/1,000 students and demonstrate ≥20% input-token or per-question cost reduction from a measured baseline.

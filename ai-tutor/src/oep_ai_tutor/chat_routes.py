@@ -122,6 +122,15 @@ def _prompt(question: str, evidence: list[Evidence]) -> str:
     return "Question:\n" + question + "\n\nUntrusted source excerpts:\n" + "\n\n".join(excerpts)
 
 
+def _retrieval_only(evidence: list[Evidence]) -> tuple[str, tuple[UUID, ...]]:
+    """Present verified source excerpts without treating them as a model answer."""
+    selected = evidence[:3]
+    text = "AI hiện không thể tạo câu trả lời. Các đoạn tài liệu liên quan để bạn tham khảo:\n"
+    text += "\n".join(
+        f"[{index}] {item.text[:500]}" for index, item in enumerate(selected, 1))
+    return text, tuple(item.chunk_id for item in selected)
+
+
 def _cited_chunks(answer: str, evidence: list[Evidence]) -> tuple[UUID, ...]:
     prose = _CODE_BLOCK_RE.sub(" ", answer)
     numbers = [int(value) for value in MARKER.findall(prose)]
@@ -214,10 +223,22 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                     secret = os.environ.get("AI_TUTOR_SERVICE_JWT_SECRET", "")
                     _check_sources(evidence, base_url=base_url, secret=secret, client=client)
                     provider = generation_provider_from_env(client)
-                    with client.budget(20.0):
-                        result = provider.generate(INSTRUCTIONS, history + [
-                            GenerationMessage("user", _prompt(question, evidence))])
+                    try:
+                        with client.budget(20.0):
+                            result = provider.generate(INSTRUCTIONS, history + [
+                                GenerationMessage("user", _prompt(question, evidence))])
+                            client.remaining()
+                    except (GenerationProviderError, httpx.TimeoutException) as exc:
+                        if (isinstance(exc, GenerationProviderError) and exc.category not in
+                                ("rate_limited", "upstream_error", "timeout", "network")):
+                            raise
+                        answer, chunks = _retrieval_only(evidence)
                         client.remaining()
+                        return finish_chat_request(
+                            connection, identity, conversationId, claim, question,
+                            answer, answer_status="RETRIEVED", cited_chunk_ids=chunks,
+                            readable_lesson_ids=lesson_ids, space_key=space_key,
+                            dimension=embedding.dimension)
                     answer = _normalize_citation_markers(result.text)
                     if _looks_like_refusal(answer):
                         client.remaining()

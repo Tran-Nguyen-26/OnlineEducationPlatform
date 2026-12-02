@@ -75,7 +75,7 @@ def chat_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         dsn = make_conninfo(base, dbname=name)
-        assert migrate(dsn) == [1, 2, 3]
+        assert migrate(dsn) == [1, 2, 3, 4]
         yield dsn
     finally:
         with psycopg.connect(base, autocommit=True) as admin:
@@ -154,6 +154,22 @@ def test_grounded_turn_replay_abstention_and_revocation(
         replay = client.post(path, headers=_headers(user, course, (lesson,), replay_key),
                              json=body)
         assert replay.status_code == 201 and replay.json() == result
+        class OfflineGeneration:
+            def generate(self, instructions, messages):
+                raise GenerationProviderError("rate limited", category="rate_limited",
+                                              upstream_status=429)
+
+        monkeypatch.setattr(chat_routes, "generation_provider_from_env",
+                            lambda _: OfflineGeneration())
+        fallback_key = uuid4()
+        fallback = client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
+                               json=body)
+        assert fallback.status_code == 201
+        assert fallback.json()["assistant_message"]["answer_status"] == "RETRIEVED"
+        assert fallback.json()["assistant_message"]["citations"][0]["chunk_id"] == str(chunk)
+        assert client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
+                           json=body).json() == fallback.json()
+        monkeypatch.setattr(chat_routes, "generation_provider_from_env", lambda _: FakeGeneration())
         monkeypatch.setattr(chat_requests, "MAX_QUESTIONS_PER_DAY", 1)
         limited = client.post(path, headers=_headers(user, course, (lesson,), uuid4()),
                               json=body)
@@ -206,7 +222,7 @@ def test_grounded_turn_replay_abstention_and_revocation(
                 "SELECT count(*) FROM ai_tutor.ai_messages WHERE conversation_id = %s",
                 (conversation,),
             ).fetchone()[0]
-        assert count == 8
+        assert count == 10
 
 
 @pytest.mark.integration
@@ -275,6 +291,21 @@ def test_sse_turn_replay_and_terminal_error(chat_dsn: str,
         replay = client.post(path, headers=_headers(user, course, (lesson,), key), json=body)
         assert replay.status_code == 200
         assert "event: final" in replay.text and "event: delta" not in replay.text
+
+        class FailingBeforeDelta:
+            def stream(self, instructions, messages):
+                raise GenerationProviderError("rate limited", category="rate_limited",
+                                              upstream_status=429)
+                yield "unreachable"
+
+        monkeypatch.setattr(chat_stream, "generation_provider_from_env",
+                            lambda _: FailingBeforeDelta())
+        fallback_key = uuid4()
+        fallback = client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
+                               json=body)
+        assert fallback.status_code == 200
+        assert "event: final" in fallback.text and "RETRIEVED" in fallback.text
+        assert "event: delta" not in fallback.text and "event: error" not in fallback.text
 
         class FailingGeneration:
             def stream(self, instructions, messages):

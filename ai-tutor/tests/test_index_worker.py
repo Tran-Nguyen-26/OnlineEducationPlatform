@@ -72,7 +72,7 @@ def worker_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(dsn) == [1, 2, 3]
+        assert migrate(dsn) == [1, 2, 3, 4]
         yield dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:
@@ -562,6 +562,10 @@ def test_student_can_answer_from_each_indexed_format_with_citation(
     with TestClient(create_app()) as client:
         for event, (_, _, _, _, keyword, page, heading, json_path) in zip(events, sources):
             model.keyword = keyword
+            claims = jwt.decode(token, SECRET, algorithms=["HS256"],
+                                audience="m7-ai-tutor", issuer="oep-core-lms")
+            claims["jti"] = str(uuid4())
+            token = jwt.encode(claims, SECRET, algorithm="HS256")
             response = client.post(
                 path,
                 headers={"Authorization": "Bearer " + token,

@@ -781,7 +781,7 @@ components:
         pagination: { $ref: '#/components/schemas/PageInfo' }
     AnswerStatus:
       type: string
-      enum: [ANSWERED, ABSTAINED]
+      enum: [ANSWERED, ABSTAINED, RETRIEVED]
     MessageRole:
       type: string
       enum: [USER, ASSISTANT]
@@ -808,8 +808,9 @@ components:
       additionalProperties: false
       description: |
         USER messages omit answer_status and must have empty citations.
-        ASSISTANT messages require answer_status; ANSWERED must have at least
-        one verified citation, ABSTAINED must have zero citations. Enforce this
+        ASSISTANT messages require answer_status; ANSWERED and RETRIEVED must have
+        at least one verified citation, ABSTAINED must have zero citations. RETRIEVED
+        is a source-only fallback when generation fails before a streamed delta. Enforce this
         conditional rule in application validation (OpenAPI 3.0 schema is broad).
       required: [id, conversation_id, role, content, citations, created_at]
       properties:

@@ -23,6 +23,7 @@ from oep_ai_tutor.chat_db import connect_chat
 from oep_ai_tutor.chat_routes import (
     ABSTENTION, CHAT_DEADLINE_SECONDS, INSTRUCTIONS, MIN_COSINE_SIMILARITY,
     SendTurn, _check_saved_citations, _check_sources, _cited_chunks, _history,
+    _retrieval_only,
     _looks_like_refusal, _normalize_citation_markers, _prompt,
 )
 from oep_ai_tutor.conversations import own_conversation
@@ -137,13 +138,28 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                     _check_sources(evidence, base_url=base_url, secret=secret, client=client)
                     provider = generation_provider_from_env(client)
                     pieces: list[str] = []
-                    with client.budget(20.0):
-                        for piece in provider.stream(INSTRUCTIONS, history + [
-                            GenerationMessage("user", _prompt(question, evidence))]):
+                    try:
+                        with client.budget(20.0):
+                            for piece in provider.stream(INSTRUCTIONS, history + [
+                                GenerationMessage("user", _prompt(question, evidence))]):
+                                client.remaining()
+                                pieces.append(piece)
+                                yield _frame("delta", {"text": piece})
                             client.remaining()
-                            pieces.append(piece)
-                            yield _frame("delta", {"text": piece})
+                    except (GenerationProviderError, httpx.TimeoutException) as exc:
+                        if pieces or (isinstance(exc, GenerationProviderError) and exc.category not in
+                                      ("rate_limited", "upstream_error", "timeout", "network")):
+                            raise
+                        answer, chunks = _retrieval_only(evidence)
                         client.remaining()
+                        final = finish_chat_request(
+                            connection, identity, conversation_id, claim, question,
+                            answer, answer_status="RETRIEVED", cited_chunk_ids=chunks,
+                            readable_lesson_ids=lesson_ids, space_key=space_key,
+                            dimension=embedding.dimension)
+                        completed = True
+                        yield _frame("final", final)
+                        return
                     answer = _normalize_citation_markers("".join(pieces))
                     if _looks_like_refusal(answer):
                         client.remaining()

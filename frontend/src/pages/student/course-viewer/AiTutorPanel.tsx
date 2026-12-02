@@ -21,7 +21,7 @@ type ChatMessage = {
   id: string
   role: 'USER' | 'ASSISTANT'
   content: string
-  answer_status?: 'ANSWERED' | 'ABSTAINED'
+  answer_status?: 'ANSWERED' | 'ABSTAINED' | 'RETRIEVED'
   citations: Citation[]
 }
 
@@ -183,6 +183,8 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
             {messages.data?.items.map((message) => (
               <article key={message.id} className={`max-w-[92%] rounded-xl px-4 py-3 text-sm ${message.role === 'USER' ? 'ml-auto bg-indigo-600 text-white' : 'border border-slate-200 bg-slate-50 text-slate-800'}`}>
                 <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                {message.role === 'ASSISTANT' && message.answer_status === 'RETRIEVED' &&
+                  <p className="mt-2 text-xs text-amber-700">Chỉ hiển thị đoạn tài liệu tham khảo; AI chưa tạo câu trả lời.</p>}
                 {message.role === 'ASSISTANT' && message.answer_status === 'ABSTAINED' &&
                   <p className="mt-2 text-xs text-slate-500">Chưa đủ bằng chứng trong tài liệu.</p>}
                 {message.citations.length > 0 && <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
