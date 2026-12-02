@@ -6,8 +6,8 @@ scrape_configs:
   - job_name: oep
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["localhost:8080", "localhost:8081", "localhost:8082", "localhost:8083"]
-  - job_name: ai-tutor
+      - targets: ["api-gateway:8080", "core-lms-service:8081", "assessment-service:8082", "worker-service:8083"]
+  - job_name: oep-ai-tutor
     metrics_path: /metrics
     static_configs:
-      - targets: ["localhost:8000"]
+      - targets: ["ai-tutor-api:8000"]

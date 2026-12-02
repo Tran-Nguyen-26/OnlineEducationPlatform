@@ -172,6 +172,23 @@ def test_health_endpoint_reports_service_available(monkeypatch: pytest.MonkeyPat
     assert response.json() == {"status": "ok"}
 
 
+def test_readiness_checks_configured_vector_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_TUTOR_SERVICE_JWT_SECRET", SECRET)
+    monkeypatch.delenv("AI_TUTOR_DATABASE_URL", raising=False)
+    monkeypatch.setenv("AI_TUTOR_EMBEDDING_SPACE_KEY", "test-space")
+    app = create_app()
+    with TestClient(app) as client:
+        assert client.get("/healthz").status_code == 200
+        assert client.get("/readyz").status_code == 503
+        app.state.database_url = "postgresql://unused/test"
+        monkeypatch.setattr("oep_ai_tutor.app.vector_store_from_env",
+                            lambda **_: type("Store", (), {"health": lambda self: False})())
+        assert client.get("/readyz").status_code == 503
+        monkeypatch.setattr("oep_ai_tutor.app.vector_store_from_env",
+                            lambda **_: type("Store", (), {"health": lambda self: True})())
+        assert client.get("/readyz").json() == {"status": "ready"}
+
+
 def test_missing_or_short_service_secret_fails_startup(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AI_TUTOR_SERVICE_JWT_SECRET", raising=False)
     with pytest.raises(ValueError):

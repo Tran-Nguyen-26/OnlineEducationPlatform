@@ -1,5 +1,6 @@
 .idea/
 *.iml
+ai-tutor/evaluation/runs/
 
 .agents/
 graphify-out/

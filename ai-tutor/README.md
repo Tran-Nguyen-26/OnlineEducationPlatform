@@ -2,6 +2,8 @@
 
 Python/FastAPI is a private service called by the Spring Boot backend. It verifies short-lived internal student assertions, owns versioned relational migrations, serves private status, conversation/history/send and index-job routes, and runs a separate worker for the four agreed content formats. Spring has authorized public proxy routes, and the React lesson viewer now has an AI Tutor panel. Track remaining integration and functional checks in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
+The chat API supports both completed JSON `POST .../messages` and SSE `POST .../messages/stream`. The stream sends provisional text deltas, then one committed `final` with validated citations or a terminal `error`. A disconnect before commitment leaves the same idempotency key retryable; a completed request replays its saved final result. Spring and the gateway pass SSE through, while React marks provisional text as unverified until `final`. See [the SSE contract](docs/sse-contract.md).
+
 For the verified Windows setup, demo accounts, service startup order and document upload checks, follow the [Vietnamese testing guide](TESTING_GUIDE.md).
 
 `oep_ai_tutor.embeddings` provides Jina, OpenAI and Gemini adapters behind a shared `EmbeddingProvider` interface. Jina `jina-embeddings-v5-text-small` at 1024 dimensions is the default; set `AI_TUTOR_EMBEDDING_PROVIDER` (`jina`, `openai`, `gemini`), `AI_TUTOR_EMBEDDING_MODEL`, `AI_TUTOR_EMBEDDING_DIMENSION` and the selected provider's `JINA_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`. Pass an `httpx.Client` with a bounded timeout to `embedding_provider_from_env`. The adapters reject missing, non-finite or wrong-dimension vectors and use passage/document versus query task modes. Keep `AI_TUTOR_EMBEDDING_SPACE_KEY` aligned with the selected provider, model, dimension and task settings; changing any of these requires re-indexing. The worker embeds passages and the send route embeds questions in the same configured space.
@@ -9,6 +11,8 @@ For the verified Windows setup, demo accounts, service startup order and documen
 `oep_ai_tutor.generation` provides Groq, OpenAI and Gemini completed-response adapters. The default is Groq `openai/gpt-oss-120b`; choose an adapter with `AI_TUTOR_GENERATION_PROVIDER` (`groq`, `openai`, `gemini`), set `AI_TUTOR_GENERATION_MODEL` for alternate providers, `AI_TUTOR_MAX_OUTPUT_TOKENS` for the output cap, and the selected `GROQ_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`. Pass a bounded-timeout `httpx.Client` to `generation_provider_from_env`. The send route supplies trusted instructions separately from untrusted retrieved excerpts, accepts only model answers citing numbered evidence, and rebuilds citations from current locked M7 rows. Adapters reject truncated, empty or malformed responses and normalize input/output token counts.
 
 The send route normalizes Groq's bracket/line citation glyphs to `[n]` before validating numbers against current evidence. It persists a citation-free `ABSTAINED` turn when the best cosine match is below 0.15, when the model explicitly refuses for lack of evidence, or when its output has no valid citation. This threshold is a conservative functional guard for the initial demo; measured tuning remains in Phase N. Core LMS permits a 90-second private AI response and the gateway gives the AI send route 100 seconds so sequential embedding/generation calls can complete.
+
+JSON chat has a 75-second monotonic outbound budget. Each M2/provider HTTP call receives at most the remaining time, and new answers are not committed after the budget expires. Embedding and generation calls retry once after 250 ms for a timeout, network failure or HTTP 5xx when enough budget remains. HTTP 429, authentication and other rejections are not retried; the durable chat idempotency key remains retryable by the caller. The synchronous database path is not yet under a hard total wall-clock cutoff; see Phase N2 in the implementation plan.
 
 `oep_ai_tutor.chat_requests` supplies durable idempotency claims and atomic persistence of `ANSWERED` or `ABSTAINED` turns. Claims are tied to the signed student's conversation, key and normalized message/readable-lesson scope. Completed requests replay their saved assistant-message ID; in-progress requests conflict, failed retryable requests can resume, and a stale attempt cannot commit after a replacement claim. The send route uses an autocommit PostgreSQL connection so each claim and completion is independently durable. It rechecks the signed lesson scope, course and owner before every claim or replay; grounded citations are validated against current M7 rows and M2 source eligibility before they are returned.
 
@@ -34,7 +38,7 @@ uv run --locked python -m oep_ai_tutor.migrate
 
 The runner applies numbered SQL files transactionally under an advisory lock, records SHA-256 checksums in `ai_tutor.schema_migrations`, and rejects edits to an already applied migration. Re-running it with no pending migration is safe. V1 creates relational metadata and constraints; V2 requires a PostgreSQL installation with the pgvector extension available and adds native vector storage, dimension validation and an initial 1024-dimensional HNSW index. V3 stores M2's versioned course-publication access state. The database role applying V2 must be allowed to create the extension, or an administrator must install it first. These migrations do not alter Java Flyway history or the historical `public.ai_*` tables. Set `AI_TUTOR_DATABASE_URL` and run migrations before using the private routes. Without the URL, those routes return 503.
 
-`oep_ai_tutor.pgvector_store.PgvectorStore` writes vectors to existing M7 chunk rows and performs exact search after filtering by verified course, readable lessons, active embedding space, current `READY` revision and dimension. Deactivation hides a revision and clears its vectors in one PostgreSQL transaction. The HNSW index is provisioned for later measured approximate search; current exact search materializes eligible rows before ranking so SQL scope filters cannot be dropped by an ANN candidate scan.
+`oep_ai_tutor.pgvector_store.PgvectorStore` writes vectors to existing M7 chunk rows and, by default, performs exact search after filtering by verified course, readable lessons, active embedding space, current `READY` revision and dimension. Deactivation hides a revision and clears its vectors in one PostgreSQL transaction. An experimental HNSW candidate path can be selected with `AI_TUTOR_PGVECTOR_SEARCH_MODE=hnsw` on pgvector 0.8.0 or newer; unset it or use `exact` for the default. The HNSW path requires 1,024-dimensional vectors, scans extra scoped candidates, revalidates source state/version/course before returning, and falls back to exact search if it finds fewer than the requested limit. It is approximate even when it returns enough results, so leave the default exact until relevance is independently reviewed. The N1 benchmark and its limits are in [evaluation/SCALE_BENCHMARK.md](evaluation/SCALE_BENCHMARK.md).
 
 ## Index event consumer
 
@@ -77,6 +81,28 @@ For the core LMS terminal, load the same `.env.local` file with `. ..\ai-tutor\s
 
 Run the consumer, worker and API in separate terminals. `GET /healthz` returns `{"status":"ok"}`. The service refuses to start when `AI_TUTOR_SERVICE_JWT_SECRET` is absent or shorter than 32 bytes. Do not reuse the public end-user JWT signing key. Keep the private service off public gateway routes. A course must be `PUBLISHED`, the Student must have active access, eligible content must finish indexing, and no same-course quiz may be in progress. The first response is completed JSON; the UI shows the cited source and opens a fresh protected M2 file URL when selected. The live Jina/Groq demo passed for TEXT, PDF, Markdown and JSON; a headless browser submitted a PDF question through the Student UI and displayed the cited answer. The full setup and reproduction steps are in the [testing guide](TESTING_GUIDE.md).
 
+## Operations probes
+
+See the [operations runbook](docs/operations-runbook.md) for readiness, queue,
+provider-failure and dead-letter response steps.
+
+`GET /healthz` checks API liveness; `GET /readyz` returns 200 only when the
+required configuration and vector backend are ready. Private `GET /metrics`
+exports safe index-job, recent chat and Rabbit queue counts for Prometheus; it
+returns 503 when its dependencies are unavailable. The index consumer routes
+malformed/conflicting events to `oep.ai-tutor.index.dlq`; database failures
+remain unacknowledged for redelivery. With `AI_TUTOR_DATABASE_URL` and
+`AI_TUTOR_RABBITMQ_URL` set for the same environment, run:
+
+```powershell
+uv run --locked python -m oep_ai_tutor.ops_status
+```
+
+The command reports index-job states/error codes, chat-request states in the
+last hour, pending queue depth and dead-letter queue depth. It never prints
+questions, source text, user identifiers or credentials. A missing queue is an
+operational error; start the consumer to declare its topology first.
+
 ## Tests
 
 ```powershell
@@ -84,5 +110,9 @@ uv run --locked pytest -q
 ```
 
 See [the Java/Python contract](docs/java-python-api.md) for assertion claims and private paths. The test suite exercises FastAPI authentication, signed lesson scope, conversation ownership, indexing, scoped retrieval, grounded send/replay/refusal, SQL constraints, parsing and mocked provider HTTP contracts.
+
+## Evaluation
+
+The first N1 evaluation PoC uses a 31-page PDF and ten owner-approved, page-labelled questions. See [evaluation/README.md](evaluation/README.md) for the repeatable CLI and [evaluation/POC_REVIEW.md](evaluation/POC_REVIEW.md) for the approved source labels. The owner also approved the 40 in-scope labels in the 80-case set. A completed paced public-chat run and full-source agent review scored 37/40 fully grounded answers; see [the 40-case review](evaluation/IN_SCOPE_40_GROUNDING_REVIEW.md). The other 40 cases await owner review in [evaluation/BENCHMARK_80_REVIEW.md](evaluation/BENCHMARK_80_REVIEW.md), and an independently reviewed holdout is still needed before claiming general answer quality. Raw model answers and source excerpts are written only under the ignored `evaluation/runs/` directory. Scale benchmarks and the remaining N1 work stay open in the implementation plan.
 
 The PostgreSQL migration integration test runs when `AI_TUTOR_TEST_DATABASE_URL` points to a **fresh, isolated, disposable** PostgreSQL database with pgvector installed (for example, the `pgvector/pgvector:0.8.7-pg17` Docker image). It verifies fresh/repeat migration, checksum drift, dimension rejection and the database constraints. Set `AI_TUTOR_TEST_RABBITMQ_URL` to a disposable broker URL as well to exercise the real queue, duplicate receipt and dead letter flow. Without those variables the corresponding integration tests are skipped.
