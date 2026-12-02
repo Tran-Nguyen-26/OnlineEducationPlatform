@@ -22,6 +22,16 @@ class DeadlineClient(httpx.Client):
             raise httpx.ReadTimeout("AI Tutor request deadline exceeded")
         return remaining
 
+    @contextmanager
+    def budget(self, seconds: float) -> Iterator[None]:
+        """Bound a provider stage, including retries and streamed chunks."""
+        original = self.deadline
+        self.deadline = min(original, time.monotonic() + seconds)
+        try:
+            yield
+        finally:
+            self.deadline = original
+
     def request(self, method: str, url: str | httpx.URL, **kwargs) -> httpx.Response:
         timeout = kwargs.get("timeout")
         limit = self.remaining()

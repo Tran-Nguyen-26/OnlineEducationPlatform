@@ -137,11 +137,13 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                     _check_sources(evidence, base_url=base_url, secret=secret, client=client)
                     provider = generation_provider_from_env(client)
                     pieces: list[str] = []
-                    for piece in provider.stream(INSTRUCTIONS, history + [
-                        GenerationMessage("user", _prompt(question, evidence))]):
+                    with client.budget(20.0):
+                        for piece in provider.stream(INSTRUCTIONS, history + [
+                            GenerationMessage("user", _prompt(question, evidence))]):
+                            client.remaining()
+                            pieces.append(piece)
+                            yield _frame("delta", {"text": piece})
                         client.remaining()
-                        pieces.append(piece)
-                        yield _frame("delta", {"text": piece})
                     answer = _normalize_citation_markers("".join(pieces))
                     if _looks_like_refusal(answer):
                         client.remaining()

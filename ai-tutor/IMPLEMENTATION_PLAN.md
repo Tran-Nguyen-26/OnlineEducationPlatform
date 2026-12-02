@@ -161,6 +161,8 @@ These targets are retained for a separate milestone; none is claimed met by the 
 
   - [x] Add `quiz_type` in immutable Flyway V8 with `LEGACY` default for historical quizzes, expose type selection on Admin create, and exclude `MINI_QUIZ` from M2's Student-wide active-quiz AI lock. Reject changing a quiz type after creation so an active exam cannot be reclassified. Fresh migration, focused policy/admin tests passed 9/9; the full core LMS suite passed 95/95, assessment suite 3/3, and frontend production build passed. Redis `active_exam` fail-closed behavior and the remaining four-type assessment rules are still open.
 
+  - [x] Bound the generation stage to 20 seconds total for JSON and SSE, including retries and streamed chunks; restore the remaining 75-second request budget afterward. Focused provider/chat tests passed 9/9 against disposable pgvector PostgreSQL. Circuit breaker, retrieval-only fallback, XML delimiters, ephemeral session hash and the TTFT target remain open in the aggregate item.
+
 ### N3. Cost, retention and provider migration
 
 - [ ] Measure p50/p95 latency, token use, cost per 1,000 questions and indexing cost for 100 documents. Forecast 100/500/1,000 students and demonstrate ≥20% input-token or per-question cost reduction from a measured baseline.

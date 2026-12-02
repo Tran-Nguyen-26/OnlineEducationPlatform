@@ -214,8 +214,10 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                     secret = os.environ.get("AI_TUTOR_SERVICE_JWT_SECRET", "")
                     _check_sources(evidence, base_url=base_url, secret=secret, client=client)
                     provider = generation_provider_from_env(client)
-                    result = provider.generate(INSTRUCTIONS, history + [
-                        GenerationMessage("user", _prompt(question, evidence))])
+                    with client.budget(20.0):
+                        result = provider.generate(INSTRUCTIONS, history + [
+                            GenerationMessage("user", _prompt(question, evidence))])
+                        client.remaining()
                     answer = _normalize_citation_markers(result.text)
                     if _looks_like_refusal(answer):
                         client.remaining()
