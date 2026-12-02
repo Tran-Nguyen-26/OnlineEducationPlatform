@@ -31,6 +31,38 @@ SECRET = "chat-route-service-secret-longer-than-32-bytes"
 SPACE = "chat-test:3"
 
 
+@pytest.mark.integration
+def test_admin_chat_quota_requires_distinct_service_scope(chat_dsn: str,
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_TUTOR_DATABASE_URL", chat_dsn)
+    monkeypatch.setenv("AI_TUTOR_SERVICE_JWT_SECRET", SECRET)
+    now = int(datetime.now(timezone.utc).timestamp())
+
+    def headers(scope: str) -> dict[str, str]:
+        request_id = uuid4()
+        assertion = jwt.encode({
+            "iss": "oep-core-lms", "aud": "m7-ai-tutor", "sub": "oep-core-lms",
+            "iat": now, "nbf": now, "exp": now + 60, "jti": str(uuid4()),
+            "request_id": str(request_id), "scope": scope,
+        }, SECRET, algorithm="HS256")
+        return {"Authorization": f"Bearer {assertion}", "X-Request-Id": str(request_id)}
+
+    path = "/internal/v1/ai/config/chat-quota"
+    with TestClient(create_app()) as client:
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers=headers("ai:index")).status_code == 401
+        assert client.put(path, headers=headers("ai:index"),
+                          json={"daily_questions": 3}).status_code == 401
+        assert client.get(path, headers=headers("ai:config")).json()["daily_questions"] == 20
+        assert client.put(path, headers=headers("ai:config"),
+                          json={"daily_questions": 0}).status_code == 422
+        updated = client.put(path, headers=headers("ai:config"),
+                             json={"daily_questions": 3})
+        assert updated.status_code == 200
+        assert updated.json()["daily_questions"] == 3
+        assert client.get(path, headers=headers("ai:config")).json()["daily_questions"] == 3
+
+
 class FakeEmbedding:
     dimension = 3
 

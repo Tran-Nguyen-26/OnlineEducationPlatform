@@ -66,6 +66,80 @@ tags:
   - name: AI Tutor Admin Operations
     description: M2 Admin-only processing status and on-demand missing-event recovery.
 paths:
+  /admin/ai/chat-quota:
+    get:
+      tags: [AI Tutor Admin Operations]
+      operationId: getAiTutorChatQuota
+      summary: Read the global daily question limit
+      description: ADMIN only. Applies per learner across courses in a rolling 24-hour window.
+      responses:
+        '200':
+          description: Current limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatQuota' }
+    put:
+      tags: [AI Tutor Admin Operations]
+      operationId: updateAiTutorChatQuota
+      summary: Change the global daily question limit
+      description: ADMIN only. New idempotency keys use the updated limit; existing keys retain replay/retry behavior.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [daily_questions]
+              additionalProperties: false
+              properties:
+                daily_questions: { type: integer, minimum: 1, maximum: 1000 }
+      responses:
+        '200':
+          description: Updated limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatQuota' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /internal/v1/ai/config/chat-quota:
+    get:
+      tags: [AI Tutor Admin Operations]
+      operationId: getInternalAiTutorChatQuota
+      summary: Read quota from M7 (internal only)
+      servers: [{ url: 'http://ai-tutor:8000' }]
+      security: [{ serviceAuth: [] }]
+      x-internal-only: true
+      description: Requires an `ai:config` service assertion; `ai:index` and student scopes are rejected.
+      responses:
+        '200':
+          description: Current limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatQuota' }
+    put:
+      tags: [AI Tutor Admin Operations]
+      operationId: updateInternalAiTutorChatQuota
+      summary: Update quota in M7 (internal only)
+      servers: [{ url: 'http://ai-tutor:8000' }]
+      security: [{ serviceAuth: [] }]
+      x-internal-only: true
+      description: Requires an `ai:config` service assertion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [daily_questions]
+              additionalProperties: false
+              properties:
+                daily_questions: { type: integer, minimum: 1, maximum: 1000 }
+      responses:
+        '200':
+          description: Updated limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatQuota' }
   /courses/{courseId}/ai/status:
     get:
       tags: [AI Tutor Status]
@@ -685,7 +759,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Dedicated HS256 internal JWT. Student assertions require iss=oep-core-lms, aud=m7-ai-tutor, scope=ai:student, UUID subject/course/request/jti and a lifetime of at most 60 seconds. Indexing assertions use the same issuer/audience and lifetime, sub=oep-core-lms, scope=ai:index, UUID request_id/jti, and no student/course entitlement. Both scopes have Java issuers and Python verifiers.
+      description: Dedicated HS256 internal JWT. Student assertions require iss=oep-core-lms, aud=m7-ai-tutor, scope=ai:student, UUID subject/course/request/jti and a lifetime of at most 60 seconds. Indexing and configuration assertions use the same issuer/audience and lifetime, sub=oep-core-lms, distinct scopes ai:index and ai:config, UUID request_id/jti, and no student/course entitlement. Java issues and Python verifies all scopes.
   parameters:
     CourseId:
       name: courseId
@@ -725,6 +799,12 @@ components:
       schema: { $ref: '#/components/schemas/Uuid' }
       example: 99999999-9999-4999-8999-999999999999
   schemas:
+    ChatQuota:
+      type: object
+      required: [daily_questions, updated_at]
+      properties:
+        daily_questions: { type: integer, minimum: 1, maximum: 1000 }
+        updated_at: { type: string, format: date-time }
     Uuid:
       type: string
       format: uuid
@@ -919,6 +999,8 @@ components:
             request_id: { type: string }
             details: { type: object, additionalProperties: true }
   responses:
+    BadRequest:
+      description: Invalid Admin quota value or payload.
     Unauthorized:
       description: Missing/invalid end-user or internal service bearer token.
       content:

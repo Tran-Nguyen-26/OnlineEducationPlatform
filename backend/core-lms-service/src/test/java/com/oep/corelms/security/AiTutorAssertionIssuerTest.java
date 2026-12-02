@@ -87,6 +87,17 @@ class AiTutorAssertionIssuerTest {
     }
 
     @Test
+    void issuesDistinctQuotaConfigurationScope() throws Exception {
+        AiTutorAssertionIssuer issuer = new AiTutorAssertionIssuer(SECRET);
+        UUID requestId = UUID.randomUUID();
+        SignedJWT token = SignedJWT.parse(issuer.issueConfig(requestId));
+        assertTrue(token.verify(new MACVerifier(SECRET.getBytes(StandardCharsets.UTF_8))));
+        assertEquals("ai:config", token.getJWTClaimsSet().getStringClaim("scope"));
+        assertEquals(requestId.toString(), token.getJWTClaimsSet().getStringClaim("request_id"));
+        assertEquals("oep-core-lms", token.getJWTClaimsSet().getSubject());
+    }
+
+    @Test
     void remainsDisabledByDefaultAndRequiresASecretWhenEnabled() {
         ApplicationContextRunner runner = new ApplicationContextRunner()
                 .withUserConfiguration(IssuerConfiguration.class);

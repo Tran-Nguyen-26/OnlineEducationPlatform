@@ -37,7 +37,7 @@ still requires an Alertmanager or equivalent receiver in the deployment.
 | Dead-letter queue is nonempty | Consumer logs and safe event metadata | Determine whether the event is malformed or conflicts with an existing event ID. Fix the M2 producer or data contract first. Do not blindly republish the same invalid payload. Use Admin reconciliation to emit a new, valid event for an eligible current source. |
 | `FAILED` source jobs grow | Worker logs, provider response category, source availability | Restore the provider or source, then use Admin **Đồng bộ lại tài liệu** (or wait for the daily audit) to enqueue a retry for a current eligible version. `UNSUPPORTED` sources require content correction; they are not retried automatically. |
 | Chat 503 or terminal SSE errors grow | Safe M7 provider category and upstream HTTP status | Check embedding and generation account quota and availability. HTTP 429 is not retried during a turn; throttle callers or obtain sufficient provider capacity before repeating a load test. |
-| Chat 429 `AI_RATE_LIMITED` grows | Student's 20-new-question rolling-24-hour limit | This is an expected policy response. Same-key replay remains available; retry new questions after the window expires. |
+| Chat 429 `AI_RATE_LIMITED` grows | Per-Student new-question limit over a rolling 24-hour window, default 20 | This is an expected policy response. Admin can inspect/change the global limit in the course-list AI Tutor control (`GET/PUT /api/admin/ai/chat-quota`, 1–1000). A new key uses the current value; same-key replay remains available. |
 
 When investigating a dead-letter event, record only event ID, source ID,
 version, action and error category in tickets. Avoid logging RabbitMQ bodies,

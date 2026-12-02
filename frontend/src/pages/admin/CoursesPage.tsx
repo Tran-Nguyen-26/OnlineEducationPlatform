@@ -10,6 +10,7 @@ import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
 import { Badge } from '../../components/Badge'
 import { PhaseBadge } from '../../components/PhaseBadge'
+import { AiTutorQuotaPanel } from './AiTutorQuotaPanel'
 
 export function CoursesPage() {
   const queryClient = useQueryClient()
@@ -85,6 +86,8 @@ export function CoursesPage() {
           <Plus size={16} /> Tạo khóa học
         </Button>
       </div>
+
+      <AiTutorQuotaPanel />
 
       {!subjects?.length && (
         <p className="mb-4 text-sm text-amber-600">Hãy tạo ít nhất một môn học trước khi tạo khóa học.</p>
