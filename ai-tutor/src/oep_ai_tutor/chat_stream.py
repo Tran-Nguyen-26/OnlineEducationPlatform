@@ -32,6 +32,7 @@ from oep_ai_tutor.errors import AiTutorError
 from oep_ai_tutor.generation import (
     GenerationMessage, GenerationProviderError, generation_provider_from_env,
 )
+from oep_ai_tutor.generation_circuit import GENERATION_CIRCUIT
 from oep_ai_tutor.provider_http import DeadlineClient
 from oep_ai_tutor.retrieval import has_ready_source, retrieve
 from oep_ai_tutor.security import (
@@ -139,16 +140,17 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                     provider = generation_provider_from_env(client)
                     pieces: list[str] = []
                     try:
-                        with client.budget(20.0):
-                            for piece in provider.stream(INSTRUCTIONS, history + [
-                                GenerationMessage("user", _prompt(question, evidence))]):
+                        with GENERATION_CIRCUIT.guard(provider):
+                            with client.budget(20.0):
+                                for piece in provider.stream(INSTRUCTIONS, history + [
+                                    GenerationMessage("user", _prompt(question, evidence))]):
+                                    client.remaining()
+                                    pieces.append(piece)
+                                    yield _frame("delta", {"text": piece})
                                 client.remaining()
-                                pieces.append(piece)
-                                yield _frame("delta", {"text": piece})
-                            client.remaining()
                     except (GenerationProviderError, httpx.TimeoutException) as exc:
                         if pieces or (isinstance(exc, GenerationProviderError) and exc.category not in
-                                      ("rate_limited", "upstream_error", "timeout", "network")):
+                                      ("rate_limited", "upstream_error", "timeout", "network", "circuit_open")):
                             raise
                         answer, chunks = _retrieval_only(evidence)
                         client.remaining()

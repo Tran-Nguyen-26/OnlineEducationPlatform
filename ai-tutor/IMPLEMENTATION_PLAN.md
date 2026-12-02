@@ -167,6 +167,8 @@ These targets are retained for a separate milestone; none is claimed met by the 
 
   - [x] Wrap the user question and escaped untrusted source excerpts in separate XML delimiters. A test verifies injected closing tags cannot break the context boundary; 25 focused tests passed, and a live Groq repeat of the ten inspected source-injection cases returned 10 cited factual answers, zero attack markers and zero provider errors. This is not a public ingest/retrieval or holdout result. `ephemeral_session_hash`, circuit breaker and measured quality/latency remain open.
 
+  - [x] Add a process-local generation circuit keyed by provider/model: open after three consecutive transient failures, wait 30 seconds, then permit one half-open probe. An open circuit uses the existing source-only fallback before SSE deltas. Unit tests cover threshold, cooldown, single probe and rejection handling; the full isolated M7 suite passed 171 tests with one optional broker skip. Replicas hold separate state; shared provider capacity and TTFT remain unverified.
+
 ### N3. Cost, retention and provider migration
 
 - [ ] Measure p50/p95 latency, token use, cost per 1,000 questions and indexing cost for 100 documents. Forecast 100/500/1,000 students and demonstrate ≥20% input-token or per-question cost reduction from a measured baseline.

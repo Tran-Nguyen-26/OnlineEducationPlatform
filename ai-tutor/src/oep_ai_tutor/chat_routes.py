@@ -25,6 +25,7 @@ from oep_ai_tutor.errors import AiTutorError
 from oep_ai_tutor.generation import (
     GenerationMessage, GenerationProviderError, generation_provider_from_env,
 )
+from oep_ai_tutor.generation_circuit import GENERATION_CIRCUIT
 from oep_ai_tutor.index_jobs import IndexEvent
 from oep_ai_tutor.provider_http import DeadlineClient
 from oep_ai_tutor.retrieval import Evidence, has_ready_source, retrieve
@@ -228,13 +229,14 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                     _check_sources(evidence, base_url=base_url, secret=secret, client=client)
                     provider = generation_provider_from_env(client)
                     try:
-                        with client.budget(20.0):
-                            result = provider.generate(INSTRUCTIONS, history + [
-                                GenerationMessage("user", _prompt(question, evidence))])
-                            client.remaining()
+                        with GENERATION_CIRCUIT.guard(provider):
+                            with client.budget(20.0):
+                                result = provider.generate(INSTRUCTIONS, history + [
+                                    GenerationMessage("user", _prompt(question, evidence))])
+                                client.remaining()
                     except (GenerationProviderError, httpx.TimeoutException) as exc:
                         if (isinstance(exc, GenerationProviderError) and exc.category not in
-                                ("rate_limited", "upstream_error", "timeout", "network")):
+                                ("rate_limited", "upstream_error", "timeout", "network", "circuit_open")):
                             raise
                         answer, chunks = _retrieval_only(evidence)
                         client.remaining()
