@@ -234,6 +234,7 @@ export interface UploadUrlResponse {
 }
 
 export type QuizGradingPolicy = 'HIGHEST' | 'LATEST' | 'AVERAGE'
+export type QuizType = 'LEGACY' | 'PRE_TEST' | 'POST_TEST' | 'MINI_QUIZ' | 'MASS_EXAM'
 
 export interface QuizResponse {
   version: number
@@ -241,6 +242,7 @@ export interface QuizResponse {
   courseId: string
   lessonId: string | null
   title: string
+  quizType: QuizType
   description: string | null
   timeLimitSeconds: number | null
   deadline: string | null

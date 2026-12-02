@@ -23,6 +23,9 @@ import java.util.UUID;
 @Entity
 @Table(name = "quizzes", indexes = {@Index(name = "idx_quizzes_course_id", columnList = "course_id"), @Index(name = "idx_quizzes_lesson_id", columnList = "lesson_id")})
 public class Quiz extends BaseEntity {
+    @Enumerated(EnumType.STRING)
+    @Column(name = "quiz_type", nullable = false, length = 30)
+    private QuizType quizType = QuizType.LEGACY;
     @jakarta.persistence.Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;

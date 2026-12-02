@@ -1,6 +1,7 @@
 package com.oep.corelms.dto.admin;
 
 import com.oep.coremodel.enums.QuizGradingPolicy;
+import com.oep.coremodel.enums.QuizType;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -11,6 +12,7 @@ import java.util.UUID;
 
 public record CreateQuizRequest(
         @NotBlank @Size(max = 255) String title,
+        QuizType quizType,
         String description,
         UUID lessonId,
         @Positive Integer timeLimitSeconds,

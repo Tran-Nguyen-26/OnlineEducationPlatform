@@ -29,7 +29,7 @@ class MigrationsTest {
                 .load();
         var result = flyway.migrate();
         assertTrue(result.success);
-        assertEquals("7", flyway.info().current().getVersion().getVersion(), "latest migration is V7");
+        assertEquals("8", flyway.info().current().getVersion().getVersion(), "latest migration is V8");
 
         try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              Statement s = c.createStatement()) {
@@ -41,6 +41,8 @@ class MigrationsTest {
             assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'assignment_grades' and column_name = 'version'"));
             assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'grade_appeals' and column_name = 'version'"));
             assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'quiz_answers' and column_name = 'graded_by'"));
+            assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'quizzes' and column_name = 'quiz_type'"));
+            assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'quizzes' and column_name = 'quiz_type' and column_default like '%LEGACY%'"));
             assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'users' and column_name = 'consent_at'"));
             assertEquals(2, scalar(s, "select count(*) from information_schema.columns where table_name = 'course_invite_codes' and column_name in ('max_uses','used_count')"));
             assertTrue(scalar(s, "select count(*) from information_schema.tables where table_schema = 'public'") >= 48);

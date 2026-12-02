@@ -159,6 +159,8 @@ These targets are retained for a separate milestone; none is claimed met by the 
 
   - [x] Close the current cross-course quiz bypass: M2 now checks `IN_PROGRESS` attempts by Student ID across all courses before every public AI request. The focused access-policy suite passed 7/7 and the full core LMS suite passed 94/94, including JPA context startup. Existing quizzes still lack `quiz_type`, so all active quiz attempts remain conservatively blocking; the `MINI_QUIZ` exception and Redis active-exam fallback remain open in the aggregate guardrail.
 
+  - [x] Add `quiz_type` in immutable Flyway V8 with `LEGACY` default for historical quizzes, expose type selection on Admin create, and exclude `MINI_QUIZ` from M2's Student-wide active-quiz AI lock. Reject changing a quiz type after creation so an active exam cannot be reclassified. Fresh migration, focused policy/admin tests passed 9/9; the full core LMS suite passed 95/95, assessment suite 3/3, and frontend production build passed. Redis `active_exam` fail-closed behavior and the remaining four-type assessment rules are still open.
+
 ### N3. Cost, retention and provider migration
 
 - [ ] Measure p50/p95 latency, token use, cost per 1,000 questions and indexing cost for 100 documents. Forecast 100/500/1,000 students and demonstrate ≥20% input-token or per-question cost reduction from a measured baseline.

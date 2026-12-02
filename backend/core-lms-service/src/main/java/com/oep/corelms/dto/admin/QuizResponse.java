@@ -2,6 +2,7 @@ package com.oep.corelms.dto.admin;
 
 import com.oep.coremodel.entity.quiz.Quiz;
 import com.oep.coremodel.enums.QuizGradingPolicy;
+import com.oep.coremodel.enums.QuizType;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -11,6 +12,7 @@ public record QuizResponse(
         UUID courseId,
         UUID lessonId,
         String title,
+        QuizType quizType,
         String description,
         Integer timeLimitSeconds,
         Instant deadline,
@@ -31,6 +33,7 @@ public record QuizResponse(
                 quiz.getCourse().getId(),
                 quiz.getLesson() == null ? null : quiz.getLesson().getId(),
                 quiz.getTitle(),
+                quiz.getQuizType(),
                 quiz.getDescription(),
                 quiz.getTimeLimitSeconds(),
                 quiz.getDeadline(),

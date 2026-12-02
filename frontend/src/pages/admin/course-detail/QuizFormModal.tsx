@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { CourseContentResponse, QuizGradingPolicy, QuizResponse } from '../../../types/api'
+import type { CourseContentResponse, QuizGradingPolicy, QuizResponse, QuizType } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
@@ -30,6 +30,7 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
   const lessons = (content.data?.modules ?? []).flatMap((m) => m.lessons.map((l) => ({ id: l.id, label: `${m.title} › ${l.title}` })))
 
   const [title, setTitle] = useState('')
+  const [quizType, setQuizType] = useState<QuizType>('PRE_TEST')
   const [description, setDescription] = useState('')
   const [lessonId, setLessonId] = useState('')
   const [maxAttempts, setMaxAttempts] = useState('1')
@@ -46,6 +47,7 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
   useEffect(() => {
     if (!open) return
     setTitle(quiz?.title ?? '')
+    setQuizType(quiz?.quizType ?? 'PRE_TEST')
     setDescription(quiz?.description ?? '')
     setLessonId(quiz?.lessonId ?? '')
     setMaxAttempts(String(quiz?.maxAttempts ?? 1))
@@ -64,6 +66,7 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
     mutationFn: () => {
       const body = {
         title,
+        quizType,
         description: description || null,
         lessonId: lessonId || null,
         maxAttempts: Number(maxAttempts) || 1,
@@ -95,6 +98,14 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
       <form onSubmit={submit} className="max-h-[75vh] overflow-y-auto pr-1">
         <label className={lbl}>Tên quiz</label>
         <Input required value={title} onChange={(e) => setTitle(e.target.value)} className="mb-3" />
+        <label className={lbl}>Loại bài kiểm tra</label>
+        <select value={quizType} disabled={!!quiz} onChange={(e) => setQuizType(e.target.value as QuizType)} className="mb-3 h-10 w-full rounded-md border border-slate-300 px-3 text-sm">
+          {quizType === 'LEGACY' && <option value="LEGACY">Bài kiểm tra cũ</option>}
+          <option value="PRE_TEST">Kiểm tra đầu khóa</option>
+          <option value="POST_TEST">Kiểm tra cuối khóa</option>
+          <option value="MINI_QUIZ">Tự luyện cuối bài</option>
+          <option value="MASS_EXAM">Kỳ thi đồng loạt</option>
+        </select>
         <label className={lbl}>Mô tả</label>
         <Input value={description} onChange={(e) => setDescription(e.target.value)} className="mb-3" />
 

@@ -13,6 +13,7 @@ import com.oep.coremodel.entity.course.Lesson;
 import com.oep.coremodel.entity.quiz.Quiz;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
+import com.oep.coremodel.enums.QuizType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ public class AdminQuizService {
 
         Quiz quiz = new Quiz();
         quiz.setCourse(course);
+        quiz.setQuizType(request.quizType() == null ? QuizType.LEGACY : request.quizType());
         quiz.setLesson(resolveLesson(courseId, request.lessonId()));
         quiz.setCreatedBy(users.getReferenceById(adminId));
         applyFields(quiz, request.title(), request.description(), request.timeLimitSeconds(), request.deadline(),
@@ -58,6 +60,10 @@ public class AdminQuizService {
         Quiz quiz = findOrThrow(quizId);
         if (quiz.isLocked()) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Quiz is locked");
+        }
+        if (request.quizType() != null && request.quizType() != quiz.getQuizType()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION,
+                    "Quiz type cannot be changed after creation");
         }
         if (request.version() != null && !request.version().equals(quiz.getVersion())) {
             throw new BusinessException(ErrorCode.STALE_VERSION, "Quiz đã được người khác cập nhật. Hãy tải lại trang rồi sửa lại.");

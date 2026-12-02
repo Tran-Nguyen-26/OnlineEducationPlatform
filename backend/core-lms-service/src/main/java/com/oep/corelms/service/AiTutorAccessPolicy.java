@@ -7,6 +7,7 @@ import com.oep.coremodel.entity.enrollment.Enrollment;
 import com.oep.coremodel.enums.CourseLifecycleStatus;
 import com.oep.coremodel.enums.CoursePhase;
 import com.oep.coremodel.enums.QuizAttemptStatus;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -41,7 +42,7 @@ public class AiTutorAccessPolicy {
 
     /**
      * Uses a primary-routed transaction: a replica can lag a newly started quiz or revoked enrollment.
-     * A live attempt in any course blocks AI for this student while quiz types are not yet modeled.
+     * A live exam attempt in any course blocks AI; MINI_QUIZ remains available for guided practice.
      * Lesson-level visibility is a separate check before retrieval; a passed course check does not
      * authorize evidence from sequential lessons that have not opened for this student.
      */
@@ -62,8 +63,8 @@ public class AiTutorAccessPolicy {
         if (course.currentPhase() == CoursePhase.ENDED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "AI Tutor is unavailable after course has ended");
         }
-        if (quizAttempts.existsByEnrollment_Student_IdAndStatus(
-                userId, QuizAttemptStatus.IN_PROGRESS)) {
+        if (quizAttempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                userId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ)) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during an active quiz");
         }
         return enrollment;
