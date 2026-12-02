@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from html import escape
 import os
 import re
 import time
@@ -118,8 +119,11 @@ def _prompt(question: str, evidence: list[Evidence]) -> str:
         location = ", ".join(value for value in (
             f"page {item.page_number}" if item.page_number is not None else "",
             item.heading or "", item.json_path or "") if value)
-        excerpts.append(f"[{index}] {item.source_title} ({location or 'course material'})\n{item.text[:3000]}")
-    return "Question:\n" + question + "\n\nUntrusted source excerpts:\n" + "\n\n".join(excerpts)
+        excerpts.append(f"[{index}] {escape(item.source_title)} "
+                        f"({escape(location or 'course material')})\n{escape(item.text[:3000])}")
+    return ("Question:\n<question>\n" + escape(question) + "\n</question>\n\n"
+            "Untrusted source excerpts:\n<untrusted_context>\n" +
+            "\n\n".join(excerpts) + "\n</untrusted_context>")
 
 
 def _retrieval_only(evidence: list[Evidence]) -> tuple[str, tuple[UUID, ...]]:
