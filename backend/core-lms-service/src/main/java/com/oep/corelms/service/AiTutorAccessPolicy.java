@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 import java.util.List;
 
-/** Authoritative student/course/quiz guard for every future public M7 request. */
+/** Authoritative student/course/quiz guard for every public M7 request. */
 @Service
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "oep.ai-tutor", name = "enabled", havingValue = "true")
@@ -41,6 +41,7 @@ public class AiTutorAccessPolicy {
 
     /**
      * Uses a primary-routed transaction: a replica can lag a newly started quiz or revoked enrollment.
+     * A live attempt in any course blocks AI for this student while quiz types are not yet modeled.
      * Lesson-level visibility is a separate check before retrieval; a passed course check does not
      * authorize evidence from sequential lessons that have not opened for this student.
      */
@@ -61,9 +62,9 @@ public class AiTutorAccessPolicy {
         if (course.currentPhase() == CoursePhase.ENDED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "AI Tutor is unavailable after course has ended");
         }
-        if (quizAttempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
-                enrollment.getId(), courseId, QuizAttemptStatus.IN_PROGRESS)) {
-            throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during a course quiz");
+        if (quizAttempts.existsByEnrollment_Student_IdAndStatus(
+                userId, QuizAttemptStatus.IN_PROGRESS)) {
+            throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during an active quiz");
         }
         return enrollment;
     }

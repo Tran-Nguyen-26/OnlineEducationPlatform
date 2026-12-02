@@ -157,6 +157,8 @@ These targets are retained for a separate milestone; none is claimed met by the 
 
   - [x] Confirm the existing 1,000-character question bound and three-turn context window apply to both JSON and SSE sends: `SendTurn` rejects 1,001 characters, and shared `_history` selects at most six messages. The focused hardening suite passed 5/5 on 02/12/2026. These checks do not complete the remaining v1.4 guardrails.
 
+  - [x] Close the current cross-course quiz bypass: M2 now checks `IN_PROGRESS` attempts by Student ID across all courses before every public AI request. The focused access-policy suite passed 7/7 and the full core LMS suite passed 94/94, including JPA context startup. Existing quizzes still lack `quiz_type`, so all active quiz attempts remain conservatively blocking; the `MINI_QUIZ` exception and Redis active-exam fallback remain open in the aggregate guardrail.
+
 ### N3. Cost, retention and provider migration
 
 - [ ] Measure p50/p95 latency, token use, cost per 1,000 questions and indexing cost for 100 documents. Forecast 100/500/1,000 students and demonstrate ≥20% input-token or per-question cost reduction from a measured baseline.
