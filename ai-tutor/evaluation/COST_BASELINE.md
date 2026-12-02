@@ -27,6 +27,10 @@ verified, so no dollar cost or 20% savings is claimed. The ten-case SSE run
 also hit generation 429 on eight attempts; its low completion rate makes it
 unsuitable for cost extrapolation.
 
+## Stored chat usage snapshot — 2 December 2026
+
+Run `uv run --locked python -m oep_ai_tutor.ops_usage --days 30` with the M7 database URL set. The command reads only model names and aggregate token counts; it does not read message text or Student IDs. For a model-specific generation estimate, supply `--model`, `--input-usd-per-million`, and `--output-usd-per-million` using confirmed rates. On the local demo database after V4–V6 migrations, the 30-day snapshot contained 100 historical assistant turns, all with NULL token usage and model. These predate usage persistence; their cost cannot be inferred from this report. Indexing, embedding, actual billing and 20% savings remain unmeasured.
+
 ## Public rate reference checked 1 December 2026
 
 Groq's [supported-model list](https://console.groq.com/docs/models) lists
