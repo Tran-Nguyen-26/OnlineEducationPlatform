@@ -89,7 +89,7 @@ def chat_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         dsn = make_conninfo(base, dbname=name)
-        assert migrate(dsn) == [1, 2, 3, 4]
+        assert migrate(dsn) == [1, 2, 3, 4, 5]
         yield dsn
     finally:
         with psycopg.connect(base, autocommit=True) as admin:
@@ -165,6 +165,12 @@ def test_grounded_turn_replay_abstention_and_revocation(
         assert result["assistant_message"]["content"] == "The source states the answer. [1]"
         assert result["assistant_message"]["citations"][0]["chunk_id"] == str(chunk)
         assert result["user_message"]["citations"] == []
+        with psycopg.connect(chat_dsn) as connection:
+            assert connection.execute(
+                "SELECT input_tokens, output_tokens, generation_model "
+                "FROM ai_tutor.ai_messages WHERE id = %s",
+                (result["assistant_message"]["id"],),
+            ).fetchone() == (10, 12, "fake")
         replay = client.post(path, headers=_headers(user, course, (lesson,), replay_key),
                              json=body)
         assert replay.status_code == 201 and replay.json() == result
@@ -216,6 +222,11 @@ def test_grounded_turn_replay_abstention_and_revocation(
         assert unsupported.status_code == 201
         assert unsupported.json()["assistant_message"]["answer_status"] == "ABSTAINED"
         assert unsupported.json()["assistant_message"]["citations"] == []
+        with psycopg.connect(chat_dsn) as connection:
+            assert connection.execute(
+                "SELECT input_tokens, output_tokens FROM ai_tutor.ai_messages WHERE id = %s",
+                (unsupported.json()["assistant_message"]["id"],),
+            ).fetchone() == (10, 12)
         monkeypatch.setattr(chat_routes, "fetch_source",
                             lambda *_, **__: (_ for _ in ()).throw(SourceUnavailable()))
         unavailable = client.post(path, headers=_headers(user, course, (lesson,), uuid4()),

@@ -180,6 +180,8 @@ These targets are retained for a separate milestone; none is claimed met by the 
   - [x] Add an idempotent, dry-run-first re-embedding seed CLI and an operator runbook for generation-only changes, new embedding spaces, source reconciliation, quality gates and rollback. A disposable PostgreSQL integration test verified preview, one-time enqueue and target-space exclusion. The untagged job queue requires old-space workers to stop during seeding; concurrent dual-space workers remain unsupported. No live provider cutover or retention policy is claimed.
   - [x] Prepare a dry-run-first, bounded physical purge for already soft-deleted conversations with an explicit retention-days argument. It removes dependent chat requests before cascading messages/citations, skips active and recent deleted conversations, and prints counts only. A fresh disposable PostgreSQL integration test passed. See `docs/retention-purge.md`; no policy period, recurring schedule or backup purge is enabled pending owner decision.
 
+  - [x] Add M7 V5 assistant-message `input_tokens`, `output_tokens` and `generation_model` fields, and persist provider-reported usage for completed JSON generation, including model abstentions. Focused migration/chat tests passed 12/12 and the full isolated M7 suite passed 172 tests with one optional RabbitMQ skip. SSE provider usage, 100-document indexing cost, live production cost per 1,000 questions and measured savings remain open in N3.
+
 ### N4. P5 AI Engineering report
 
 - [ ] Produce the four required report sections, at least three measured evidence tables/logs, and team review by two members; keep the report within 15 pages.

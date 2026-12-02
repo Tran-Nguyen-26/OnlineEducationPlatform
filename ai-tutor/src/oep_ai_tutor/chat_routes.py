@@ -253,12 +253,18 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                     if _looks_like_refusal(answer):
                         client.remaining()
                         return finish_chat_request(connection, identity, conversationId,
-                                                   claim, question, ABSTENTION)
+                                                   claim, question, ABSTENTION,
+                                                   input_tokens=result.input_tokens,
+                                                   output_tokens=result.output_tokens,
+                                                   generation_model=result.model)
                     cited = _cited_chunks(answer, evidence)
                     if not cited:
                         client.remaining()
                         return finish_chat_request(connection, identity, conversationId,
-                                                   claim, question, ABSTENTION)
+                                                   claim, question, ABSTENTION,
+                                                   input_tokens=result.input_tokens,
+                                                   output_tokens=result.output_tokens,
+                                                   generation_model=result.model)
                     _check_sources([item for item in evidence if item.chunk_id in cited],
                                    base_url=base_url, secret=secret, client=client)
                     client.remaining()
@@ -266,7 +272,8 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                         connection, identity, conversationId, claim, question,
                         answer, answer_status="ANSWERED", cited_chunk_ids=cited,
                         readable_lesson_ids=lesson_ids, space_key=space_key,
-                        dimension=embedding.dimension)
+                        dimension=embedding.dimension, input_tokens=result.input_tokens,
+                        output_tokens=result.output_tokens, generation_model=result.model)
                 except (EmbeddingProviderError, GenerationProviderError, SourceFetchError,
                         SourceUnavailable, httpx.HTTPError, ValueError) as exc:
                     fail_chat_request(connection, identity, conversationId, claim,

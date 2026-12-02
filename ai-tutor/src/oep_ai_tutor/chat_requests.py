@@ -108,7 +108,9 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
                         answer: str, *, answer_status: str = "ABSTAINED",
                         cited_chunk_ids: tuple[UUID, ...] = (),
                         readable_lesson_ids: tuple[UUID, ...] = (),
-                        space_key: str = "", dimension: int = 0) -> dict:
+                        space_key: str = "", dimension: int = 0,
+                        input_tokens: int | None = None, output_tokens: int | None = None,
+                        generation_model: str | None = None) -> dict:
     """Commit one user/assistant pair and the completion pointer in one transaction.
 
     ANSWERED and RETRIEVED citations are rebuilt from locked current source rows.
@@ -122,6 +124,11 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
         raise ValueError("Grounded answer requires authorized citation scope")
     if answer_status == "ABSTAINED" and cited_chunk_ids:
         raise ValueError("Abstention cannot cite a source")
+    if any(value is not None and (type(value) is not int or value < 0)
+           for value in (input_tokens, output_tokens)):
+        raise ValueError("Invalid token usage")
+    if generation_model is not None and (not generation_model or len(generation_model) > 150):
+        raise ValueError("Invalid generation model")
     with connection.transaction():
         conversation = connection.execute(
             "SELECT id FROM ai_tutor.ai_conversations "
@@ -154,10 +161,13 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
         ).fetchone()
         assistant_message = connection.execute(
             "INSERT INTO ai_tutor.ai_messages "
-            "(id, conversation_id, role, content, answer_status, created_at) "
-            "VALUES (%s, %s, 'ASSISTANT', %s, %s, %s + interval '1 microsecond') "
+            "(id, conversation_id, role, content, answer_status, input_tokens, "
+            "output_tokens, generation_model, created_at) "
+            "VALUES (%s, %s, 'ASSISTANT', %s, %s, %s, %s, %s, "
+            "%s + interval '1 microsecond') "
             "RETURNING id, conversation_id, role, content, answer_status, created_at",
             (uuid4(), conversation_id, answer.strip(), answer_status,
+             input_tokens, output_tokens, generation_model,
              user_message["created_at"]),
         ).fetchone()
         citations = []
