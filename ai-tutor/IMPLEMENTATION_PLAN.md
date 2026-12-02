@@ -155,6 +155,8 @@ These targets are retained for a separate milestone; none is claimed met by the 
 
   - [x] Replace the earlier 30-new-question/rolling-hour draft with 20 new questions per Student across courses in a rolling 24-hour window. Keep same-key retry/replay free of another slot. Disposable pgvector PostgreSQL chat/request tests passed 9/9, including the 20/21 boundary, 61-minute still-limited case, 25-hour expiry, concurrent claims and public-path 429 mapping. Admin configuration and the other v1.4 guardrails remain open in the aggregate item above.
 
+  - [x] Confirm the existing 1,000-character question bound and three-turn context window apply to both JSON and SSE sends: `SendTurn` rejects 1,001 characters, and shared `_history` selects at most six messages. The focused hardening suite passed 5/5 on 02/12/2026. These checks do not complete the remaining v1.4 guardrails.
+
 ### N3. Cost, retention and provider migration
 
 - [ ] Measure p50/p95 latency, token use, cost per 1,000 questions and indexing cost for 100 documents. Forecast 100/500/1,000 students and demonstrate ≥20% input-token or per-question cost reduction from a measured baseline.

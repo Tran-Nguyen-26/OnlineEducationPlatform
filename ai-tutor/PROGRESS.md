@@ -2,6 +2,7 @@
 
 ## Continuation — 02/12/2026
 
+- Audited the existing v1.4 question-length and context-window paths. `SendTurn` caps questions at 1,000 characters, and the shared `_history` used by JSON and SSE limits model context to six prior messages. The existing 1,000/1,001 boundary check and four other focused hardening checks passed 5/5. The aggregate guardrail remains open for other features.
 - Replaced the superseded 30-new-question/rolling-hour M7 limit with 20 new questions per Student in a rolling 24-hour window, shared across courses and conversations. Durable same-key retries and replays still consume one slot. Updated the public OpenAPI and operations guide. A disposable pgvector PostgreSQL run passed 9/9 focused chat/request tests, including the 20/21 boundary, concurrent claims, 61-minute still-limited case, 25-hour expiry and private 429 route. Two pre-existing test fixture errors were corrected: the stale-claim test now exceeds the 120-second threshold, and the route test signs a fresh assertion after an intentionally invalid-scope call.
 - The v1.4 aggregate guardrail remains open: Admin-configurable daily quota, cross-course exam lock, Socratic behavior, optional DOCX/VTT and Mistake Explanation Cache still need implementation or verification. The older public 30/hour saturation report is historical evidence only and does not verify the new 20/day limit through a live gateway.
 
