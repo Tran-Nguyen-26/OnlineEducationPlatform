@@ -169,6 +169,8 @@ These targets are retained for a separate milestone; none is claimed met by the 
 
   - [x] Add a process-local generation circuit keyed by provider/model: open after three consecutive transient failures, wait 30 seconds, then permit one half-open probe. An open circuit uses the existing source-only fallback before SSE deltas. Unit tests cover threshold, cooldown, single probe and rejection handling; the full isolated M7 suite passed 171 tests with one optional broker skip. Replicas hold separate state; shared provider capacity and TTFT remain unverified.
 
+  - [x] Add a daily rotating HMAC session pseudonym to Groq `user` and OpenAI `safety_identifier` generation requests without sending raw Student/conversation IDs. Focused security/provider/chat tests passed 42/42; the full isolated M7 suite passed 172/172 with one optional broker skip before the OpenAI field-name adjustment, which then passed the focused 42/42 tests. Gemini has no mapped session metadata, and user-entered or source-document PII stripping remains open.
+
 ### N3. Cost, retention and provider migration
 
 - [ ] Measure p50/p95 latency, token use, cost per 1,000 questions and indexing cost for 100 documents. Forecast 100/500/1,000 students and demonstrate ≥20% input-token or per-question cost reduction from a measured baseline.

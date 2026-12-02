@@ -94,6 +94,7 @@ class _HttpGenerationProvider:
     api_key: str
     client: httpx.Client
     max_output_tokens: int = 1024
+    session_hash: str | None = None
 
     def __post_init__(self) -> None:
         if not self.model or not self.api_key or self.max_output_tokens <= 0:
@@ -154,6 +155,7 @@ class _HttpGenerationProvider:
 class _ChatCompletionProvider(_HttpGenerationProvider):
     endpoint: str
     instruction_role: str
+    session_field: str = "user"
 
     def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]:
         _validate_prompt(instructions, messages)
@@ -161,6 +163,8 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
                 "max_completion_tokens": self.max_output_tokens,
                 "messages": [{"role": self.instruction_role, "content": instructions}]
                 + [{"role": item.role, "content": item.content} for item in messages]}
+        if self.session_hash:
+            body[self.session_field] = self.session_hash
         text_seen = False
         stopped = False
         done = False
@@ -195,6 +199,7 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
         payload = self._post(
             self.endpoint,
             {"model": self.model, "stream": False, "max_completion_tokens": self.max_output_tokens,
+             **({self.session_field: self.session_hash} if self.session_hash else {}),
              "messages": [{"role": self.instruction_role, "content": instructions}]
              + [{"role": message.role, "content": message.content} for message in messages]},
             headers={"Authorization": f"Bearer {self.api_key}"},
@@ -223,6 +228,7 @@ class GroqGenerationProvider(_ChatCompletionProvider):
 class OpenAIGenerationProvider(_ChatCompletionProvider):
     endpoint = "https://api.openai.com/v1/chat/completions"
     instruction_role = "developer"
+    session_field = "safety_identifier"
 
 
 class GeminiGenerationProvider(_HttpGenerationProvider):

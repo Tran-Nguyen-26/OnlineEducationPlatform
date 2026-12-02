@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -16,6 +16,7 @@ from oep_ai_tutor.security import (
     AssertionVerifier,
     InvalidServiceAssertion,
     StudentAssertion,
+    ephemeral_session_hash,
     require_signed_lesson_scope,
     require_student_assertion,
 )
@@ -25,6 +26,19 @@ SECRET = "test-only-service-secret-with-at-least-32-bytes"
 USER_ID = uuid4()
 COURSE_ID = uuid4()
 REQUEST_ID = uuid4()
+
+
+def test_ephemeral_session_hash_rotates_and_hides_ids() -> None:
+    conversation = uuid4()
+    first = ephemeral_session_hash(USER_ID, conversation, SECRET,
+                                   day=date(2026, 12, 2))
+    assert first == ephemeral_session_hash(USER_ID, conversation, SECRET,
+                                           day=date(2026, 12, 2))
+    assert len(first) == 64 and str(USER_ID) not in first and str(conversation) not in first
+    assert first != ephemeral_session_hash(USER_ID, conversation, SECRET,
+                                           day=date(2026, 12, 3))
+    assert first != ephemeral_session_hash(uuid4(), conversation, SECRET,
+                                           day=date(2026, 12, 2))
 
 
 def signed_claims(**changes: object) -> dict[str, object]:

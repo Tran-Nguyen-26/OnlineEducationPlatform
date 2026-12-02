@@ -30,7 +30,8 @@ from oep_ai_tutor.index_jobs import IndexEvent
 from oep_ai_tutor.provider_http import DeadlineClient
 from oep_ai_tutor.retrieval import Evidence, has_ready_source, retrieve
 from oep_ai_tutor.security import (
-    StudentAssertion, require_signed_lesson_scope, require_student_assertion,
+    StudentAssertion, ephemeral_session_hash, require_signed_lesson_scope,
+    require_student_assertion,
 )
 from oep_ai_tutor.source_client import SourceFetchError, SourceUnavailable, fetch_source
 from oep_ai_tutor.vector_store import vector_store_from_env
@@ -228,6 +229,9 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                     secret = os.environ.get("AI_TUTOR_SERVICE_JWT_SECRET", "")
                     _check_sources(evidence, base_url=base_url, secret=secret, client=client)
                     provider = generation_provider_from_env(client)
+                    if hasattr(provider, "session_hash"):
+                        provider.session_hash = ephemeral_session_hash(
+                            identity.user_id, conversationId, secret)
                     try:
                         with GENERATION_CIRCUIT.guard(provider):
                             with client.budget(20.0):

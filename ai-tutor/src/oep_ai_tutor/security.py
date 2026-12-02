@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import sha256
 import hmac
 import re
@@ -55,6 +55,16 @@ class StudentAssertion:
 
 class InvalidServiceAssertion(ValueError):
     """The caller did not present a valid internal student assertion."""
+
+
+def ephemeral_session_hash(user_id: UUID, conversation_id: UUID, secret: str,
+                           *, day: date | None = None) -> str:
+    """Rotate an opaque provider session identifier each UTC day."""
+    if len(secret.encode("utf-8")) < 32:
+        raise ValueError("Session hash secret must contain at least 32 bytes")
+    period = day or datetime.now(timezone.utc).date()
+    payload = f"ai-session:v1:{period.isoformat()}:{user_id}:{conversation_id}".encode()
+    return hmac.new(secret.encode(), payload, sha256).hexdigest()
 
 
 class AssertionVerifier:

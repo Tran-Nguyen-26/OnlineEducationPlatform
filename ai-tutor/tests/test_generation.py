@@ -21,12 +21,12 @@ def _client(handler):
     return httpx.Client(transport=httpx.MockTransport(handler), timeout=2)
 
 
-@pytest.mark.parametrize("provider_type,endpoint,role", [
-    (GroqGenerationProvider, "https://api.groq.com/openai/v1/chat/completions", "system"),
-    (OpenAIGenerationProvider, "https://api.openai.com/v1/chat/completions", "developer"),
+@pytest.mark.parametrize("provider_type,endpoint,role,session_field", [
+    (GroqGenerationProvider, "https://api.groq.com/openai/v1/chat/completions", "system", "user"),
+    (OpenAIGenerationProvider, "https://api.openai.com/v1/chat/completions", "developer", "safety_identifier"),
 ])
 def test_chat_completion_adapters_keep_instructions_separate_and_normalize_usage(
-    provider_type, endpoint, role,
+    provider_type, endpoint, role, session_field,
 ) -> None:
     calls = []
 
@@ -40,6 +40,7 @@ def test_chat_completion_adapters_keep_instructions_separate_and_normalize_usage
 
     with _client(respond) as client:
         provider = provider_type("model-id", "secret", client, 128)
+        provider.session_hash = "anonymous-session"
         result = provider.generate("Follow course evidence only", [
             GenerationMessage("user", "Earlier question"),
             GenerationMessage("assistant", "Earlier answer"),
@@ -52,6 +53,7 @@ def test_chat_completion_adapters_keep_instructions_separate_and_normalize_usage
         "user", "assistant", "user"]
     assert calls[0]["max_completion_tokens"] == 128
     assert calls[0]["stream"] is False
+    assert calls[0][session_field] == "anonymous-session"
 
 
 def test_gemini_maps_history_and_usage() -> None:
@@ -129,8 +131,9 @@ def test_generation_classifies_timeout() -> None:
     assert "private request detail" not in str(error.value)
 
 
-@pytest.mark.parametrize("provider_type", [GroqGenerationProvider, OpenAIGenerationProvider])
-def test_chat_completion_stream_requires_stop_and_done(provider_type) -> None:
+@pytest.mark.parametrize("provider_type,session_field", [
+    (GroqGenerationProvider, "user"), (OpenAIGenerationProvider, "safety_identifier")])
+def test_chat_completion_stream_requires_stop_and_done(provider_type, session_field) -> None:
     events = (
         'data: {"choices":[{"delta":{"content":"Hello "},"finish_reason":null}]}\n\n'
         'data: {"choices":[{"delta":{"content":"world"},"finish_reason":null}]}\n\n'
@@ -140,11 +143,13 @@ def test_chat_completion_stream_requires_stop_and_done(provider_type) -> None:
 
     def respond(request):
         assert json.loads(request.content)["stream"] is True
+        assert json.loads(request.content)[session_field] == "anonymous-session"
         return httpx.Response(200, headers={"content-type": "text/event-stream"},
                               text=events)
 
     with _client(respond) as client:
         provider = provider_type("model", "secret", client)
+        provider.session_hash = "anonymous-session"
         assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == [
             "Hello ", "world"]
 
