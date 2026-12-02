@@ -295,6 +295,8 @@ paths:
         request completion are committed atomically. Authorization is checked
         before replaying a cached response. An ambiguous provider timeout may
         cause a repeated provider charge, but must not create a second committed turn.
+        New questions are limited to 20 per Student across courses in a rolling
+        24-hour window; same-key retry/replay does not consume another slot.
         Spring derives readable_lesson_ids from its live M2 lesson-access policy
         and adds them only to the private send-message body. A SHA-256 digest of
         the canonical list is signed in the service assertion; Python verifies
@@ -366,6 +368,7 @@ paths:
         Only final carries a committed ChatTurnResponse and validated citations.
         After a disconnect, retry POST with the same key; no Last-Event-ID resume.
         See docs/sse-contract.md for disconnect and replay rules.
+        The same 20-new-question rolling-24-hour limit applies to this route.
       x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/CourseId'

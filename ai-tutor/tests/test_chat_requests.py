@@ -115,7 +115,7 @@ def test_stale_claim_is_fenced_and_deleted_conversation_cannot_replay(ledger_dsn
         first = claim_chat_request(connection, identity, conversation_id, key, payload_hash)
         connection.execute(
             "UPDATE ai_tutor.ai_chat_requests "
-            "SET updated_at = now() - interval '61 seconds' WHERE id = %s",
+            "SET updated_at = now() - interval '121 seconds' WHERE id = %s",
             (first.request_id,),
         )
         second = claim_chat_request(connection, identity, conversation_id, key, payload_hash)
@@ -134,7 +134,7 @@ def test_stale_claim_is_fenced_and_deleted_conversation_cannot_replay(ledger_dsn
 
 
 @pytest.mark.integration
-def test_hourly_limit_counts_new_keys_across_conversations_but_allows_replay(
+def test_daily_limit_counts_new_keys_across_conversations_but_allows_replay(
         ledger_dsn: str) -> None:
     identity = StudentAssertion(uuid4(), uuid4(), uuid4(), uuid4(), None)
     first_conversation, second_conversation = uuid4(), uuid4()
@@ -151,7 +151,7 @@ def test_hourly_limit_counts_new_keys_across_conversations_but_allows_replay(
                                    first_key, payload_hash)
         completed = finish_chat_request(connection, identity, first_conversation,
                                         first, "Question", "No evidence")
-        for _ in range(29):
+        for _ in range(19):
             claim_chat_request(connection, identity, second_conversation,
                                uuid4(), payload_hash)
         with pytest.raises(AiTutorError) as limited:
@@ -175,12 +175,21 @@ def test_hourly_limit_counts_new_keys_across_conversations_but_allows_replay(
             "SET created_at = now() - interval '61 minutes' WHERE id = %s",
             (first.request_id,),
         )
+        with pytest.raises(AiTutorError) as still_limited:
+            claim_chat_request(connection, identity, second_conversation,
+                               uuid4(), payload_hash)
+        assert still_limited.value.code == "AI_RATE_LIMITED"
+        connection.execute(
+            "UPDATE ai_tutor.ai_chat_requests "
+            "SET created_at = now() - interval '25 hours' WHERE id = %s",
+            (first.request_id,),
+        )
         assert isinstance(claim_chat_request(connection, identity, second_conversation,
                                              uuid4(), payload_hash), ChatClaim)
 
 
 @pytest.mark.integration
-def test_hourly_limit_is_atomic_under_parallel_claims(ledger_dsn: str) -> None:
+def test_daily_limit_is_atomic_under_parallel_claims(ledger_dsn: str) -> None:
     identity = StudentAssertion(uuid4(), uuid4(), uuid4(), uuid4(), None)
     conversation = uuid4()
     payload_hash = normalized_payload_hash("Question", ())
@@ -190,7 +199,7 @@ def test_hourly_limit_is_atomic_under_parallel_claims(ledger_dsn: str) -> None:
             "VALUES (%s, %s, %s, 'Chat')",
             (conversation, identity.user_id, identity.course_id),
         )
-        for _ in range(28):
+        for _ in range(18):
             claim_chat_request(connection, identity, conversation, uuid4(), payload_hash)
 
     def claim():

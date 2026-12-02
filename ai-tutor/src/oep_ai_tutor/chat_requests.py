@@ -19,7 +19,7 @@ from oep_ai_tutor.retrieval import current_evidence
 from oep_ai_tutor.security import StudentAssertion
 
 
-MAX_QUESTIONS_PER_HOUR = 30
+MAX_QUESTIONS_PER_DAY = 20
 
 
 @dataclass(frozen=True)
@@ -63,12 +63,12 @@ def claim_chat_request(connection: psycopg.Connection, identity: StudentAssertio
         if existing is None:
             used = connection.execute(
                 "SELECT count(*) AS used FROM ai_tutor.ai_chat_requests "
-                "WHERE user_id = %s AND created_at > now() - interval '1 hour'",
+                "WHERE user_id = %s AND created_at > now() - interval '24 hours'",
                 (identity.user_id,),
             ).fetchone()["used"]
-            if used >= MAX_QUESTIONS_PER_HOUR:
+            if used >= MAX_QUESTIONS_PER_DAY:
                 raise AiTutorError("AI_RATE_LIMITED", 429,
-                                   "Hourly AI Tutor question limit reached")
+                                   "Daily AI Tutor question limit reached")
         inserted = connection.execute(
             "INSERT INTO ai_tutor.ai_chat_requests "
             "(id, user_id, conversation_id, idempotency_key, payload_hash, status, attempt_count) "
