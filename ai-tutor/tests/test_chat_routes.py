@@ -89,7 +89,7 @@ def chat_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         dsn = make_conninfo(base, dbname=name)
-        assert migrate(dsn) == [1, 2, 3, 4, 5]
+        assert migrate(dsn) == [1, 2, 3, 4, 5, 6]
         yield dsn
     finally:
         with psycopg.connect(base, autocommit=True) as admin:
@@ -190,14 +190,16 @@ def test_grounded_turn_replay_abstention_and_revocation(
         assert client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
                            json=body).json() == fallback.json()
         monkeypatch.setattr(chat_routes, "generation_provider_from_env", lambda _: FakeGeneration())
-        monkeypatch.setattr(chat_requests, "MAX_QUESTIONS_PER_DAY", 1)
+        with psycopg.connect(chat_dsn) as connection:
+            connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 1")
         limited = client.post(path, headers=_headers(user, course, (lesson,), uuid4()),
                               json=body)
         assert limited.status_code == 429
         assert limited.json()["error"]["code"] == "AI_RATE_LIMITED"
         assert client.post(path, headers=_headers(user, course, (lesson,), replay_key),
                            json=body).status_code == 201
-        monkeypatch.setattr(chat_requests, "MAX_QUESTIONS_PER_DAY", 20)
+        with psycopg.connect(chat_dsn) as connection:
+            connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 20")
         conflict = client.post(path, headers=_headers(user, course, (lesson,), replay_key),
                                json={**body, "message": "Different question"})
         assert conflict.status_code == 409

@@ -35,7 +35,7 @@ def ledger_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         isolated_dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(isolated_dsn) == [1, 2, 3, 4, 5]
+        assert migrate(isolated_dsn) == [1, 2, 3, 4, 5, 6]
         yield isolated_dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:
@@ -186,6 +186,34 @@ def test_daily_limit_counts_new_keys_across_conversations_but_allows_replay(
         )
         assert isinstance(claim_chat_request(connection, identity, second_conversation,
                                              uuid4(), payload_hash), ChatClaim)
+
+
+@pytest.mark.integration
+def test_daily_limit_reads_durable_setting_for_new_keys(ledger_dsn: str) -> None:
+    identity = StudentAssertion(uuid4(), uuid4(), uuid4(), uuid4(), None)
+    conversation = uuid4()
+    payload_hash = normalized_payload_hash("Question", ())
+    with psycopg.connect(ledger_dsn, autocommit=True, row_factory=dict_row) as connection:
+        connection.execute(
+            "INSERT INTO ai_tutor.ai_conversations (id, user_id, course_id, title) "
+            "VALUES (%s, %s, %s, 'Chat')",
+            (conversation, identity.user_id, identity.course_id),
+        )
+        assert connection.execute(
+            "SELECT daily_questions FROM ai_tutor.chat_quota_settings"
+        ).fetchone()["daily_questions"] == 20
+        connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 1")
+        assert isinstance(claim_chat_request(connection, identity, conversation,
+                                             uuid4(), payload_hash), ChatClaim)
+        with pytest.raises(AiTutorError) as limited:
+            claim_chat_request(connection, identity, conversation, uuid4(), payload_hash)
+        assert limited.value.code == "AI_RATE_LIMITED"
+        connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 2")
+        assert isinstance(claim_chat_request(connection, identity, conversation,
+                                             uuid4(), payload_hash), ChatClaim)
+        with pytest.raises(psycopg.errors.CheckViolation):
+            connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 0")
+        connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 20")
 
 
 @pytest.mark.integration
