@@ -149,6 +149,8 @@ jobs:
           AWS_REGION=ap-southeast-1 docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml --env-file .env.prod config -q
           cp ../ai-tutor/.env.example ../ai-tutor/.env.local
           docker compose config -q
+          OEP_AI_BACKUP_DIR=/tmp/oep-ai-backups docker compose -f docker-compose.yml -f docker-compose.ai-retention.yml --profile ai-tutor config -q
+          sh -n docker/ai-tutor-backup.sh
       - name: Prometheus scrape and alert rules are valid
         working-directory: backend
         run: docker run --rm --entrypoint promtool -v "$PWD/monitoring:/etc/prometheus:ro" prom/prometheus:v2.54.1 check config /etc/prometheus/prometheus.yml

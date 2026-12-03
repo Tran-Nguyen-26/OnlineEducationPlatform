@@ -324,6 +324,8 @@ class IndexWorker:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
+    # httpx INFO includes full presigned M2 file URLs, including the signature.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     with httpx.Client(timeout=30.0) as client:
         worker = IndexWorker(
             database_url=os.environ.get("AI_TUTOR_DATABASE_URL", ""),

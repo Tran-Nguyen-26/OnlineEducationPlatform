@@ -47,7 +47,7 @@ def page_footer(canvas, document) -> None:
     canvas.line(MARGIN, 35, PAGE_WIDTH - MARGIN, 35)
     canvas.setFont("Arial", 8)
     canvas.setFillColor(colors.HexColor("#475569"))
-    canvas.drawString(MARGIN, 23, "OnlineEducationPlatform | P5 AI Engineering review draft")
+    canvas.drawString(MARGIN, 23, "OnlineEducationPlatform | P5 AI Engineering report")
     canvas.drawRightString(PAGE_WIDTH - MARGIN, 23, str(document.page))
     canvas.restoreState()
 

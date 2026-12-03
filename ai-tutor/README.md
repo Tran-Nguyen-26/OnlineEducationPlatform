@@ -89,12 +89,15 @@ uv run --locked uvicorn oep_ai_tutor.app:create_app --factory --host 127.0.0.1 -
 
 For the core LMS terminal, load the same `.env.local` file with `. ..\ai-tutor\scripts\load-local-env.ps1`, set `$env:AI_TUTOR_ENABLED='true'` and `$env:AI_TUTOR_BASE_URL='http://127.0.0.1:8000'`, then start core LMS from `backend/`. This keeps the shared secret identical without writing it to tracked backend configuration.
 
-Run the consumer, worker and API in separate terminals. `GET /healthz` returns `{"status":"ok"}`. The service refuses to start when `AI_TUTOR_SERVICE_JWT_SECRET` is absent or shorter than 32 bytes. Do not reuse the public end-user JWT signing key. Keep the private service off public gateway routes. A course must be `PUBLISHED`, the Student must have active access, eligible content must finish indexing, and no same-course quiz may be in progress. The first response is completed JSON; the UI shows the cited source and opens a fresh protected M2 file URL when selected. The live Jina/Groq demo passed for TEXT, PDF, Markdown and JSON; a headless browser submitted a PDF question through the Student UI and displayed the cited answer. The full setup and reproduction steps are in the [testing guide](TESTING_GUIDE.md).
+Run the consumer, worker and API in separate terminals. `GET /healthz` returns `{"status":"ok"}`. The service refuses to start when `AI_TUTOR_SERVICE_JWT_SECRET` is absent or shorter than 32 bytes. Do not reuse the public end-user JWT signing key. Keep the private service off public gateway routes. A course must be `PUBLISHED`, the Student must have active access, eligible content must finish indexing, and no active non-MINI quiz may be in progress across the Student's courses. JSON and SSE chat routes are available; the UI streams provisional text, then shows a committed answer with protected citations. The live Jina/Groq demo passed for TEXT, PDF, Markdown and JSON; a headless browser submitted a PDF question through the Student UI and displayed the cited answer. The full setup and reproduction steps are in the [testing guide](TESTING_GUIDE.md).
 
 ## Operations probes
 
 See the [operations runbook](docs/operations-runbook.md) for readiness, queue,
 provider-failure and dead-letter response steps.
+The approved 30/7/14-day conversation/backup policy, dry-run commands and
+optional local backup plus retention Compose services are in the
+[retention guide](docs/retention-purge.md).
 
 `GET /healthz` checks API liveness; `GET /readyz` returns 200 only when the
 required configuration and vector backend are ready. Private `GET /metrics`

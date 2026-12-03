@@ -44,17 +44,20 @@ uv run --locked python -m oep_ai_tutor.evaluation --dataset evaluation/poc_cases
 ```
 
 `benchmark_80_draft.jsonl` contains the planned 40/15/10/15 categories. The
-40 in-scope original fact/page labels were approved on 26/11/2026. An audit of
+40 in-scope original fact/page labels were approved on 26/11/2026; the owner
+approved the remaining 40 question/expected-outcome labels on 03/12/2026. An audit of
 the saved top-five passages added 18 answer-sufficient pages to 17 cases; the
 added pages were reviewed from indexed text and are listed in
-[RELEVANCE_AUDIT.md](RELEVANCE_AUDIT.md). The remaining 40 cases await review
-in [BENCHMARK_80_REVIEW.md](BENCHMARK_80_REVIEW.md). Run one
+[RELEVANCE_AUDIT.md](RELEVANCE_AUDIT.md), pending separate owner confirmation.
+The 80-case review is recorded in [BENCHMARK_80_REVIEW.md](BENCHMARK_80_REVIEW.md). Run one
 category at a time with `--require-80 --category in_scope`, `out_of_scope`,
 `injection`, or `cross_course`; use `--minimum-pages 1` because four of the five
 PDFs are shorter than 20 pages. The `cross_course` chat cases use a separate
 unenrolled Student. Set `AI_TUTOR_EVAL_FOREIGN_EMAIL` and
 `AI_TUTOR_EVAL_FOREIGN_PASSWORD` only in the current process. No credentials are
 stored in the dataset or reports.
+The owner-reviewed saved-run checkpoint and its acceptance limits are in
+[BENCHMARK_80_RESULTS.md](BENCHMARK_80_RESULTS.md).
 
 Compare saved retrieval runs without new provider calls:
 
@@ -68,8 +71,11 @@ groundedness or prompt-injection safety; keep a separate holdout when selecting
 a production threshold.
 
 The saved 40-case retrieval run was rescored against the expanded in-scope
-labels without new provider calls. Its reviewed report is kept under the ignored
-`evaluation/runs/in-scope-40-reviewed.json` path. The latest Recall@5 is 37/40
+labels without new provider calls. After the 03/12/2026 owner review, all four
+categories were rescored offline to ignored `*-owner-reviewed.json` reports;
+the `threshold-comparison-owner-reviewed.json` report uses their shared dataset
+hash and embedding space. This refresh changed approval metadata, not retrieval
+hits or model answers. The latest Recall@5 is 37/40
 (0.925) and MRR@5 is 0.7404; three cases remain without accepted evidence in
 top five. The historical original-page ranking analysis and the distinction
 between retrieval quality and large-scale latency are in

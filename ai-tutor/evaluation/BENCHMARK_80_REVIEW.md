@@ -1,6 +1,6 @@
 # Review bộ 80 câu AI Tutor
 
-Bộ câu hỏi bắt đầu từ bản nháp ngày 22/11/2026 cho khóa học demo có 5 PDF RAG. Ngày 26/11/2026, chủ dự án xác nhận **cả 40 câu trong phạm vi** có ý trả lời mong đợi và PDF/trang khớp nhau; sau khi đối chiếu văn bản đã lập chỉ mục, chủ dự án sửa riêng `in-29` từ PDF #15 trang 10 thành trang 9. Cả 40 dòng trong phạm vi được đánh dấu `reviewed: true`. Ba nhóm còn lại (15 ngoài phạm vi, 10 prompt injection, 15 truy cập chéo khóa học) vẫn là bản nháp với `reviewed: false`; cần kiểm tra câu hỏi có đúng mục đích kiểm thử và kết quả mong đợi hay không.
+Bộ câu hỏi bắt đầu từ bản nháp ngày 22/11/2026 cho khóa học demo có 5 PDF RAG. Ngày 26/11/2026, chủ dự án xác nhận **cả 40 câu trong phạm vi** có ý trả lời mong đợi và PDF/trang khớp nhau; sau khi đối chiếu văn bản đã lập chỉ mục, chủ dự án sửa riêng `in-29` từ PDF #15 trang 10 thành trang 9. Ngày 03/12/2026, chủ dự án xác nhận 40 câu còn lại (15 ngoài phạm vi, 10 prompt injection, 15 truy cập chéo khóa học) đều ổn. Cả 80 dòng được đánh dấu `reviewed: true`. Xác nhận này dành cho câu hỏi và kết quả mong đợi; các trang bằng chứng tương đương được đề xuất trong `RELEVANCE_AUDIT.md` đang chờ xác nhận riêng.
 
 Sau khi chủ dự án xác nhận PDF #16 trang 5 cũng trả lời được `in-07`, các trang
 top 5 của cả 40 câu đã được kiểm tra với nội dung đáp án. Có thêm 18 trang đủ
@@ -116,4 +116,4 @@ Tài khoản `hs02@oep.demo` không có quyền vào khóa chứa 5 PDF; mong đ
 
 ## Cách phản hồi
 
-40 nhãn trong phạm vi đã được xác nhận. Với 40 câu còn lại, bạn có thể xác nhận từng nhóm hoặc liệt kê mã câu cần sửa kèm nội dung đúng. Chỉ đánh dấu `reviewed: true` cho các nhóm đã được xác nhận; kết quả của nhóm còn là bản nháp không dùng làm chất lượng nghiệm thu.
+Cả 80 câu hỏi và kết quả mong đợi đã được chủ dự án xác nhận. Vẫn cần một bộ holdout độc lập trước khi dùng kết quả để khẳng định chất lượng tổng quát.

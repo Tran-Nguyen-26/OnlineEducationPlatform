@@ -47,8 +47,11 @@ def compare(rows: list[dict], *, thresholds: tuple[float, ...] =
     return {"counts": {name: len(group) for name, group in groups.items()},
             "top_k": top_k, "thresholds": sweep,
             "limitations": (
-                "Draft labels; filter rates are not answer correctness, groundedness "
-                "or prompt-injection safety. Choosing a threshold on these rows "
+                ("Owner-reviewed question labels; " if all(
+                    row.get("gold_reviewed") is True for row in rows) else
+                 "Some saved rows lack owner-reviewed labels; ") +
+                "filter rates are not answer correctness, groundedness or "
+                "prompt-injection safety. Choosing a threshold on these rows "
                 "requires a separate holdout evaluation."
             )}
 
