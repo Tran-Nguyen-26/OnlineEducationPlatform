@@ -42,9 +42,23 @@ healthy() {   # every container healthy and the public API answering through ngi
   return 1
 }
 
+reset_score_sync_queue() {
+  # RabbitMQ refuses to redeclare a queue with different arguments (PRECONDITION_FAILED), and the worker then crash-loops.
+  # oep.worker.score-sync gained a dead-letter exchange between releases (or loses it again on a rollback). While it is EMPTY
+  # it is safe to drop: the worker declares it again with its own arguments when it starts. Never drop a queue with messages.
+  local q=oep.worker.score-sync msgs
+  msgs=$(docker exec oep-prod-rabbitmq-1 rabbitmqctl list_queues -q name messages 2>/dev/null | awk -v q="$q" '$1==q {print $2}')
+  if [ -z "$msgs" ]; then return 0; fi                 # queue does not exist yet
+  if [ "$msgs" != "0" ]; then echo "refusing to drop $q: it holds $msgs message(s)"; return 1; fi
+  $COMPOSE stop worker-service                         # a running worker would re-create it with the OLD arguments
+  docker exec oep-prod-rabbitmq-1 rabbitmqctl delete_queue "$q"
+  echo "== dropped the empty queue $q (the worker re-declares it on start)"
+}
+
 release() {   # $1 = commit to run
   ( cd /opt/oep && git fetch --depth 1 origin "$1" && git reset --hard "$1" )
   $COMPOSE build
+  reset_score_sync_queue
   $COMPOSE up -d
 }
 
