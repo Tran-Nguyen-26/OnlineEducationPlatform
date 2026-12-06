@@ -108,7 +108,7 @@ jobs:
           PUBLIC_URL: ${{ vars.PUBLIC_URL }}
         run: |
           : "${PUBLIC_URL:?set the repository variable PUBLIC_URL (terraform output url)}"
-          for path in / /actuator/health /api/public/overview; do
+          for path in / /healthz /api/public/overview; do   # /actuator/ is blocked by nginx on purpose
             code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "${PUBLIC_URL%/}${path}")
             echo "${path} -> ${code}"
             [ "$code" = "200" ] || { echo "::error::${path} returned ${code}"; exit 1; }

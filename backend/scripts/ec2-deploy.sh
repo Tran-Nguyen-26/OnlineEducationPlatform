@@ -30,10 +30,11 @@ ls -t /opt/oep-backups/*.sql.gz | tail -n +11 | xargs -r rm -f   # keep the 10 m
 
 COMPOSE="docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml -f docker-compose.demo.yml --env-file .env.prod"
 
-healthy() {   # every container healthy and the public API answering through nginx
+healthy() {   # every container healthy, nginx up, and the backend answering through gateway -> core-lms -> database
+  # (/actuator/ is blocked by nginx on purpose; the old check hit it and only ever received the SPA's index.html)
   for _ in $(seq 1 72); do
     if ! docker ps --filter name=oep-prod --format '{{.Status}}' | grep -qE 'starting|unhealthy|Restarting' \
-       && curl -fsS -m 5 http://localhost/actuator/health >/dev/null \
+       && curl -fsS -m 5 http://localhost/healthz >/dev/null \
        && curl -fsS -m 10 http://localhost/api/public/overview >/dev/null; then
       return 0
     fi
