@@ -8,7 +8,7 @@ import math
 import httpx
 import pytest
 
-from oep_ai_tutor.embeddings import (
+from oep_ai_tutor.search.embeddings import (
     EmbeddingProviderError,
     GeminiEmbeddingProvider,
     JinaEmbeddingProvider,

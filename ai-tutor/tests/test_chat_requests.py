@@ -12,7 +12,7 @@ from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 import pytest
 
-from oep_ai_tutor.chat_requests import (
+from oep_ai_tutor.chat.requests import (
     ChatClaim,
     ChatReplay,
     claim_chat_request,

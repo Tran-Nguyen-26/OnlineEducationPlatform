@@ -37,6 +37,6 @@ that a change improves the desired outcomes.
 Reproduce from `ai-tutor/` with the local M7 database and provider settings:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_chunking --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/chunk-size-comparison-expanded.json
-uv run --locked python -m oep_ai_tutor.evaluation_chunking --dataset evaluation/benchmark_80_draft.jsonl --rescore evaluation/runs/chunk-size-comparison-expanded.json --output evaluation/runs/chunk-size-comparison-expanded-rescored.json
+uv run --locked python -m oep_ai_tutor.evaluation.chunking --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/chunk-size-comparison-expanded.json
+uv run --locked python -m oep_ai_tutor.evaluation.chunking --dataset evaluation/benchmark_80_draft.jsonl --rescore evaluation/runs/chunk-size-comparison-expanded.json --output evaluation/runs/chunk-size-comparison-expanded-rescored.json
 ```

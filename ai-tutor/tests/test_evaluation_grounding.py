@@ -8,9 +8,9 @@ from uuid import uuid4
 
 import pytest
 
-from oep_ai_tutor import evaluation_grounding
-from oep_ai_tutor.evaluation import EvalCase, GoldEvidence
-from oep_ai_tutor.retrieval import Evidence
+from oep_ai_tutor.evaluation import grounding as evaluation_grounding
+from oep_ai_tutor.evaluation.core import EvalCase, GoldEvidence
+from oep_ai_tutor.search.retrieval import Evidence
 
 
 def _sample():

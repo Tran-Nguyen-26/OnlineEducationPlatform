@@ -12,16 +12,16 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
-from oep_ai_tutor.conversations import router as conversations_router
-from oep_ai_tutor.chat_routes import router as chat_router
-from oep_ai_tutor.chat_stream import router as chat_stream_router
+from oep_ai_tutor.chat.conversations import router as conversations_router
+from oep_ai_tutor.chat.routes import router as chat_router
+from oep_ai_tutor.chat.stream import router as chat_stream_router
 from oep_ai_tutor.errors import AiTutorError, handle_ai_tutor_error
-from oep_ai_tutor.index_routes import router as index_router
+from oep_ai_tutor.indexing.routes import router as index_router
 from oep_ai_tutor.metrics import render as render_metrics
 from oep_ai_tutor.quota_routes import router as quota_router
 from oep_ai_tutor.security import AssertionVerifier
 from oep_ai_tutor.status import router as status_router
-from oep_ai_tutor.vector_store import vector_store_from_env
+from oep_ai_tutor.search.vector_store import vector_store_from_env
 
 
 def create_app() -> FastAPI:

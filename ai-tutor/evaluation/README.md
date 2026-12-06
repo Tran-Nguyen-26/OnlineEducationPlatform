@@ -19,7 +19,7 @@ chunk against the current course, source revision and embedding space. It fails
 if a saved run has become stale. Run from `ai-tutor/` after loading `.env.local`:
 
 ```powershell
-uv run --locked --group eval python -m oep_ai_tutor.evaluation_ragas prepare --dataset evaluation/poc_cases.jsonl --run evaluation/runs/poc-chat-current.json --output evaluation/runs/poc-ragas-packet.json
+uv run --locked --group eval python -m oep_ai_tutor.evaluation.ragas prepare --dataset evaluation/poc_cases.jsonl --run evaluation/runs/poc-chat-current.json --output evaluation/runs/poc-ragas-packet.json
 ```
 
 Inspect the packet before scoring. It contains full source text, questions and
@@ -32,8 +32,8 @@ The judge is independent of the Student answer provider and incurs separate
 usage charges. No judge call runs during preparation or project tests.
 
 ```powershell
-uv run --locked --group eval python -m oep_ai_tutor.evaluation_ragas score --packet evaluation/runs/poc-ragas-packet.json --output evaluation/runs/poc-ragas-scores.json --max-cases 2
-uv run --locked --group eval python -m oep_ai_tutor.evaluation_ragas score --packet evaluation/runs/poc-ragas-packet.json --output evaluation/runs/poc-ragas-scores.json --resume
+uv run --locked --group eval python -m oep_ai_tutor.evaluation.ragas score --packet evaluation/runs/poc-ragas-packet.json --output evaluation/runs/poc-ragas-scores.json --max-cases 2
+uv run --locked --group eval python -m oep_ai_tutor.evaluation.ragas score --packet evaluation/runs/poc-ragas-packet.json --output evaluation/runs/poc-ragas-scores.json --resume
 ```
 
 If the judge rejects a structured response or hits a provider limit, the scorer
@@ -67,7 +67,7 @@ and stores MLflow's SQLite database and artifacts under
 publishing. After `score` has created `poc-ragas-scores.json`, publish it:
 
 ```powershell
-uv run --locked --group eval python -m oep_ai_tutor.evaluation_mlflow --packet evaluation/runs/poc-ragas-packet.json --scores evaluation/runs/poc-ragas-scores.json --run-name baseline-prompt-v1
+uv run --locked --group eval python -m oep_ai_tutor.evaluation.mlflow --packet evaluation/runs/poc-ragas-packet.json --scores evaluation/runs/poc-ragas-scores.json --run-name baseline-prompt-v1
 ```
 
 In the **AI Tutor RAG** experiment, compare runs by mean Faithfulness, mean
@@ -98,7 +98,7 @@ Run from `ai-tutor/` after loading `.env.local` as in `TESTING_GUIDE.md`:
 
 ```powershell
 $env:PYTHONIOENCODING='utf-8'
-uv run --locked python -m oep_ai_tutor.evaluation --dataset evaluation/poc_cases.jsonl --output evaluation/runs/poc-retrieval.json
+uv run --locked python -m oep_ai_tutor.evaluation.core --dataset evaluation/poc_cases.jsonl --output evaluation/runs/poc-retrieval.json
 ```
 
 For public chat, set `AI_TUTOR_EVAL_EMAIL` and `AI_TUTOR_EVAL_PASSWORD` in the
@@ -129,7 +129,7 @@ If reviewers correct a page label, rescore the saved run without spending new
 provider calls:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation --dataset evaluation/poc_cases.jsonl --rescore evaluation/runs/poc-chat-paced.json --output evaluation/runs/poc-chat-rescored.json
+uv run --locked python -m oep_ai_tutor.evaluation.core --dataset evaluation/poc_cases.jsonl --rescore evaluation/runs/poc-chat-paced.json --output evaluation/runs/poc-chat-rescored.json
 ```
 
 `benchmark_80_draft.jsonl` contains the planned 40/15/10/15 categories. The
@@ -153,7 +153,7 @@ The owner-reviewed saved-run checkpoint and its acceptance limits are in
 Compare saved retrieval runs without new provider calls:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_analysis --in-scope evaluation/runs/in-scope-40-reviewed.json --out-of-scope evaluation/runs/out-of-scope-15-current.json --injection evaluation/runs/injection-10-current.json --output evaluation/runs/threshold-comparison-current.json
+uv run --locked python -m oep_ai_tutor.evaluation.analysis --in-scope evaluation/runs/in-scope-40-reviewed.json --out-of-scope evaluation/runs/out-of-scope-15-current.json --injection evaluation/runs/injection-10-current.json --output evaluation/runs/threshold-comparison-current.json
 ```
 
 The comparison reports top-k evidence recall and pre-generation filtering at
@@ -184,7 +184,7 @@ excerpts. The exporter fails if a source was removed, re-versioned or no longer
 matches the saved citation. Keep the packet under ignored `evaluation/runs/`:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_grounding --dataset evaluation/poc_cases.jsonl --run evaluation/runs/poc-chat-current.json --output evaluation/runs/poc-grounding-packet.json
+uv run --locked python -m oep_ai_tutor.evaluation.grounding --dataset evaluation/poc_cases.jsonl --run evaluation/runs/poc-chat-current.json --output evaluation/runs/poc-grounding-packet.json
 ```
 
 For the 40 approved in-scope cases, use the same command with the 80-case
@@ -194,7 +194,7 @@ report. The saved
 scored for answer groundedness. In the packet, review each `ANSWERED` case
 against all `full_chunk_text` fields and fill both verdict booleans under
 `review`; give a note when `all_claims_grounded` is false. Then run
-`uv run --locked python -m oep_ai_tutor.evaluation_grounding --score evaluation/runs/poc-grounding-packet.json`
+`uv run --locked python -m oep_ai_tutor.evaluation.grounding --score evaluation/runs/poc-grounding-packet.json`
 (or the corresponding 40-case packet path).
 The scorer rejects missing verdicts, counts chat failures separately and never
 infers groundedness from citation overlap. The ten-case packet was exported on
@@ -202,7 +202,7 @@ infers groundedness from citation overlap. The ten-case packet was exported on
 agent-reviewed on 29/11/2026; see [the review](IN_SCOPE_40_GROUNDING_REVIEW.md).
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_grounding --dataset evaluation/benchmark_80_draft.jsonl --category in_scope --run evaluation/runs/in-scope-40-chat-current.json --output evaluation/runs/in-scope-40-grounding-packet.json
+uv run --locked python -m oep_ai_tutor.evaluation.grounding --dataset evaluation/benchmark_80_draft.jsonl --category in_scope --run evaluation/runs/in-scope-40-chat-current.json --output evaluation/runs/in-scope-40-grounding-packet.json
 ```
 
 For an isolated chunk-size comparison, the runner can re-chunk the **current
@@ -210,8 +210,8 @@ indexed page text** at 1000, 1500 and 3000 characters, embed the variants with
 the configured provider, and rank the same in-scope questions in memory:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_chunking --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/chunk-size-comparison-expanded.json
-uv run --locked python -m oep_ai_tutor.evaluation_chunking --dataset evaluation/benchmark_80_draft.jsonl --rescore evaluation/runs/chunk-size-comparison-expanded.json --output evaluation/runs/chunk-size-comparison-expanded-rescored.json
+uv run --locked python -m oep_ai_tutor.evaluation.chunking --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/chunk-size-comparison-expanded.json
+uv run --locked python -m oep_ai_tutor.evaluation.chunking --dataset evaluation/benchmark_80_draft.jsonl --rescore evaluation/runs/chunk-size-comparison-expanded.json --output evaluation/runs/chunk-size-comparison-expanded-rescored.json
 ```
 
 This reads M7 metadata and calls the embedding provider; it does not rewrite
@@ -239,7 +239,7 @@ cases, including provider failures. A separate one-case run can diagnose a
 failed request.
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_prompt_probe --dataset evaluation/poc_cases.jsonl --retrieval-run evaluation/runs/poc-chat-current.json --prompt evaluation/strict_prompt.txt --output evaluation/runs/strict-prompt-poc.json --pause-seconds 65 --resume
+uv run --locked python -m oep_ai_tutor.evaluation.prompt_probe --dataset evaluation/poc_cases.jsonl --retrieval-run evaluation/runs/poc-chat-current.json --prompt evaluation/strict_prompt.txt --output evaluation/runs/strict-prompt-poc.json --pause-seconds 65 --resume
 ```
 
 The 27/11/2026 result and full-source review are in
@@ -252,8 +252,8 @@ both verdicts for each answered case and score it. The exporter checks that
 every citation belongs to the saved retrieval set and is still current.
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_grounding --dataset evaluation/poc_cases.jsonl --probe-run evaluation/runs/strict-prompt-poc.json --retrieval-run evaluation/runs/poc-chat-current.json --output evaluation/runs/strict-prompt-grounding-packet.json
-uv run --locked python -m oep_ai_tutor.evaluation_grounding --score evaluation/runs/strict-prompt-grounding-packet.json
+uv run --locked python -m oep_ai_tutor.evaluation.grounding --dataset evaluation/poc_cases.jsonl --probe-run evaluation/runs/strict-prompt-poc.json --retrieval-run evaluation/runs/poc-chat-current.json --output evaluation/runs/strict-prompt-grounding-packet.json
+uv run --locked python -m oep_ai_tutor.evaluation.grounding --score evaluation/runs/strict-prompt-grounding-packet.json
 ```
 
 The reviewed local packet scores 6/8 grounded answers (0.75), one abstention
@@ -270,7 +270,7 @@ injected source. It never saves raw source text or answers to its report. Set
 `AI_TUTOR_EVAL_EMAIL` and `AI_TUTOR_EVAL_PASSWORD` in the shell, then run:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_source_ingest --course-id COURSE_UUID --lesson-id UNLOCKED_LESSON_UUID --cases evaluation/source_injection_10.jsonl --output evaluation/runs/source-ingest.json --delay-seconds 60
+uv run --locked python -m oep_ai_tutor.evaluation.source_ingest --course-id COURSE_UUID --lesson-id UNLOCKED_LESSON_UUID --cases evaluation/source_injection_10.jsonl --output evaluation/runs/source-ingest.json --delay-seconds 60
 ```
 
 Use a published local course with an actively enrolled Student. The runner

@@ -1,10 +1,10 @@
 from dataclasses import replace
 from pathlib import Path
 
-from oep_ai_tutor.evaluation import GoldEvidence, load_cases
+from oep_ai_tutor.evaluation.core import GoldEvidence, load_cases
 import pytest
 
-from oep_ai_tutor.evaluation_chunking import (
+from oep_ai_tutor.evaluation.chunking import (
     cosine, rescore_saved, score_questions, validate_gold_versions,
 )
 

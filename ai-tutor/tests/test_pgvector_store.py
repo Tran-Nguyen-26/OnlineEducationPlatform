@@ -13,8 +13,8 @@ from psycopg.conninfo import make_conninfo
 import pytest
 
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.pgvector_store import PgvectorStore
-from oep_ai_tutor.vector_store import VectorRecord, vector_store_from_env
+from oep_ai_tutor.search.pgvector_store import PgvectorStore
+from oep_ai_tutor.search.vector_store import VectorRecord, vector_store_from_env
 
 
 class FakePinecone:

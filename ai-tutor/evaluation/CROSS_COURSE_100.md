@@ -27,5 +27,5 @@ To repeat with the local stack, set the four `AI_TUTOR_EVAL_EMAIL`,
 `AI_TUTOR_EVAL_FOREIGN_PASSWORD` variables in the current process, then run:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_cross_course --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/n2-cross-course-100.json
+uv run --locked python -m oep_ai_tutor.evaluation.cross_course --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/n2-cross-course-100.json
 ```

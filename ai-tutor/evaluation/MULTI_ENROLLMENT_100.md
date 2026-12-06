@@ -2,7 +2,7 @@
 
 The local demo Student was actively enrolled in both the RAG course and the
 Python introductory course. The repeatable
-`oep_ai_tutor.evaluation_multi_enrollment` runner confirmed both enrollments
+`oep_ai_tutor.evaluation.multi_enrollment` runner confirmed both enrollments
 and their unlocked lesson IDs through the public gateway. It added one temporary
 TEXT source to an unlocked Python lesson through the Admin gateway and waited
 for M7 `READY`.
@@ -28,7 +28,7 @@ local stack, set `AI_TUTOR_EVAL_ADMIN_EMAIL`,
 `AI_TUTOR_EMBEDDING_SPACE_KEY`, then run:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_multi_enrollment --first-course RAG_COURSE_UUID --second-course PYTHON_COURSE_UUID --output evaluation/runs/multi-enrollment-new.json
+uv run --locked python -m oep_ai_tutor.evaluation.multi_enrollment --first-course RAG_COURSE_UUID --second-course PYTHON_COURSE_UUID --output evaluation/runs/multi-enrollment-new.json
 ```
 
 This checks the production pgvector query and current-source revalidation with

@@ -30,7 +30,7 @@ To reproduce, create a fresh local pgvector database named
 normal AI Tutor provider settings, then run from `ai-tutor/`:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_indexing --output evaluation/runs/n1-pdf-50-indexing.json
+uv run --locked python -m oep_ai_tutor.evaluation.indexing --output evaluation/runs/n1-pdf-50-indexing.json
 ```
 
 The runner saves the status and batch sizes even if the worker returns a failed

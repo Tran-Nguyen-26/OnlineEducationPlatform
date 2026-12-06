@@ -9,7 +9,7 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.ops_usage import collect, summarize
+from oep_ai_tutor.operations.usage import collect, summarize
 
 
 def test_usage_summary_prices_only_exact_model_and_valid_samples() -> None:

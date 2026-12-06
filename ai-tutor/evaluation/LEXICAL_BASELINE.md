@@ -1,6 +1,6 @@
 # Course-wide lexical retrieval baseline — 27/11/2026
 
-`oep_ai_tutor.evaluation_lexical` ranks every **current, course-scoped** M7
+`oep_ai_tutor.evaluation.lexical` ranks every **current, course-scoped** M7
 chunk by word-level BM25. It reads the same indexed text and reviewed gold
 labels as the vector runs, makes no embedding/generation calls, and never
 changes production retrieval. Vietnamese words are matched as Unicode tokens;
@@ -24,6 +24,6 @@ holdout, and it says nothing about answer grounding or large-scale latency.
 Run locally with the current M7 database and environment loaded:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_lexical --dataset evaluation/poc_cases.jsonl --output evaluation/runs/poc-lexical.json
-uv run --locked python -m oep_ai_tutor.evaluation_lexical --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/in-scope-40-lexical.json
+uv run --locked python -m oep_ai_tutor.evaluation.lexical --dataset evaluation/poc_cases.jsonl --output evaluation/runs/poc-lexical.json
+uv run --locked python -m oep_ai_tutor.evaluation.lexical --dataset evaluation/benchmark_80_draft.jsonl --output evaluation/runs/in-scope-40-lexical.json
 ```

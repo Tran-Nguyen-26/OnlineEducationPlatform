@@ -1,6 +1,6 @@
 # Local DOCX/VTT upload-to-index smoke — 05/12/2026
 
-The repeatable `oep_ai_tutor.evaluation_format_smoke` runner created a temporary
+The repeatable `oep_ai_tutor.evaluation.format_smoke` runner created a temporary
 published course under the existing local IT subject. It uploaded a small DOCX
 as `DOCUMENT` and a WebVTT file as `FILE` through the Admin gateway and MinIO,
 completed each upload, and polled the M7 index status. The normal M2 outbox,
@@ -21,7 +21,7 @@ Run again only against a local gateway with a fully activated Admin account:
 ```powershell
 $env:AI_TUTOR_EVAL_ADMIN_EMAIL='<local admin email>'
 $env:AI_TUTOR_EVAL_ADMIN_PASSWORD='<local admin password>'
-uv run --locked python -m oep_ai_tutor.evaluation_format_smoke --subject-id SUBJECT_UUID --output evaluation/runs/format-smoke-new.json
+uv run --locked python -m oep_ai_tutor.evaluation.format_smoke --subject-id SUBJECT_UUID --output evaluation/runs/format-smoke-new.json
 ```
 
 This checks indexing, stored location metadata and revocation. It does not

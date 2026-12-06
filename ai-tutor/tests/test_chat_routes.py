@@ -16,17 +16,19 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-from oep_ai_tutor import chat_requests, chat_routes, chat_stream
-from oep_ai_tutor.chat_display import RETRIEVAL_ONLY_NOTICE
+from oep_ai_tutor.chat import requests as chat_requests
+from oep_ai_tutor.chat import routes as chat_routes
+from oep_ai_tutor.chat import stream as chat_stream
+from oep_ai_tutor.chat.display import RETRIEVAL_ONLY_NOTICE
 from oep_ai_tutor.app import create_app
-from oep_ai_tutor.generation import GenerationProviderError, GenerationResult
+from oep_ai_tutor.generation.provider import GenerationProviderError, GenerationResult
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.pgvector_store import PgvectorStore
-from oep_ai_tutor.retrieval import Evidence
-from oep_ai_tutor.source_client import SourceSnapshot
-from oep_ai_tutor.source_client import SourceUnavailable
+from oep_ai_tutor.search.pgvector_store import PgvectorStore
+from oep_ai_tutor.search.retrieval import Evidence
+from oep_ai_tutor.indexing.source_client import SourceSnapshot
+from oep_ai_tutor.indexing.source_client import SourceUnavailable
 from oep_ai_tutor.security import StudentAssertion
-from oep_ai_tutor.vector_store import VectorRecord
+from oep_ai_tutor.search.vector_store import VectorRecord
 
 
 SECRET = "chat-route-service-secret-longer-than-32-bytes"

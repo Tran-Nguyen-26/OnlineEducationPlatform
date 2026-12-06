@@ -22,16 +22,16 @@ from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from oep_ai_tutor.index_jobs import IndexEvent, enqueue_index_event
-from oep_ai_tutor.embeddings import EmbeddingProviderError
-from oep_ai_tutor import chat_routes
+from oep_ai_tutor.indexing.jobs import IndexEvent, enqueue_index_event
+from oep_ai_tutor.search.embeddings import EmbeddingProviderError
+from oep_ai_tutor.chat import routes as chat_routes
 from oep_ai_tutor.app import create_app
-from oep_ai_tutor.generation import GenerationResult
-from oep_ai_tutor.index_worker import IndexWorker, claim_next_job, download_source
+from oep_ai_tutor.generation.provider import GenerationResult
+from oep_ai_tutor.indexing.worker import IndexWorker, claim_next_job, download_source
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.pgvector_store import PgvectorStore
-from oep_ai_tutor.retrieval import retrieve
-from oep_ai_tutor.source_client import SourceFetchError, SourceSnapshot
+from oep_ai_tutor.search.pgvector_store import PgvectorStore
+from oep_ai_tutor.search.retrieval import retrieve
+from oep_ai_tutor.indexing.source_client import SourceFetchError, SourceSnapshot
 
 
 SECRET = "worker-test-service-secret-longer-than-32-bytes"

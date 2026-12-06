@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import httpx
 
-from oep_ai_tutor.evaluation_cross_course import run
+from oep_ai_tutor.evaluation.cross_course import run
 
 
 def test_cross_course_runner_sends_100_and_deletes_owner_conversation(tmp_path: Path) -> None:

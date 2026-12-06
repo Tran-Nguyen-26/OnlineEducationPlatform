@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from oep_ai_tutor.app import create_app
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.index_jobs import IndexEvent, enqueue_index_event
+from oep_ai_tutor.indexing.jobs import IndexEvent, enqueue_index_event
 
 
 SECRET = "test-only-service-secret-with-at-least-32-bytes"

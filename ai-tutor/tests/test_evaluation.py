@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from oep_ai_tutor.evaluation import evidence_rank, load_cases, percentile, rescore, summarize
+from oep_ai_tutor.evaluation.core import evidence_rank, load_cases, percentile, rescore, summarize
 
 
 DATASET = Path(__file__).resolve().parents[1] / "evaluation" / "poc_cases.jsonl"

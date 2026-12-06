@@ -28,8 +28,8 @@ changes do not require re-embedding. Keep the prior configuration for rollback.
    and then seed jobs from current `READY` old-space revisions:
 
    ```powershell
-   uv run --locked python -m oep_ai_tutor.reembed_seed --source-space OLD --target-space NEW
-   uv run --locked python -m oep_ai_tutor.reembed_seed --source-space OLD --target-space NEW --apply
+   uv run --locked python -m oep_ai_tutor.operations.reembed_seed --source-space OLD --target-space NEW
+   uv run --locked python -m oep_ai_tutor.operations.reembed_seed --source-space OLD --target-space NEW --apply
    ```
 
    The CLI prints counts only. It uses deterministic event IDs for safe repeat
@@ -38,7 +38,7 @@ changes do not require re-embedding. Keep the prior configuration for rollback.
    source again from authoritative M2 before embedding. A previously succeeded
    seed job with no target `READY` revision is an error to investigate, not an
    automatic duplicate retry.
-4. Monitor `oep_ai_tutor.ops_status` and per-course AI index status for the new
+4. Monitor `oep_ai_tutor.operations.status` and per-course AI index status for the new
    space. Investigate failed jobs and the dead-letter queue. The old-space
    inventory is only a seed set; reconcile it against M2's current eligible
    source list so new or previously failed sources are not silently omitted.

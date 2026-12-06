@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import httpx
 
-from oep_ai_tutor.evaluation_chat_load import run
+from oep_ai_tutor.evaluation.chat_load import run
 
 
 def test_20_client_load_report_and_cleanup(tmp_path: Path) -> None:

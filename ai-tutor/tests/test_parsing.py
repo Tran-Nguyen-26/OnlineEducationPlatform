@@ -7,7 +7,7 @@ import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from oep_ai_tutor.parsing import Chunk, Passage, UnsupportedSource, chunk_passages, parse_source
+from oep_ai_tutor.indexing.parsing import Chunk, Passage, UnsupportedSource, chunk_passages, parse_source
 
 
 def pdf_bytes(text: str | None) -> bytes:

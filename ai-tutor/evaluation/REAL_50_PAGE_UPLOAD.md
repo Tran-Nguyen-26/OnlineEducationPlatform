@@ -53,7 +53,7 @@ To repeat against a local stack, set `AI_TUTOR_EVAL_ADMIN_EMAIL` and
 `AI_TUTOR_EVAL_ADMIN_PASSWORD`, then run from `ai-tutor/`:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_real_upload --pdf E:\Temp\OnlineEducationPlatform\n1-real-pdf\rag-50-page-benchmark.pdf --subject-id 68880566-a628-49a9-8f0c-ee4b915e88ab --base-url http://127.0.0.1:8081 --output evaluation/runs/n1-real-50-upload.json
+uv run --locked python -m oep_ai_tutor.evaluation.real_upload --pdf E:\Temp\OnlineEducationPlatform\n1-real-pdf\rag-50-page-benchmark.pdf --subject-id 68880566-a628-49a9-8f0c-ee4b915e88ab --base-url http://127.0.0.1:8081 --output evaluation/runs/n1-real-50-upload.json
 ```
 
 The runner requires an exactly 50-page text PDF, limits the API and storage

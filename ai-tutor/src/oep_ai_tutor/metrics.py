@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 import os
 
-from oep_ai_tutor.ops_status import collect
-from oep_ai_tutor.ops_usage import collect as collect_usage
-from oep_ai_tutor.ops_spend_alert import check_spend
+from oep_ai_tutor.operations.status import collect
+from oep_ai_tutor.operations.usage import collect as collect_usage
+from oep_ai_tutor.operations.spend_alert import check_spend
 
 
 _SAFE_LABEL = re.compile(r"[A-Z0-9_]{1,64}\Z")

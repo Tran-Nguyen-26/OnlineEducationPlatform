@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from oep_ai_tutor import evaluation_ragas
+from oep_ai_tutor.evaluation import ragas as evaluation_ragas
 
 
 @dataclass

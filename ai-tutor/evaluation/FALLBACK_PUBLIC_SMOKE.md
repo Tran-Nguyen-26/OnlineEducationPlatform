@@ -27,7 +27,7 @@ To repeat on the local Compose stack, set `AI_TUTOR_SMOKE_EMAIL` and
 `AI_TUTOR_SMOKE_PASSWORD` for an enrolled demo Student and run:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_fallback_smoke --course-id COURSE_UUID --question 'A question answerable from indexed material'
+uv run --locked python -m oep_ai_tutor.evaluation.fallback_smoke --course-id COURSE_UUID --question 'A question answerable from indexed material'
 ```
 
 The script uses only `127.0.0.1` public endpoints and the named local M7

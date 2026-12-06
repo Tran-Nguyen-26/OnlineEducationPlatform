@@ -42,7 +42,7 @@ To repeat, start the local stack, set `AI_TUTOR_EVAL_EMAIL` and
 `AI_TUTOR_EVAL_PASSWORD` in the process, and run from `ai-tutor/`:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_chat_load --course-id 4f92cca6-e288-4a15-b824-46854f35c902 --question 'Mỗi point trong Qdrant lưu những thành phần nào?' --output evaluation/runs/n1-chat-20-clients.json
+uv run --locked python -m oep_ai_tutor.evaluation.chat_load --course-id 4f92cca6-e288-4a15-b824-46854f35c902 --question 'Mỗi point trong Qdrant lưu những thành phần nào?' --output evaluation/runs/n1-chat-20-clients.json
 ```
 
 The runner accepts only the local gateway on port 8080. Use a separate output

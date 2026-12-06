@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from oep_ai_tutor.evaluation_lexical import rank
+from oep_ai_tutor.evaluation.lexical import rank
 
 
 def test_bm25_ranks_matching_chunk_and_keeps_course_ids():
