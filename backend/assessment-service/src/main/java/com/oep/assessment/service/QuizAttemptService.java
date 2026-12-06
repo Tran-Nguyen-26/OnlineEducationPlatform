@@ -261,7 +261,11 @@ public class QuizAttemptService {
         quizResults.save(result);
 
         BigDecimal shownScore = Boolean.TRUE.equals(quiz.getShowScore()) ? total : null;
-        List<QuestionResult> shownDetails = Boolean.TRUE.equals(quiz.getShowCorrectAnswers()) ? questionResults : List.of();
+        BigDecimal maxScore = questions.stream().map(QuizQuestion::getPoints)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<QuestionResult> shownDetails = canReleaseCorrectAnswers(
+                quiz, total, maxScore, attempt.getAttemptNumber(), Instant.now())
+                ? questionResults : List.of();
         if (meters != null) {
             meters.counter("oep.quiz.submitted").increment();
         }
@@ -456,6 +460,25 @@ public class QuizAttemptService {
             case MINI_QUIZ -> Integer.MAX_VALUE;
             default -> quiz.getMaxAttempts();
         };
+    }
+
+    static boolean canReleaseCorrectAnswers(Quiz quiz, BigDecimal score,
+                                            BigDecimal maxScore, int attemptNumber, Instant now) {
+        if (!Boolean.TRUE.equals(quiz.getShowCorrectAnswers())) return false;
+        QuizType type = quiz.getQuizType();
+        if (type == QuizType.MASS_EXAM) {
+            return quiz.getDeadline() != null && !now.isBefore(quiz.getDeadline());
+        }
+        boolean passed = maxScore.signum() > 0
+                && score.multiply(BigDecimal.valueOf(100))
+                    .compareTo(maxScore.multiply(BigDecimal.valueOf(70))) >= 0;
+        if (type == QuizType.POST_TEST) {
+            return passed || attemptNumber >= effectiveMaxAttempts(quiz);
+        }
+        if (type == QuizType.MINI_QUIZ) {
+            return passed;
+        }
+        return true;
     }
 
     private BigDecimal computeBestScore(Quiz quiz, List<QuizAttempt> myAttempts) {
