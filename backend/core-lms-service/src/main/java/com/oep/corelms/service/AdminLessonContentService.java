@@ -3,9 +3,17 @@ package com.oep.corelms.service;
 import com.oep.corelms.dto.admin.CompleteUploadRequest;
 import com.oep.corelms.dto.admin.CreateLessonContentRequest;
 import com.oep.corelms.dto.admin.LessonContentResponse;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.AbortMultipartRequest;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.CompleteMultipartRequest;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.InitiateMultipartRequest;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.InitiateMultipartResponse;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.PartUploadUrl;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.RefreshPartUrlRequest;
 import com.oep.corelms.dto.admin.RequestUploadUrlRequest;
 import com.oep.corelms.dto.admin.UpdateLessonContentRequest;
 import com.oep.corelms.dto.admin.UploadUrlResponse;
+import io.micrometer.core.instrument.MeterRegistry;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
 import com.oep.corelms.repository.LessonContentRepository;
 import com.oep.corelms.repository.LessonRepository;
 import com.oep.corelms.repository.UserRepository;
@@ -62,13 +70,30 @@ public class AdminLessonContentService {
     @Value("${oep.ai-tutor.base-url:}")
     private String aiTutorBaseUrl;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MeterRegistry meters;
+
+    private static final long MIN_MULTIPART_PART_BYTES = 5L * 1024 * 1024;
+    private static final long DEFAULT_MULTIPART_PART_BYTES = 16L * 1024 * 1024;
+    private static final long MAX_MULTIPART_PART_BYTES = 25L * 1024 * 1024;
+    private static final int MAX_MULTIPART_PARTS = 1000;
+
     private record PendingUpload(String objectKey, String fileName, String mimeType) {}
+
+    private record PendingMultipartUpload(String uploadId, String objectKey, String fileName, String mimeType, int totalParts) {}
 
     private final java.util.concurrent.ConcurrentMap<UUID, PendingUpload> pendingUploads =
             new java.util.concurrent.ConcurrentHashMap<>();
 
+    private final java.util.concurrent.ConcurrentMap<UUID, PendingMultipartUpload> pendingMultiparts =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     boolean hasPendingUpload(UUID contentId) {
         return pendingUploads.containsKey(contentId);
+    }
+
+    boolean hasPendingMultipart(UUID contentId) {
+        return pendingMultiparts.containsKey(contentId);
     }
 
     @Value("${oep.storage.upload-url-ttl-seconds:900}")
@@ -299,6 +324,108 @@ public class AdminLessonContentService {
             }
         });
         return LessonContentResponse.from(content);
+    }
+
+    @Transactional
+    public InitiateMultipartResponse initiateMultipartUpload(UUID contentId, InitiateMultipartRequest request) {
+        LessonContent content = findOrThrow(contentId);
+        requireNotDeleting(content);
+        if (!FILE_BASED_TYPES.contains(content.getContentType())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "This content type does not take a file upload");
+        }
+        AiTutorLearningFilePolicy.maximumBytes(content.getContentType(), request.fileName(), request.mimeType());
+        requireWithinLimit(content.getContentType(), request.fileName(), request.fileSize());
+
+        long requestedPart = request.partSizeBytes() == null ? DEFAULT_MULTIPART_PART_BYTES : request.partSizeBytes();
+        long partSizeBytes = Math.max(MIN_MULTIPART_PART_BYTES, Math.min(MAX_MULTIPART_PART_BYTES, requestedPart));
+        int totalParts = (int) Math.max(1L, (request.fileSize() + partSizeBytes - 1L) / partSizeBytes);
+        if (totalParts > MAX_MULTIPART_PARTS) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Too many multipart upload parts");
+        }
+
+        String objectKey = storageService.newObjectKey(request.fileName());
+        String uploadId = storageService.initiateMultipartUpload(objectKey, request.mimeType());
+
+        List<PartUploadUrl> partUrls = new java.util.ArrayList<>(totalParts);
+        for (int part = 1; part <= totalParts; part++) {
+            partUrls.add(new PartUploadUrl(part, storageService.presignUploadPart(objectKey, uploadId, part)));
+        }
+
+        if (content.getObjectKey() != null && !content.getObjectKey().isBlank()) {
+            pendingUploads.put(contentId, new PendingUpload(objectKey, request.fileName(), request.mimeType()));
+        } else {
+            pendingUploads.remove(contentId);
+            content.setObjectKey(objectKey);
+            content.setFileName(request.fileName());
+            content.setMimeType(request.mimeType());
+            content.setUploadStatus(UploadStatus.PENDING);
+            contents.save(content);
+        }
+        pendingMultiparts.put(contentId, new PendingMultipartUpload(
+                uploadId, objectKey, request.fileName(), request.mimeType(), totalParts));
+
+        recordMultipartMetric("initiated");
+        return new InitiateMultipartResponse(
+                uploadId, objectKey, partSizeBytes, totalParts, partUrls, storageService.uploadUrlTtlSeconds());
+    }
+
+    @Transactional(readOnly = true)
+    public PartUploadUrl refreshMultipartPartUrl(UUID contentId, RefreshPartUrlRequest request) {
+        PendingMultipartUpload pending = pendingMultiparts.get(contentId);
+        if (pending == null
+                || !pending.uploadId().equals(request.uploadId())
+                || !pending.objectKey().equals(request.objectKey())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "No matching multipart upload session");
+        }
+        if (request.partNumber() < 1 || request.partNumber() > pending.totalParts()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Invalid multipart partNumber");
+        }
+        String url = storageService.presignUploadPart(pending.objectKey(), pending.uploadId(), request.partNumber());
+        return new PartUploadUrl(request.partNumber(), url);
+    }
+
+    @Transactional
+    public LessonContentResponse completeMultipartUpload(UUID contentId, CompleteMultipartRequest request) {
+        PendingMultipartUpload pending = pendingMultiparts.get(contentId);
+        if (pending == null
+                || !pending.uploadId().equals(request.uploadId())
+                || !pending.objectKey().equals(request.objectKey())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "No matching multipart upload session");
+        }
+        List<CompletedPart> completedParts = request.parts().stream()
+                .map(p -> CompletedPart.builder().partNumber(p.partNumber()).eTag(p.eTag()).build())
+                .toList();
+        storageService.completeMultipartUpload(pending.objectKey(), pending.uploadId(), completedParts);
+
+        LessonContentResponse response = completeUpload(
+                contentId,
+                new CompleteUploadRequest(request.fileSize(), request.durationSeconds(), pending.objectKey()));
+        runAfterCommit(() -> pendingMultiparts.remove(contentId, pending));
+        recordMultipartMetric("completed");
+        return response;
+    }
+
+    @Transactional
+    public void abortMultipartUpload(UUID contentId, AbortMultipartRequest request) {
+        PendingMultipartUpload pending = pendingMultiparts.get(contentId);
+        if (pending == null
+                || !pending.uploadId().equals(request.uploadId())
+                || !pending.objectKey().equals(request.objectKey())) {
+            return;
+        }
+        storageService.abortMultipartUpload(pending.objectKey(), pending.uploadId());
+        pendingMultiparts.remove(contentId, pending);
+        PendingUpload pu = pendingUploads.get(contentId);
+        if (pu != null && pu.objectKey().equals(pending.objectKey())) {
+            pendingUploads.remove(contentId, pu);
+        }
+        recordMultipartMetric("aborted");
+    }
+
+    private void recordMultipartMetric(String action) {
+        if (meters != null) {
+            meters.counter("oep.multipart.upload", "action", action).increment();
+        }
     }
 
     /** Re-runs HLS preparation (e.g. after a FAILED transcode). */

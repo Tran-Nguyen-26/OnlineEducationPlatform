@@ -3,6 +3,12 @@ package com.oep.corelms.controller;
 import com.oep.corelms.dto.admin.CompleteUploadRequest;
 import com.oep.corelms.dto.admin.CreateLessonContentRequest;
 import com.oep.corelms.dto.admin.LessonContentResponse;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.AbortMultipartRequest;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.CompleteMultipartRequest;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.InitiateMultipartRequest;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.InitiateMultipartResponse;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.PartUploadUrl;
+import com.oep.corelms.dto.admin.MultipartUploadDtos.RefreshPartUrlRequest;
 import com.oep.corelms.dto.admin.ReorderRequest;
 import com.oep.corelms.dto.admin.RequestUploadUrlRequest;
 import com.oep.corelms.dto.admin.UpdateLessonContentRequest;
@@ -120,6 +126,38 @@ public class AdminLessonContentController {
         LessonContentResponse response = contentService.completeUpload(contentId, request);
         changeLog.record(contentId, UUID.fromString(jwt.getSubject()), "FILE_REPLACED");
         return response;
+    }
+
+    @PostMapping("/api/admin/lesson-contents/{contentId}/multipart/initiate")
+    public InitiateMultipartResponse initiateMultipart(@PathVariable UUID contentId,
+                                                       @Valid @RequestBody InitiateMultipartRequest request) {
+        return contentService.initiateMultipartUpload(contentId, request);
+    }
+
+    @PostMapping("/api/admin/lesson-contents/{contentId}/multipart/part-url")
+    public PartUploadUrl refreshMultipartPartUrl(@PathVariable UUID contentId,
+                                                 @Valid @RequestBody RefreshPartUrlRequest request) {
+        return contentService.refreshMultipartPartUrl(contentId, request);
+    }
+
+    @PostMapping("/api/admin/lesson-contents/{contentId}/multipart/complete")
+    @org.springframework.transaction.annotation.Transactional
+    public LessonContentResponse completeMultipart(@AuthenticationPrincipal Jwt jwt,
+                                                   @PathVariable UUID contentId,
+                                                   @Valid @RequestBody CompleteMultipartRequest request) {
+        UUID adminId = UUID.fromString(jwt.getSubject());
+        LessonContentResponse response = contentService.completeMultipartUpload(contentId, request);
+        changeLog.record(contentId, adminId, "FILE_REPLACED");
+        auditLogService.record(adminId, "MULTIPART_UPLOAD_COMPLETE", "LESSON_CONTENT", contentId,
+                Map.of("fileSize", request.fileSize(), "parts", request.parts().size()));
+        return response;
+    }
+
+    @PostMapping("/api/admin/lesson-contents/{contentId}/multipart/abort")
+    public ResponseEntity<Void> abortMultipart(@PathVariable UUID contentId,
+                                               @Valid @RequestBody AbortMultipartRequest request) {
+        contentService.abortMultipartUpload(contentId, request);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/api/admin/lesson-contents/{contentId}/history")

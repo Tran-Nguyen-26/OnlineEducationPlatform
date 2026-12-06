@@ -37,10 +37,13 @@ jobs:
             echo "Invalid commit SHA tag: ${{ inputs.tag }}" >&2
             exit 1
           fi
-          services=(core-lms-service assessment-service worker-service api-gateway frontend)
+          images=(core-lms-service assessment-service worker-service api-gateway frontend ai-tutor)
+          for repo in "${images[@]}"; do
+            manifest=$(aws ecr batch-get-image --repository-name "oep/$repo" --image-ids imageTag=${{ inputs.tag }} --query 'images[0].imageManifest' --output text)
+            aws ecr put-image --repository-name "oep/$repo" --image-tag latest --image-manifest "$manifest" >/dev/null
+          done
+          services=(core-lms-service assessment-service worker-service api-gateway frontend ai-tutor-api ai-index-consumer ai-index-worker)
           for s in "${services[@]}"; do
-            manifest=$(aws ecr batch-get-image --repository-name "oep/$s" --image-ids imageTag=${{ inputs.tag }} --query 'images[0].imageManifest' --output text)
-            aws ecr put-image --repository-name "oep/$s" --image-tag latest --image-manifest "$manifest" >/dev/null
             aws ecs update-service --cluster "$CLUSTER" --service "$s" --force-new-deployment >/dev/null
           done
           aws ecs wait services-stable --cluster "$CLUSTER" --services "${services[@]}"

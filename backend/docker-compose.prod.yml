@@ -36,7 +36,26 @@ x-storage: &storage
   STORAGE_BUCKET: ${STORAGE_BUCKET}
 x-tracing: &tracing
   TRACE_SAMPLE_RATE: ${TRACE_SAMPLE_RATE:-0}
-  OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+  OTLP_ENDPOINT: ${OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+
+x-ai-tutor: &ai-tutor
+  <<: *service
+  build: {context: ../ai-tutor}
+  image: oep/ai-tutor:${IMAGE_TAG:-local}
+  mem_limit: 512m
+  environment:
+    AI_TUTOR_DATABASE_URL: postgresql://${AI_DB_USER:-oep_ai}:${AI_DB_PASSWORD:-oep_ai_prod_change_me}@ai-postgres:5432/${AI_DB_NAME:-oep_ai}
+    AI_TUTOR_M2_BASE_URL: http://core-lms-service:8081
+    AI_TUTOR_RABBITMQ_URL: amqp://${RABBIT_USER}:${RABBIT_PASSWORD}@rabbitmq:5672/%2F
+    AI_TUTOR_STORAGE_ORIGIN: ${STORAGE_PUBLIC_ORIGIN}
+    AI_TUTOR_SERVICE_JWT_SECRET: ${AI_TUTOR_SERVICE_JWT_SECRET:-oep-prod-ai-jwt-secret-change-me-32chars}
+    AI_TUTOR_EMBEDDING_SPACE_KEY: ${AI_TUTOR_EMBEDDING_SPACE_KEY:-gemini-embedding-001-768}
+    AI_TUTOR_EMBEDDING_PROVIDER: ${AI_TUTOR_EMBEDDING_PROVIDER:-gemini}
+    AI_TUTOR_GENERATION_PROVIDER: ${AI_TUTOR_GENERATION_PROVIDER:-gemini}
+    AI_TUTOR_GENERATION_MODEL: ${AI_TUTOR_GENERATION_MODEL:-gemini-2.5-flash}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    AI_TUTOR_DAILY_BUDGET_USD: ${AI_TUTOR_DAILY_BUDGET_USD:-5.0}
 
 services:
   postgres:
@@ -51,6 +70,20 @@ services:
     mem_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      retries: 20
+
+  ai-postgres:
+    <<: *service
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_DB: ${AI_DB_NAME:-oep_ai}
+      POSTGRES_USER: ${AI_DB_USER:-oep_ai}
+      POSTGRES_PASSWORD: ${AI_DB_PASSWORD:-oep_ai_prod_change_me}
+    volumes: [ai_pgdata:/var/lib/postgresql/data]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AI_DB_USER:-oep_ai} -d ${AI_DB_NAME:-oep_ai}"]
       interval: 5s
       retries: 20
 
@@ -120,6 +153,9 @@ services:
       CDN_BASE_URL: ${CDN_BASE_URL:-}
       CDN_KEY_PAIR_ID: ${CDN_KEY_PAIR_ID:-}
       CDN_PRIVATE_KEY_B64: ${CDN_PRIVATE_KEY_B64:-}
+      AI_TUTOR_ENABLED: ${AI_TUTOR_ENABLED:-true}
+      AI_TUTOR_BASE_URL: http://ai-tutor-api:8000
+      AI_TUTOR_SERVICE_JWT_SECRET: ${AI_TUTOR_SERVICE_JWT_SECRET:-oep-prod-ai-jwt-secret-change-me-32chars}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Dsun.net.inetaddr.ttl=10 -Dsun.net.inetaddr.negative.ttl=1
     secrets: [jwt_private]
     healthcheck: *healthcheck-java
@@ -192,6 +228,42 @@ services:
       STORAGE_PUBLIC_ORIGIN: ${STORAGE_PUBLIC_ORIGIN}
     ports: ["${FRONTEND_PORT:-8088}:80"]
 
+  ai-migrate:
+    <<: *ai-tutor
+    restart: "no"
+    mem_limit: 256m
+    command: ["python", "-m", "oep_ai_tutor.migrate"]
+    depends_on:
+      ai-postgres: {condition: service_healthy}
+
+  ai-tutor-api:
+    <<: *ai-tutor
+    command: ["uvicorn", "oep_ai_tutor.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      ai-migrate: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+
+  ai-index-consumer:
+    <<: *ai-tutor
+    mem_limit: 256m
+    command: ["python", "-m", "oep_ai_tutor.index_consumer"]
+    depends_on:
+      ai-migrate: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+
+  ai-index-worker:
+    <<: *ai-tutor
+    command: ["python", "-m", "oep_ai_tutor.index_worker"]
+    depends_on:
+      ai-migrate: {condition: service_completed_successfully}
+      core-lms-service: {condition: service_healthy}
+
   # ---- optional: docker compose --profile observability up -d ---------------------------------------------
   prometheus:
     <<: *service
@@ -232,5 +304,6 @@ secrets:
 
 volumes:
   pgdata:
+  ai_pgdata:
   rabbitdata:
   miniodata:

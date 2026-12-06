@@ -296,6 +296,20 @@ export interface UploadUrlResponse {
   fileId?: string
 }
 
+export interface PartUploadUrl {
+  partNumber: number
+  uploadUrl: string
+}
+
+export interface InitiateMultipartResponse {
+  uploadId: string
+  objectKey: string
+  partSizeBytes: number
+  totalParts: number
+  partUrls: PartUploadUrl[]
+  expiresInSeconds: number
+}
+
 export type QuizGradingPolicy = 'HIGHEST' | 'LATEST' | 'AVERAGE'
 
 export interface QuizResponse {

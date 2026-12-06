@@ -48,3 +48,45 @@ variable "bucket_name" {
   type    = string
   default = ""
 }
+
+variable "ai_db_instance_class" {
+  description = "RDS instance class for the dedicated oep_ai pgvector PostgreSQL 17 database"
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "ai_provider_api_key" {
+  description = "Optional LLM/Embedding provider API key stored in Secrets Manager (blank = retrieval-only fallback)"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "otlp_endpoint" {
+  description = "OpenTelemetry OTLP HTTP traces endpoint (e.g. AWS ADOT collector). Leave empty to keep tracing disabled."
+  type        = string
+  default     = ""
+}
+
+variable "trace_sample_rate" {
+  description = "Trace sampling probability (0.0 disables export until otlp_endpoint is configured)"
+  type        = string
+  default     = "0.0"
+}
+
+variable "alert_email" {
+  description = "Optional e-mail address subscribed to the CloudWatch Alarms SNS topic"
+  type        = string
+  default     = ""
+}
+
+variable "exam_prewarm_schedules" {
+  description = "Scheduled Mass Exam pre-warming windows (schedule expressions in UTC, e.g. at(2026-12-20T01:45:00) 15 minutes before T_start)"
+  type = list(object({
+    name                = string
+    prewarm_schedule    = string
+    scale_back_schedule = string
+    min_capacity        = number
+  }))
+  default = []
+}

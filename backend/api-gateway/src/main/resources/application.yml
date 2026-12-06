@@ -89,12 +89,12 @@ spring:
         - id: upload-urls-core
           uri: ${CORE_LMS_URL:http://localhost:8081}
           predicates:
-            - Path=/api/admin/lesson-contents/*/upload-url,/api/users/me/avatar/upload-url,/api/courses/*/messages/*/attachments/upload-url
+            - Path=/api/admin/lesson-contents/*/upload-url,/api/admin/lesson-contents/*/multipart/**,/api/users/me/avatar/upload-url,/api/courses/*/messages/*/attachments/upload-url
           filters:
             - name: RequestRateLimiter
               args:
-                redis-rate-limiter.replenishRate: 2
-                redis-rate-limiter.burstCapacity: 10
+                redis-rate-limiter.replenishRate: 5
+                redis-rate-limiter.burstCapacity: 25
                 key-resolver: "#{@routeUserKeyResolver}"
         - id: ai-tutor-stream
           uri: ${CORE_LMS_URL:http://localhost:8081}

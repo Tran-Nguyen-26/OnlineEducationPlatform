@@ -2,6 +2,14 @@ resource "random_password" "db" {
   length  = 28
   special = false
 }
+resource "random_password" "ai_db" {
+  length  = 28
+  special = false
+}
+resource "random_password" "ai_jwt" {
+  length  = 40
+  special = false
+}
 resource "random_password" "redis" {
   length  = 32
   special = false
@@ -21,6 +29,12 @@ resource "random_password" "admin" {
 
 # JWT signing key (RS256). It lives in Terraform state + Secrets Manager; rotate by changing it and keeping the old public key.
 resource "tls_private_key" "jwt" {
+  algorithm = "RSA"
+  rsa_bits  = 2048
+}
+
+# CloudFront signed URL key (PA-A edge media delivery for /hls/* and /lesson-contents/*).
+resource "tls_private_key" "cdn" {
   algorithm = "RSA"
   rsa_bits  = 2048
 }
@@ -62,6 +76,30 @@ resource "aws_db_instance" "replica" {
   storage_encrypted      = true
   vpc_security_group_ids = [aws_security_group.data.id]
   skip_final_snapshot    = true
+}
+
+# Dedicated PostgreSQL 17 instance for private M7 AI Tutor (pgvector extension, DS-02)
+resource "aws_db_instance" "ai" {
+  identifier                      = "${local.name}-ai-pg"
+  engine                          = "postgres"
+  engine_version                  = "17"
+  instance_class                  = var.ai_db_instance_class
+  allocated_storage               = 20
+  max_allocated_storage           = 100
+  storage_type                    = "gp3"
+  storage_encrypted               = true
+  db_name                         = "oep_ai"
+  username                        = "oep_ai"
+  password                        = random_password.ai_db.result
+  db_subnet_group_name            = aws_db_subnet_group.db.name
+  vpc_security_group_ids          = [aws_security_group.data.id]
+  multi_az                        = false
+  backup_retention_period         = 7
+  deletion_protection             = false
+  skip_final_snapshot             = true
+  auto_minor_version_upgrade      = true
+  performance_insights_enabled    = false
+  enabled_cloudwatch_logs_exports = ["postgresql"]
 }
 
 # ------------------------------------------------------------------ Redis (ElastiCache)
@@ -147,11 +185,17 @@ resource "aws_secretsmanager_secret" "app" {
 resource "aws_secretsmanager_secret_version" "app" {
   secret_id = aws_secretsmanager_secret.app.id
   secret_string = jsonencode({
-    db_password     = random_password.db.result
-    rabbit_password = random_password.rabbit.result
-    redis_password  = random_password.redis.result
-    admin_password  = "Adm1n-${random_password.admin.result}"
-    demo_password   = "Demo-${random_password.demo.result}"
-    jwt_private_key = tls_private_key.jwt.private_key_pem_pkcs8
+    db_password                 = random_password.db.result
+    ai_db_password              = random_password.ai_db.result
+    ai_database_url             = "postgresql://oep_ai:${random_password.ai_db.result}@${aws_db_instance.ai.address}:5432/oep_ai?sslmode=require"
+    ai_rabbitmq_url             = "amqps://oep:${random_password.rabbit.result}@${local.rabbit_host}:5671/%2F"
+    ai_tutor_service_jwt_secret = random_password.ai_jwt.result
+    ai_provider_api_key         = var.ai_provider_api_key
+    rabbit_password             = random_password.rabbit.result
+    redis_password              = random_password.redis.result
+    admin_password              = "Adm1n-${random_password.admin.result}"
+    demo_password               = "Demo-${random_password.demo.result}"
+    jwt_private_key             = tls_private_key.jwt.private_key_pem_pkcs8
+    cdn_private_key_b64         = base64encode(tls_private_key.cdn.private_key_pem_pkcs8)
   })
 }

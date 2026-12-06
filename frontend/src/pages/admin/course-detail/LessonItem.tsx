@@ -24,7 +24,12 @@ import {
   X,
 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import { uploadWithProgress, type UploadProgressInfo } from '../../../lib/uploadWithProgress'
+import {
+  MULTIPART_THRESHOLD_BYTES,
+  uploadMultipartWithProgress,
+  uploadWithProgress,
+  type UploadProgressInfo,
+} from '../../../lib/uploadWithProgress'
 import type {
   ContentType,
   LearningOutcomeResponse,
@@ -193,25 +198,41 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
     }))
     try {
       const mimeType = uploadMimeType(content.contentType, file)
-      const { data } = await apiClient.post<UploadUrlResponse>(`/api/admin/lesson-contents/${content.id}/upload-url`, {
-        fileName: file.name,
-        mimeType,
-        fileSize: file.size,
-      })
-      await uploadWithProgress(
-        data.uploadUrl,
-        file,
-        mimeType,
-        (info) => {
-          setUploads((prev) => {
-            const cur = prev[content.id]
-            if (!cur) return prev
-            return { ...prev, [content.id]: { ...cur, ...info } }
-          })
-        },
-        controller.signal,
-      )
-      await apiClient.post(`/api/admin/lesson-contents/${content.id}/complete-upload`, { fileSize: file.size })
+      if (file.size > MULTIPART_THRESHOLD_BYTES) {
+        await uploadMultipartWithProgress({
+          contentId: content.id,
+          file,
+          mimeType,
+          signal: controller.signal,
+          onProgress: (info) => {
+            setUploads((prev) => {
+              const cur = prev[content.id]
+              if (!cur) return prev
+              return { ...prev, [content.id]: { ...cur, ...info } }
+            })
+          },
+        })
+      } else {
+        const { data } = await apiClient.post<UploadUrlResponse>(`/api/admin/lesson-contents/${content.id}/upload-url`, {
+          fileName: file.name,
+          mimeType,
+          fileSize: file.size,
+        })
+        await uploadWithProgress(
+          data.uploadUrl,
+          file,
+          mimeType,
+          (info) => {
+            setUploads((prev) => {
+              const cur = prev[content.id]
+              if (!cur) return prev
+              return { ...prev, [content.id]: { ...cur, ...info } }
+            })
+          },
+          controller.signal,
+        )
+        await apiClient.post(`/api/admin/lesson-contents/${content.id}/complete-upload`, { fileSize: file.size })
+      }
       invalidateContents()
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
@@ -695,6 +716,9 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
                       <div className="flex items-center gap-2 shrink-0">
                         <span>
                           {formatMb(activeUpload.loaded)} / {formatMb(activeUpload.total)} MB ({activeUpload.percent}%)
+                          {activeUpload.totalParts && activeUpload.totalParts > 1
+                            ? ` · Phần ${activeUpload.completedParts ?? 0}/${activeUpload.totalParts}`
+                            : ''}
                         </span>
                         <button
                           type="button"

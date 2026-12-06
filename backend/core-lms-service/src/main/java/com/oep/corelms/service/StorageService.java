@@ -4,6 +4,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -12,12 +17,16 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignRequest;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 
 /** Generates presigned URLs so the browser uploads/downloads straight to/from the bucket (see StorageConfig). */
@@ -69,12 +78,16 @@ public class StorageService {
             "text/html", "application/xhtml+xml", "image/svg+xml", "application/x-msdownload", "application/x-sh",
             "application/x-executable", "application/x-dosexec", "application/javascript", "text/javascript", "application/java-archive");
 
-    public String presignUpload(String objectKey, String contentType) {
+    private void validateUploadType(String objectKey, String contentType) {
         String ct = contentType == null ? "" : contentType.split(";", 2)[0].toLowerCase(java.util.Locale.ROOT).trim();
-        if (BLOCKED_TYPES.contains(ct) || objectKey.toLowerCase().matches(".*\\.(exe|sh|bat|cmd|msi|jar|html?|js|svg)$")) {
+        if (BLOCKED_TYPES.contains(ct) || objectKey.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(exe|sh|bat|cmd|msi|jar|html?|js|svg)$")) {
             throw new com.oep.coremodel.exception.BusinessException(com.oep.coremodel.exception.ErrorCode.VALIDATION_FAILED,
                     "Loại tệp này không được phép tải lên");
         }
+    }
+
+    public String presignUpload(String objectKey, String contentType) {
+        validateUploadType(objectKey, contentType);
         PutObjectRequest putRequest = PutObjectRequest.builder()
                 .bucket(bucket)
                 .key(objectKey)
@@ -85,6 +98,58 @@ public class StorageService {
                 .putObjectRequest(putRequest)
                 .build();
         return presigner.presignPutObject(presignRequest).url().toString();
+    }
+
+    public String initiateMultipartUpload(String objectKey, String contentType) {
+        validateUploadType(objectKey, contentType);
+        var response = s3.createMultipartUpload(CreateMultipartUploadRequest.builder()
+                .bucket(bucket)
+                .key(objectKey)
+                .contentType(contentType)
+                .build());
+        return response.uploadId();
+    }
+
+    public String presignUploadPart(String objectKey, String uploadId, int partNumber) {
+        UploadPartRequest partRequest = UploadPartRequest.builder()
+                .bucket(bucket)
+                .key(objectKey)
+                .uploadId(uploadId)
+                .partNumber(partNumber)
+                .build();
+        UploadPartPresignRequest presignRequest = UploadPartPresignRequest.builder()
+                .signatureDuration(Duration.ofSeconds(uploadUrlTtlSeconds))
+                .uploadPartRequest(partRequest)
+                .build();
+        return presigner.presignUploadPart(presignRequest).url().toString();
+    }
+
+    public void completeMultipartUpload(String objectKey, String uploadId, List<CompletedPart> parts) {
+        List<CompletedPart> sorted = parts.stream()
+                .sorted(Comparator.comparingInt(CompletedPart::partNumber))
+                .toList();
+        s3.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
+                .bucket(bucket)
+                .key(objectKey)
+                .uploadId(uploadId)
+                .multipartUpload(CompletedMultipartUpload.builder().parts(sorted).build())
+                .build());
+    }
+
+    public void abortMultipartUpload(String objectKey, String uploadId) {
+        try {
+            s3.abortMultipartUpload(AbortMultipartUploadRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .uploadId(uploadId)
+                    .build());
+        } catch (RuntimeException ignored) {
+            // best-effort abort cleanup
+        }
+    }
+
+    public long uploadUrlTtlSeconds() {
+        return uploadUrlTtlSeconds;
     }
 
     /** Real size of an uploaded object (null if it cannot be read) — the client-declared size is never trusted alone. */
