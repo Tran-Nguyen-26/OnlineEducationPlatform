@@ -17,6 +17,7 @@ import { AppealModal } from '../../../components/AppealModal'
 import { Modal } from '../../../components/ui/Modal'
 
 const QUIZ_TYPE_META: Record<QuizType, { label: string; cls: string }> = {
+  LEGACY: { label: 'Bài kiểm tra', cls: 'bg-slate-100 text-slate-700' },
   PRE_TEST: { label: 'PRE_TEST (Đầu vào)', cls: 'bg-sky-100 text-sky-800' },
   POST_TEST: { label: 'POST_TEST (Sau bài)', cls: 'bg-indigo-100 text-indigo-800' },
   MINI_QUIZ: { label: 'MINI_QUIZ (Luyện tập)', cls: 'bg-teal-100 text-teal-800' },

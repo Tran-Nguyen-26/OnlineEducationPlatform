@@ -13,7 +13,8 @@ FROM nginx:1.27-alpine
 # nginx renders /etc/nginx/templates/*.template with the container environment on start
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY 16-resolver.envsh /docker-entrypoint.d/16-resolver.envsh
-RUN chmod +x /docker-entrypoint.d/16-resolver.envsh
+RUN sed -i 's/\r$//' /docker-entrypoint.d/16-resolver.envsh \
+ && chmod +x /docker-entrypoint.d/16-resolver.envsh
 COPY --from=build /app/dist /usr/share/nginx/html
 ENV GATEWAY_URL=http://api-gateway:8080 \
     STORAGE_PUBLIC_ORIGIN=http://localhost:9000

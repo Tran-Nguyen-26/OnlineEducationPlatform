@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookOpen, Clock, Loader2, MessageSquarePlus, Send, Trash2, X } from 'lucide-react'
 import { API_BASE_URL, apiClient, getApiErrorCode, getApiErrorMessage, uuidV4 } from '../../../lib/apiClient'
@@ -13,7 +13,6 @@ import {
   type AiTutorStatus,
   type TimestampContext,
 } from '../../../types/wave4Ai'
-
 type Page<T> = { items: T[] }
 
 interface LocalTurn {
@@ -92,6 +91,9 @@ export function AiTutorPanel({
   const [retry, setRetry] = useState<{ text: string; key: string; conversationId: string } | null>(null)
   const [activeStream, setActiveStream] = useState<ActiveStream | null>(null)
   const [localTurns, setLocalTurns] = useState<LocalTurn[]>([])
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const status = useQuery({
     queryKey: ['ai-tutor', courseId, 'status'],
@@ -161,12 +163,15 @@ export function AiTutorPanel({
       headers.Authorization = `Bearer ${token}`
     }
 
+    const controller = new AbortController()
+    abortRef.current = controller
     let response: Response
     try {
       response = await fetch(`${API_BASE_URL}${root}/conversations/${targetConversationId}/messages/stream`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
+        signal: controller.signal,
       })
     } catch {
       return { mode: 'fallback-transport' }
@@ -220,7 +225,7 @@ export function AiTutorPanel({
 
     const applyEvent = (event: string, rawData: string) => {
       const parsed = safeJsonParse(rawData)
-      if (event === 'meta' && parsed && typeof parsed === 'object') {
+      if ((event === 'meta' || event === 'start') && parsed && typeof parsed === 'object') {
         const id = typeof parsed.message_id === 'string' ? parsed.message_id : typeof parsed.id === 'string' ? parsed.id : null
         if (id) {
           currentAssistant = { ...currentAssistant, id }
@@ -262,13 +267,16 @@ export function AiTutorPanel({
         return
       }
 
-      if (event === 'done' && parsed && typeof parsed === 'object') {
+      if ((event === 'done' || event === 'final') && parsed && typeof parsed === 'object') {
         const finalObj =
-          'message' in parsed && parsed.message && typeof parsed.message === 'object'
-            ? (parsed.message as Partial<AiMessage>)
-            : (parsed as Partial<AiMessage>)
+          'assistant_message' in parsed && parsed.assistant_message && typeof parsed.assistant_message === 'object'
+            ? (parsed.assistant_message as Partial<AiMessage>)
+            : 'message' in parsed && parsed.message && typeof parsed.message === 'object'
+              ? (parsed.message as Partial<AiMessage>)
+              : (parsed as Partial<AiMessage>)
         const answerStatus =
           finalObj.answer_status ?? (finalObj.fallback_used ? 'FALLBACK' : currentAssistant.answer_status ?? 'ANSWERED')
+        const isRetrievalFallback = answerStatus === 'FALLBACK' || answerStatus === 'RETRIEVED'
         currentAssistant = {
           ...currentAssistant,
           ...finalObj,
@@ -276,7 +284,7 @@ export function AiTutorPanel({
           role: 'ASSISTANT',
           content: finalObj.content ?? currentAssistant.content,
           answer_status: answerStatus,
-          fallback_used: finalObj.fallback_used ?? (answerStatus === 'FALLBACK' || currentAssistant.fallback_used),
+          fallback_used: finalObj.fallback_used ?? (isRetrievalFallback || currentAssistant.fallback_used),
           citations: Array.isArray(finalObj.citations) ? finalObj.citations : currentAssistant.citations,
         }
         setActiveStream({ conversationId: targetConversationId, userMsg, assistantMsg: currentAssistant })
@@ -349,7 +357,6 @@ export function AiTutorPanel({
       }
       const key = retry?.text === text && retry.conversationId === target ? retry.key : uuidV4()
       setRetry({ text, key, conversationId: target })
-
       const payload: { message: string; lessonId?: string; videoTimestampSeconds?: number } = {
         message: text,
         ...(timestampContext
@@ -416,6 +423,7 @@ export function AiTutorPanel({
         setError(getApiErrorMessage(cause))
       }
     } finally {
+      abortRef.current = null
       setSending(false)
     }
   }
@@ -448,6 +456,7 @@ export function AiTutorPanel({
           <button
             type="button"
             onClick={() => {
+              abortRef.current?.abort()
               setConversationId(null)
               setActiveStream(null)
               setDraft('')
@@ -537,7 +546,9 @@ export function AiTutorPanel({
               </div>
             )}
             {displayedMessages.map((message) => {
-              const isFallback = message.role === 'ASSISTANT' && (message.answer_status === 'FALLBACK' || Boolean(message.fallback_used))
+              const isFallback =
+                message.role === 'ASSISTANT' &&
+                (message.answer_status === 'FALLBACK' || message.answer_status === 'RETRIEVED' || Boolean(message.fallback_used))
               const citations = isFallback ? message.citations.slice(0, 3) : message.citations
               return (
                 <article
@@ -588,7 +599,11 @@ export function AiTutorPanel({
                                       ? `· ${citation.json_path}`
                                       : ''}
                               </span>
-                              <span className="mt-1 block line-clamp-2">{citation.excerpt}</span>
+                              {citation.excerpt ? (
+                                <span className="mt-1 block line-clamp-2">{citation.excerpt}</span>
+                              ) : (
+                                isFallback && <span className="mt-1 block text-indigo-600">Mở tài liệu</span>
+                              )}
                             </button>
                             {citation.start_seconds != null && (
                               <button

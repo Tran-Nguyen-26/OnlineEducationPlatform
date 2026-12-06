@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Ban, Download, FileSpreadsheet, Pencil, Plus, QrCode, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Ban, Download, FileSpreadsheet, ListChecks, Pencil, Plus, QrCode, RefreshCw, Settings2, Ticket, Trash2, UsersRound } from 'lucide-react'
 import QRCode from 'qrcode'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import { downloadCsv } from '../../../lib/csv'
@@ -41,7 +41,7 @@ const STATUS_LABEL: Record<CourseLifecycleStatus, string> = {
   DRAFT: 'Lưu nháp',
   PUBLISHED: 'Công khai',
   ARCHIVED: 'Lưu trữ',
-  DISABLED: 'Vô hiệu hóa',
+  DISABLED: 'Tạm ngưng',
 }
 
 const BLOOM_OPTIONS: { value: BloomLevel; label: string }[] = [
@@ -450,41 +450,52 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
   }
 
   return (
-    <div>
-      <div className="mb-8 flex flex-wrap items-center gap-2">
-        <Button variant="secondary" size="sm" onClick={openEdit}>
-          <Pencil size={16} /> Sửa thông tin
-        </Button>
-        {NEXT_STATUSES[course.lifecycleStatus].map((status) => (
-          <Button
-            key={status}
-            variant="secondary"
-            size="sm"
-            disabled={statusMutation.isPending}
-            onClick={() => statusMutation.mutate(status)}
-          >
-            Chuyển sang: {STATUS_LABEL[status]}
-          </Button>
-        ))}
-        {statusError && <p className="text-sm text-red-600">{statusError}</p>}
-      </div>
+    <div className="space-y-5">
+      <section className="surface p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700"><Settings2 size={19} aria-hidden="true" /></span>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Quản lý khóa học</h2>
+              <p className="mt-1 text-sm text-slate-600">Cập nhật thông tin và trạng thái hiển thị của khóa học.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={openEdit}>
+              <Pencil size={16} /> Sửa thông tin
+            </Button>
+            {NEXT_STATUSES[course.lifecycleStatus].map((status) => (
+              <Button
+                key={status}
+                variant="secondary"
+                size="sm"
+                disabled={statusMutation.isPending}
+                onClick={() => statusMutation.mutate(status)}
+              >
+                Chuyển sang: {STATUS_LABEL[status]}
+              </Button>
+            ))}
+          </div>
+        </div>
+        {statusError && <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{statusError}</p>}
+      </section>
 
       {/* Learning Outcomes (LO & Bloom) */}
-      <section className="mb-8">
-        <div className="mb-3 flex items-center justify-between">
+      <section className="surface p-5 sm:p-6">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Chuẩn đầu ra (Learning Outcomes &amp; Bloom)</h2>
+            <h2 className="text-lg font-bold text-slate-900">Chuẩn đầu ra (Learning Outcomes &amp; Bloom)</h2>
             <p className="text-xs text-slate-500">
               Khi khóa học có chuẩn đầu ra, hệ thống kiểm tra độ phủ bài học và câu hỏi trước khi công khai.
             </p>
           </div>
-          <Button size="sm" onClick={openCreateLo}>
+          <Button size="sm" onClick={openCreateLo} className="self-start sm:self-auto">
             <Plus size={16} /> Thêm chuẩn đầu ra
           </Button>
         </div>
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-500">
+            <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-3 font-medium">Mã LO</th>
                 <th className="px-4 py-3 font-medium">Nội dung chuẩn đầu ra</th>
@@ -545,7 +556,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
               ))}
               {orderedOutcomes.length === 0 && (
                 <tr>
-                  <td className="px-4 py-6 text-slate-400" colSpan={4}>
+                  <td className="px-4 py-6 text-slate-600" colSpan={4}>
                     Chưa có chuẩn đầu ra nào.
                   </td>
                 </tr>
@@ -556,16 +567,19 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
       </section>
 
       {/* Assigned instructors */}
-      <section className="mb-8">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">Giáo viên được gán</h2>
-          <Button size="sm" onClick={openAssign}>
+      <section className="surface p-5 sm:p-6">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><UsersRound size={19} aria-hidden="true" /></span>
+            <h2 className="text-lg font-bold text-slate-900">Giáo viên được gán</h2>
+          </div>
+          <Button size="sm" onClick={openAssign} className="self-start sm:self-auto">
             <Plus size={16} /> Gán giáo viên
           </Button>
         </div>
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-500">
+            <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-3 font-medium">Giáo viên</th>
                 <th className="px-4 py-3 font-medium">Email</th>
@@ -573,14 +587,23 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {instructorsQuery.isLoading && (
+                <tr><td className="px-4 py-6 text-slate-600" colSpan={3}>Đang tải giáo viên...</td></tr>
+              )}
+              {instructorsQuery.isError && (
+                <tr><td className="px-4 py-6 text-rose-700" colSpan={3}>
+                  <span role="alert">Không thể tải giáo viên: {getApiErrorMessage(instructorsQuery.error)}</span>
+                  <Button type="button" variant="secondary" size="sm" className="mt-2 flex" onClick={() => void instructorsQuery.refetch()}>Thử lại</Button>
+                </td></tr>
+              )}
               {instructorsQuery.data?.map((instructor) => (
                 <tr key={instructor.instructorId}>
                   <td className="px-4 py-3 font-medium text-slate-900">{instructor.fullName ?? '—'}</td>
-                  <td className="px-4 py-3 text-slate-500">{instructor.email}</td>
+                  <td className="px-4 py-3 text-slate-600">{instructor.email}</td>
                   <td className="px-4 py-3 text-right">
                     <button
                       onClick={() => unassignMutation.mutate(instructor.instructorId)}
-                      className="text-slate-400 hover:text-red-600"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
                       aria-label="Bỏ gán"
                     >
                       <Trash2 size={16} />
@@ -590,7 +613,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
               ))}
               {instructorsQuery.data?.length === 0 && (
                 <tr>
-                  <td className="px-4 py-6 text-slate-400" colSpan={3}>
+                  <td className="px-4 py-6 text-slate-600" colSpan={3}>
                     Chưa gán giáo viên nào.
                   </td>
                 </tr>
@@ -601,9 +624,12 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
       </section>
 
       {/* Invite codes */}
-      <section>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-slate-900">Mã kích hoạt &amp; gia hạn khóa học</h2>
+      <section className="surface p-5 sm:p-6">
+        <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><Ticket size={19} aria-hidden="true" /></span>
+            <h2 className="text-lg font-bold text-slate-900">Mã kích hoạt &amp; gia hạn khóa học</h2>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="number"
@@ -611,7 +637,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
               value={codeMaxUses}
               onChange={(e) => setCodeMaxUses(e.target.value)}
               placeholder="Số lượt dùng (trống = ∞)"
-              className="h-8 w-48 rounded-md border border-slate-300 px-2 text-sm"
+              className="h-9 w-48 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
               aria-label="Số lượt dùng tối đa của mã"
             />
             <Button size="sm" disabled={generateCodeMutation.isPending} onClick={() => generateCodeMutation.mutate()}>
@@ -625,10 +651,10 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
             </Button>
           </div>
         </div>
-        {codeActionError && <p className="mb-2 text-sm text-red-600">{codeActionError}</p>}
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+        {codeActionError && <p role="alert" className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{codeActionError}</p>}
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-500">
+            <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-3 font-medium">Mã</th>
                 <th className="px-4 py-3 font-medium">Loại</th>
@@ -637,6 +663,15 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {inviteCodesQuery.isLoading && (
+                <tr><td className="px-4 py-6 text-slate-600" colSpan={3}>Đang tải mã kích hoạt...</td></tr>
+              )}
+              {inviteCodesQuery.isError && (
+                <tr><td className="px-4 py-6 text-rose-700" colSpan={3}>
+                  <span role="alert">Không thể tải mã kích hoạt: {getApiErrorMessage(inviteCodesQuery.error)}</span>
+                  <Button type="button" variant="secondary" size="sm" className="mt-2 flex" onClick={() => void inviteCodesQuery.refetch()}>Thử lại</Button>
+                </td></tr>
+              )}
               {inviteCodesQuery.data?.map((code) => (
                 <tr key={code.id}>
                   <td className="px-4 py-3">
@@ -661,7 +696,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
                   </td>
                   <td className="px-4 py-3">
                     <Badge status={code.active ? 'ACTIVE' : 'DISABLED'} />
-                    <span className="ml-2 text-xs text-slate-500">
+                    <span className="ml-2 text-xs text-slate-600">
                       {code.usedCount}/{code.maxUses ?? '∞'} lượt
                     </span>
                     {code.expiresAt && (
@@ -710,7 +745,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
               ))}
               {inviteCodesQuery.data?.length === 0 && (
                 <tr>
-                  <td className="px-4 py-6 text-slate-400" colSpan={4}>
+                  <td className="px-4 py-6 text-slate-600" colSpan={4}>
                     Chưa có mã nào — sinh mã để gửi cho học sinh.
                   </td>
                 </tr>
@@ -721,23 +756,29 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
       </section>
 
       {/* Prerequisites */}
-      <section className="mt-8">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">Điều kiện tiên quyết</h2>
+      <section className="surface p-5 sm:p-6">
+        <div className="mb-3 flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><ListChecks size={19} aria-hidden="true" /></span>
+          <h2 className="text-lg font-bold text-slate-900">Điều kiện tiên quyết</h2>
         </div>
-        <p className="mb-3 text-sm text-slate-500">
+        <p className="mb-4 text-sm text-slate-600">
           Học sinh phải hoàn thành các khóa học dưới đây trước khi có thể ghi danh khóa này.
         </p>
         <div className="mb-3 flex flex-wrap gap-2">
+          {prerequisitesQuery.isLoading && <span className="text-sm text-slate-600">Đang tải điều kiện tiên quyết...</span>}
+          {prerequisitesQuery.isError && <div className="flex flex-col items-start gap-2 text-sm text-rose-700">
+            <span role="alert">Không thể tải điều kiện tiên quyết: {getApiErrorMessage(prerequisitesQuery.error)}</span>
+            <Button type="button" variant="secondary" size="sm" onClick={() => void prerequisitesQuery.refetch()}>Thử lại</Button>
+          </div>}
           {prerequisitesQuery.data?.map((p) => (
             <span
               key={p.prerequisiteCourseId}
-              className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
+              className="inline-flex max-w-full items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700"
             >
-              {p.prerequisiteCourseTitle}
+              <span className="min-w-0 break-words">{p.prerequisiteCourseTitle}</span>
               <button
                 onClick={() => removePrereqMutation.mutate(p.prerequisiteCourseId)}
-                className="text-slate-400 hover:text-red-600"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-rose-100 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
                 aria-label="Xóa điều kiện"
               >
                 <Trash2 size={13} />
@@ -745,14 +786,15 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
             </span>
           ))}
           {prerequisitesQuery.data?.length === 0 && (
-            <span className="text-sm text-slate-400">Không yêu cầu điều kiện tiên quyết nào.</span>
+            <span className="text-sm text-slate-600">Không yêu cầu điều kiện tiên quyết nào.</span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <select
             value={selectedPrereqId}
             onChange={(e) => setSelectedPrereqId(e.target.value)}
-            className="h-9 w-72 rounded-md border border-slate-300 px-3 text-sm"
+            aria-label="Chọn khóa học tiên quyết"
+            className="h-9 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 sm:w-72"
           >
             <option value="">Chọn khóa học...</option>
             {availablePrereqCourses.map((c) => (
@@ -770,7 +812,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
             <Plus size={14} /> Thêm điều kiện
           </Button>
         </div>
-        {prereqError && <p className="mt-2 text-sm text-red-600">{prereqError}</p>}
+        {prereqError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{prereqError}</p>}
       </section>
 
       {/* Learning Outcome Modal */}
@@ -1022,91 +1064,101 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
       </Modal>
 
       {/* Edit Course Modal */}
-      <Modal title="Sửa thông tin khóa học" open={editOpen} onClose={() => setEditOpen(false)}>
-        <form onSubmit={handleEditSubmit} className="max-h-[80vh] overflow-y-auto pr-1">
-          <label className="mb-1 block text-sm font-medium text-slate-700">Lĩnh vực</label>
-          <select
-            required
-            value={editSubjectId}
-            onChange={(e) => setEditSubjectId(e.target.value)}
-            className="mb-4 h-10 w-full rounded-md border border-slate-300 px-3 text-sm"
-          >
-            {subjectsQuery.data?.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Tên khóa học</label>
-          <Input required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className="mb-4" />
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Mô tả / giới thiệu</label>
-          <Input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} className="mb-4" />
-
-          <div className="mb-4 grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Sĩ số tối đa (tùy chọn)</label>
-              <Input type="number" min={1} value={editCapacity} onChange={(e) => setEditCapacity(e.target.value)} />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Thời hạn truy cập (ngày, tùy chọn)</label>
-              <Input type="number" min={1} value={editAccessPeriodDays} onChange={(e) => setEditAccessPeriodDays(e.target.value)} placeholder="VD: 180" />
-            </div>
-          </div>
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Chế độ học</label>
-          <select
-            value={editLearningMode}
-            onChange={(e) => setEditLearningMode(e.target.value as LearningMode)}
-            className="mb-4 h-10 w-full rounded-md border border-slate-300 px-3 text-sm"
-          >
-            <option value="SEQUENTIAL">Tuần tự (phải học theo thứ tự)</option>
-            <option value="FREE_NAVIGATION">Tự do (học bài bất kỳ thứ tự)</option>
-          </select>
-
-          <div className="mb-4 grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Bắt đầu (tùy chọn)</label>
-              <Input type="datetime-local" value={editStartAt} onChange={(e) => setEditStartAt(e.target.value)} />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Kết thúc (tùy chọn)</label>
-              <Input type="datetime-local" value={editEndAt} onChange={(e) => setEditEndAt(e.target.value)} />
-            </div>
-          </div>
-
-          <label className="mb-1 block text-sm font-medium text-slate-700">Học phí (VNĐ, tùy chọn)</label>
-          <Input
-            type="number"
-            min={0}
-            step={1000}
-            value={editFeeAmount}
-            onChange={(e) => setEditFeeAmount(e.target.value)}
-            className="mb-4"
-          />
-          <div className="mb-4 mt-4 rounded-md border border-slate-200 bg-slate-50 p-3">
-            <div className="mb-2 text-sm font-medium text-slate-700">Cách tính điểm tổng kết</div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs text-slate-600">Trọng số quiz (%) — bài tập chiếm phần còn lại</label>
-                <Input type="number" min={0} max={100} value={editQuizWeight} onChange={(e) => setEditQuizWeight(e.target.value)} />
+      <Modal title="Sửa thông tin khóa học" open={editOpen} onClose={() => setEditOpen(false)} size="wide">
+        <form onSubmit={handleEditSubmit} className="space-y-4">
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Thông tin cơ bản</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="edit-course-subject" className="mb-2 block text-sm font-medium text-slate-700">Lĩnh vực</label>
+                <select
+                  id="edit-course-subject"
+                  required
+                  value={editSubjectId}
+                  onChange={(e) => setEditSubjectId(e.target.value)}
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                >
+                  {subjectsQuery.data?.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
               </div>
-              <div>
-                <label className="mb-1 block text-xs text-slate-600">Điểm đạt tối thiểu (%) — để trống = không yêu cầu</label>
-                <Input type="number" min={0} max={100} value={editPassing} onChange={(e) => setEditPassing(e.target.value)} />
+              <div className="min-w-0">
+                <label htmlFor="edit-course-title" className="mb-2 block text-sm font-medium text-slate-700">Tên khóa học</label>
+                <Input id="edit-course-title" required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} className="h-11" />
+              </div>
+              <div className="min-w-0 sm:col-span-2">
+                <label htmlFor="edit-course-description" className="mb-2 block text-sm font-medium text-slate-700">Mô tả / giới thiệu</label>
+                <textarea
+                  id="edit-course-description"
+                  rows={3}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="min-h-28 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                />
+              </div>
+              <div className="min-w-0 sm:col-span-2">
+                <label htmlFor="edit-course-learning-mode" className="mb-2 block text-sm font-medium text-slate-700">Chế độ học</label>
+                <select
+                  id="edit-course-learning-mode"
+                  value={editLearningMode}
+                  onChange={(e) => setEditLearningMode(e.target.value as LearningMode)}
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                >
+                  <option value="FREE_NAVIGATION">Tự do (học bài bất kỳ thứ tự)</option>
+                  <option value="SEQUENTIAL">Tuần tự (phải học theo thứ tự)</option>
+                </select>
               </div>
             </div>
-            <p className="mt-2 text-xs text-slate-400">Chứng chỉ chỉ cấp khi học sinh tự hoàn thành khóa và đạt điểm này (Admin vẫn có thể hoàn thành thủ công).</p>
-          </div>
+          </section>
 
-          {editError && <p className="mb-4 text-sm text-red-600">{editError}</p>}
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Quy mô và thời gian</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="edit-course-capacity" className="mb-2 block text-sm font-medium text-slate-700">Sĩ số tối đa <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-capacity" type="number" min={1} value={editCapacity} onChange={(e) => setEditCapacity(e.target.value)} placeholder="Không giới hạn" className="h-11" />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-access-days" className="mb-2 block text-sm font-medium text-slate-700">Thời hạn truy cập (ngày) <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-access-days" type="number" min={1} value={editAccessPeriodDays} onChange={(e) => setEditAccessPeriodDays(e.target.value)} placeholder="VD: 180" className="h-11" />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-fee" className="mb-2 block text-sm font-medium text-slate-700">Học phí (VNĐ) <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-fee" type="number" min={0} step={1000} value={editFeeAmount} onChange={(e) => setEditFeeAmount(e.target.value)} placeholder="0 = Miễn phí" className="h-11" />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-start" className="mb-2 block text-sm font-medium text-slate-700">Khai giảng <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-start" type="datetime-local" value={editStartAt} onChange={(e) => setEditStartAt(e.target.value)} className="h-11 min-w-0" />
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-end" className="mb-2 block text-sm font-medium text-slate-700">Kết thúc <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="edit-course-end" type="datetime-local" value={editEndAt} onChange={(e) => setEditEndAt(e.target.value)} className="h-11 min-w-0" />
+              </div>
+            </div>
+          </section>
 
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setEditOpen(false)}>
-              Hủy
-            </Button>
-            <Button type="submit" disabled={editMutation.isPending}>
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Đánh giá kết quả</h3>
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="edit-course-quiz-weight" className="mb-2 block text-sm font-medium text-slate-700">Trọng số quiz (%)</label>
+                <Input id="edit-course-quiz-weight" type="number" min={0} max={100} value={editQuizWeight} onChange={(e) => setEditQuizWeight(e.target.value)} className="h-11" />
+                <p className="mt-2 text-xs leading-5 text-slate-500">Phần còn lại dành cho bài tập.</p>
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="edit-course-passing" className="mb-2 block text-sm font-medium text-slate-700">Điểm đạt tối thiểu (%)</label>
+                <Input id="edit-course-passing" type="number" min={0} max={100} value={editPassing} onChange={(e) => setEditPassing(e.target.value)} placeholder="Để trống nếu không áp dụng" className="h-11" />
+              </div>
+            </div>
+            <p className="mt-4 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500">Chứng chỉ chỉ cấp khi học sinh tự hoàn thành khóa và đạt điểm này (Admin vẫn có thể hoàn thành thủ công).</p>
+          </section>
+
+          {editError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{editError}</p>}
+
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="secondary" onClick={() => setEditOpen(false)} className="w-full sm:w-auto">Hủy</Button>
+            <Button type="submit" disabled={editMutation.isPending} className="w-full sm:w-auto">
               {editMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
             </Button>
           </div>

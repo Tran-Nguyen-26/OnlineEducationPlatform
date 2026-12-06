@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import psycopg
 
 from oep_ai_tutor.conversations import own_conversation
+from oep_ai_tutor.chat_display import message_view
 from oep_ai_tutor.errors import AiTutorError
 from oep_ai_tutor.retrieval import current_evidence
 from oep_ai_tutor.security import StudentAssertion
@@ -58,6 +59,33 @@ def claim_chat_request(connection: psycopg.Connection, identity: StudentAssertio
         raise ValueError("Invalid idempotency key or payload hash")
     with connection.transaction():
         own_conversation(connection, conversation_id, identity)
+        # Serialize new keys across conversations and worker processes for this
+        # user. Existing keys must retain replay/retry access at the limit.
+        connection.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"ai_chat_rate:{identity.user_id}",),
+        )
+        existing = connection.execute(
+            "SELECT 1 FROM ai_tutor.ai_chat_requests "
+            "WHERE user_id = %s AND conversation_id = %s AND idempotency_key = %s",
+            (identity.user_id, conversation_id, key),
+        ).fetchone()
+        if existing is None:
+            quota = connection.execute(
+                "SELECT daily_questions FROM ai_tutor.chat_quota_settings "
+                "WHERE singleton = true"
+            ).fetchone()
+            if quota is None:
+                raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503,
+                                   "AI Tutor quota is unavailable")
+            used = connection.execute(
+                "SELECT count(*) AS used FROM ai_tutor.ai_chat_requests "
+                "WHERE user_id = %s AND created_at > now() - interval '24 hours'",
+                (identity.user_id,),
+            ).fetchone()["used"]
+            if used >= quota["daily_questions"]:
+                raise AiTutorError("AI_RATE_LIMITED", 429,
+                                   "Daily AI Tutor question limit reached")
         inserted = connection.execute(
             "INSERT INTO ai_tutor.ai_chat_requests "
             "(id, user_id, conversation_id, idempotency_key, payload_hash, status, attempt_count) "
@@ -100,6 +128,7 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
                         space_key: str = "", dimension: int = 0,
                         input_tokens: int | None = None,
                         output_tokens: int | None = None,
+                        generation_model: str | None = None,
                         model: str | None = None,
                         latency_ms: int | None = None,
                         prompt_version: str | None = None,
@@ -107,17 +136,23 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
                         video_timestamp_seconds: int | None = None) -> dict:
     """Commit one user/assistant pair and the completion pointer in one transaction.
 
-    ANSWERED and FALLBACK citations are rebuilt from locked, current source rows in this transaction.
+    ANSWERED, RETRIEVED, and FALLBACK citations are rebuilt from locked current source rows.
     """
-    if (answer_status not in ("ABSTAINED", "ANSWERED", "FALLBACK") or not question.strip()
+    effective_model = generation_model or model
+    if (answer_status not in ("ABSTAINED", "ANSWERED", "RETRIEVED", "FALLBACK") or not question.strip()
             or not answer.strip() or len(answer) > 20000 or len(cited_chunk_ids) > 20
             or len(set(cited_chunk_ids)) != len(cited_chunk_ids)):
         raise ValueError("Invalid chat turn or citation set")
-    if answer_status in ("ANSWERED", "FALLBACK") and (
+    if answer_status in ("ANSWERED", "RETRIEVED", "FALLBACK") and (
             not cited_chunk_ids or not readable_lesson_ids or not space_key or dimension <= 0):
         raise ValueError("Grounded or fallback answer requires authorized citation scope")
     if answer_status == "ABSTAINED" and cited_chunk_ids:
         raise ValueError("Abstention cannot cite a source")
+    if any(value is not None and (type(value) is not int or value < 0)
+           for value in (input_tokens, output_tokens)):
+        raise ValueError("Invalid token usage")
+    if effective_model is not None and (not effective_model or len(effective_model) > 150):
+        raise ValueError("Invalid generation model")
     with connection.transaction():
         conversation = connection.execute(
             "SELECT id FROM ai_tutor.ai_conversations "
@@ -153,12 +188,14 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
         assistant_message = connection.execute(
             "INSERT INTO ai_tutor.ai_messages "
             "(id, conversation_id, role, content, answer_status, input_tokens, output_tokens, "
-            "model, latency_ms, prompt_version, ephemeral_session_hash, video_timestamp_seconds, created_at) "
-            "VALUES (%s, %s, 'ASSISTANT', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s + interval '1 microsecond') "
-            "RETURNING id, conversation_id, role, content, answer_status, input_tokens, "
-            "output_tokens, model, latency_ms, prompt_version, created_at",
+            "generation_model, model, latency_ms, prompt_version, ephemeral_session_hash, "
+            "video_timestamp_seconds, created_at) "
+            "VALUES (%s, %s, 'ASSISTANT', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+            "%s + interval '1 microsecond') "
+            "RETURNING id, conversation_id, role, content, answer_status, created_at",
             (uuid4(), conversation_id, answer.strip(), answer_status, input_tokens,
-             output_tokens, model, latency_ms, prompt_version, ephemeral_session_hash,
+             output_tokens, effective_model, effective_model[:120] if effective_model else None,
+             latency_ms, prompt_version, ephemeral_session_hash,
              video_timestamp_seconds, user_message["created_at"]),
         ).fetchone()
         citations = []
@@ -169,7 +206,7 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
                 "content_id": row["content_id"],
                 "lesson_id": row["lesson_id"],
                 "source_title": row["source_title"],
-                "excerpt": row["chunk_text"][:1000],
+                "excerpt": "" if answer_status == "RETRIEVED" else row["chunk_text"][:1000],
                 "version_number": row["version_number"],
                 "page_number": row["page_number"],
                 "heading": row["heading"],
@@ -198,19 +235,9 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
             "UPDATE ai_tutor.ai_conversations SET updated_at = now() WHERE id = %s",
             (conversation_id,),
         )
-        fallback_used = answer_status == "FALLBACK"
-        return {
-            "conversation_id": conversation_id,
-            "user_message": {**user_message, "citations": []},
-            "assistant_message": {
-                **assistant_message,
-                "fallback_used": fallback_used,
-                "citations": citations,
-            },
-            "answer_status": answer_status,
-            "fallback_used": fallback_used,
-            "citations": citations,
-        }
+        return {"conversation_id": conversation_id,
+                "user_message": {**user_message, "citations": []},
+                "assistant_message": message_view(assistant_message, citations)}
 
 
 def replay_chat_request(connection: psycopg.Connection, identity: StudentAssertion,
@@ -248,20 +275,9 @@ def replay_chat_request(connection: psycopg.Connection, identity: StudentAsserti
             space_key=space_key, dimension=dimension)
         if len(valid) != len(citations):
             raise AiTutorError("AI_INDEX_NOT_READY", 409, "Cited source is no longer available")
-    answer_status = assistant["answer_status"]
-    fallback_used = answer_status == "FALLBACK"
-    return {
-        "conversation_id": conversation_id,
-        "user_message": {**user, "citations": []},
-        "assistant_message": {
-            **assistant,
-            "fallback_used": fallback_used,
-            "citations": citations,
-        },
-        "answer_status": answer_status,
-        "fallback_used": fallback_used,
-        "citations": citations,
-    }
+    return {"conversation_id": conversation_id,
+            "user_message": {**user, "citations": []},
+            "assistant_message": message_view(assistant, citations)}
 
 
 def fail_chat_request(connection: psycopg.Connection, identity: StudentAssertion,

@@ -167,6 +167,7 @@ export function QuizFormModal({
             <label className={lbl}>Loại bài kiểm tra</label>
             <select
               value={quizType}
+              disabled={!!quiz}
               onChange={(e) => {
                 const next = e.target.value as QuizType
                 setQuizType(next)
@@ -176,6 +177,7 @@ export function QuizFormModal({
               }}
               className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm"
             >
+              {quizType === 'LEGACY' && <option value="LEGACY">Bài kiểm tra cũ</option>}
               {QUIZ_TYPE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}

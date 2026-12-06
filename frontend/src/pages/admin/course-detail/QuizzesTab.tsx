@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
-import { apiClient } from '../../../lib/apiClient'
+import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import type { QuizResponse, QuizType } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { QuizItem } from './QuizItem'
@@ -46,15 +46,15 @@ export function QuizzesTab({ courseId }: { courseId: string }) {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-500">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm leading-6 text-slate-600">
           Mỗi quiz có thể phân loại (Pre-test, Post-test, Mini-quiz, Thi tập trung), gắn chuẩn đầu ra LO và mức Bloom.
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:shrink-0">
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as QuizType | '')}
-            className="h-8 rounded-md border border-slate-300 px-2 text-xs"
+            className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-700"
             aria-label="Lọc theo loại quiz"
           >
             <option value="">Tất cả loại quiz</option>
@@ -75,9 +75,15 @@ export function QuizzesTab({ courseId }: { courseId: string }) {
         </div>
       </div>
 
-      {quizzesQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
-      {filtered.length === 0 && !quizzesQuery.isLoading && (
-        <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-400">
+      {quizzesQuery.isLoading && <p role="status" className="surface p-6 text-sm text-slate-600">Đang tải quiz...</p>}
+      {quizzesQuery.isError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+          Không thể tải quiz: {getApiErrorMessage(quizzesQuery.error)}
+          <Button type="button" variant="secondary" size="sm" className="mt-3 flex" onClick={() => void quizzesQuery.refetch()}>Thử lại</Button>
+        </div>
+      )}
+      {filtered.length === 0 && !quizzesQuery.isLoading && !quizzesQuery.isError && (
+        <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
           Chưa có quiz nào.
         </p>
       )}

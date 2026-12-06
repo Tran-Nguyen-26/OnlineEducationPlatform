@@ -41,7 +41,7 @@ public class AiTutorProxyService {
     private final RestClient client;
     private final ObjectMapper mapper;
     private final String baseUrl;
-    private final HttpClient httpClient;
+    private final HttpClient streamClient;
 
     @Autowired(required = false)
     private AiQuotaService quotaService;
@@ -50,22 +50,31 @@ public class AiTutorProxyService {
     public AiTutorProxyService(AiTutorAccessPolicy accessPolicy, AiTutorAssertionIssuer issuer,
                                RestClient.Builder builder, ObjectMapper mapper,
                                @Value("${oep.ai-tutor.base-url:}") String baseUrl) {
-        this(accessPolicy, issuer, configuredClient(builder, baseUrl), mapper, baseUrl);
+        this(accessPolicy, issuer, configuredClient(builder, baseUrl), mapper,
+                baseUrl, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
     }
 
     AiTutorProxyService(AiTutorAccessPolicy accessPolicy, AiTutorAssertionIssuer issuer,
                         RestClient client, ObjectMapper mapper) {
-        this(accessPolicy, issuer, client, mapper, "");
+        this(accessPolicy, issuer, client, mapper, "",
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
     }
 
     AiTutorProxyService(AiTutorAccessPolicy accessPolicy, AiTutorAssertionIssuer issuer,
                         RestClient client, ObjectMapper mapper, String baseUrl) {
+        this(accessPolicy, issuer, client, mapper, baseUrl,
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
+    }
+
+    AiTutorProxyService(AiTutorAccessPolicy accessPolicy, AiTutorAssertionIssuer issuer,
+                        RestClient client, ObjectMapper mapper, String baseUrl,
+                        HttpClient streamClient) {
         this.accessPolicy = accessPolicy;
         this.issuer = issuer;
         this.mapper = mapper;
         this.client = client;
         this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
-        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        this.streamClient = streamClient;
     }
 
     private static RestClient configuredClient(RestClient.Builder builder, String baseUrl) {
@@ -147,7 +156,7 @@ public class AiTutorProxyService {
         if (lessonId != null && !lessonIds.contains(lessonId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Lesson is not readable for this student");
         }
-        if (baseUrl.isBlank()) {
+        if (streamClient == null || baseUrl.isBlank()) {
             throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
         }
         if (quotaService != null) {
@@ -178,7 +187,7 @@ public class AiTutorProxyService {
             if (idempotencyKey != null) {
                 reqBuilder.header("Idempotency-Key", idempotencyKey.toString());
             }
-            HttpResponse<InputStream> response = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = streamClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofInputStream());
             int status = response.statusCode();
             if (status < 200 || status >= 300) {
                 byte[] errorBody;
@@ -186,6 +195,11 @@ public class AiTutorProxyService {
                     errorBody = errStream.readAllBytes();
                 }
                 throw mappedError(new Downstream(status, errorBody));
+            }
+            String contentType = response.headers().firstValue(HttpHeaders.CONTENT_TYPE).orElse("");
+            if (!contentType.isBlank() && !contentType.startsWith(MediaType.TEXT_EVENT_STREAM_VALUE)) {
+                response.body().close();
+                throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
             }
             InputStream upstream = response.body();
             StreamingResponseBody body = outputStream -> {
@@ -199,7 +213,7 @@ public class AiTutorProxyService {
                 }
             };
             return ResponseEntity.status(status)
-                    .contentType(MediaType.parseMediaType("text/event-stream;charset=UTF-8"))
+                    .contentType(MediaType.TEXT_EVENT_STREAM)
                     .header(HttpHeaders.CACHE_CONTROL, "no-cache")
                     .header("X-Accel-Buffering", "no")
                     .header("X-Request-Id", requestId.toString())
@@ -212,6 +226,12 @@ public class AiTutorProxyService {
         } catch (IOException ex) {
             throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
         }
+    }
+
+    public ResponseEntity<StreamingResponseBody> streamMessage(
+            UUID userId, String role, UUID courseId, UUID requestId,
+            UUID conversationId, UUID idempotencyKey, String message) {
+        return streamMessage(userId, role, courseId, requestId, conversationId, idempotencyKey, message, null, null);
     }
 
     private static Map<String, Object> buildChatPayload(String message, List<UUID> lessonIds,
@@ -272,9 +292,6 @@ public class AiTutorProxyService {
     }
 
     private BusinessException mappedError(Downstream response) {
-        if (response.status() == 429) {
-            return new BusinessException(ErrorCode.AI_QUOTA_EXCEEDED, "AI_RATE_LIMITED");
-        }
         try {
             JsonNode root = mapper.readTree(response.body());
             String code = root.path("error").path("code").asText();
@@ -283,11 +300,17 @@ public class AiTutorProxyService {
                 case "AI_CONVERSATION_NOT_FOUND" -> expected(response, 404, ErrorCode.AI_CONVERSATION_NOT_FOUND);
                 case "IDEMPOTENCY_CONFLICT" -> expected(response, 409, ErrorCode.IDEMPOTENCY_CONFLICT);
                 case "AI_REQUEST_IN_PROGRESS" -> expected(response, 409, ErrorCode.AI_REQUEST_IN_PROGRESS);
+                case "AI_RATE_LIMITED" -> expected(response, 429, ErrorCode.AI_RATE_LIMITED);
+                case "AI_QUOTA_EXCEEDED" -> expected(response, 429, ErrorCode.AI_QUOTA_EXCEEDED);
                 case "AI_PROVIDER_UNAVAILABLE" -> expected(response, 503, ErrorCode.AI_PROVIDER_UNAVAILABLE);
-                case "AI_RATE_LIMITED", "AI_QUOTA_EXCEEDED" -> expected(response, 429, ErrorCode.AI_QUOTA_EXCEEDED);
-                default -> new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
+                default -> response.status() == 429
+                        ? new BusinessException(ErrorCode.AI_QUOTA_EXCEEDED, "AI_RATE_LIMITED")
+                        : new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
             };
         } catch (IOException ex) {
+            if (response.status() == 429) {
+                return new BusinessException(ErrorCode.AI_QUOTA_EXCEEDED, "AI_RATE_LIMITED");
+            }
             return new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
         }
     }

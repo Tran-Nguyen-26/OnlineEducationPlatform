@@ -1,6 +1,7 @@
 package com.oep.gateway.config;
 
 import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
+import org.springframework.cloud.gateway.filter.factory.SpringCloudCircuitBreakerFilterFactory.CircuitBreakerStatusCodeException;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -48,6 +49,10 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
 
     private static HttpStatusCode classify(Throwable ex) {
         for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof CircuitBreakerStatusCodeException cb
+                    && (cb.getStatusCode().value() == 503 || cb.getStatusCode().value() == 504)) {
+                return cb.getStatusCode();
+            }
             if (t instanceof ResponseStatusException rse && (rse.getStatusCode().value() == 503 || rse.getStatusCode().value() == 504)) {
                 return rse.getStatusCode();
             }

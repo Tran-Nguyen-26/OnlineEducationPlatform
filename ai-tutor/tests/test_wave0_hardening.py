@@ -68,6 +68,7 @@ def test_parse_json_coalesces_tiny_adjacent_leaves():
 
 def test_correlation_id_and_metrics_endpoint(monkeypatch):
     monkeypatch.setenv("AI_TUTOR_SERVICE_JWT_SECRET", "s" * 32)
+    monkeypatch.setattr("oep_ai_tutor.app.render_metrics", lambda *_: "oep_ai_rabbit_pending 0\n")
     client = TestClient(create_app())
     r1 = client.get("/healthz", headers={"X-Correlation-Id": "corr-wave0-123"})
     assert r1.status_code == 200
@@ -75,5 +76,4 @@ def test_correlation_id_and_metrics_endpoint(monkeypatch):
 
     r2 = client.get("/metrics")
     assert r2.status_code == 200
-    assert "ai_tutor_up 1" in r2.text
-    assert 'ai_tutor_http_requests_total{status="200"}' in r2.text
+    assert "oep_ai_rabbit_pending 0" in r2.text

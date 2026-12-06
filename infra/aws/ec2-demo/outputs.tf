@@ -27,3 +27,19 @@ output "instance_id" {
 output "bucket" {
   value = aws_s3_bucket.content.bucket
 }
+
+output "cdn_base_url" {
+  description = "Backend setting CDN_BASE_URL (media is served from here: /hls/... and /lesson-contents/...)"
+  value       = "https://${aws_cloudfront_distribution.site.domain_name}"
+}
+
+output "cdn_key_pair_id" {
+  description = "Backend setting CDN_KEY_PAIR_ID"
+  value       = aws_cloudfront_public_key.media.id
+}
+
+output "cdn_private_key_base64" {
+  description = "Backend setting CDN_PRIVATE_KEY_B64 (PKCS#8 PEM, base64). terraform output -raw cdn_private_key_base64"
+  value       = base64encode(tls_private_key.cdn.private_key_pem_pkcs8)
+  sensitive   = true
+}

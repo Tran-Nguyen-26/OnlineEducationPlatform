@@ -33,7 +33,7 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_connect_timeout 5s;
-        proxy_read_timeout 105s;
+        proxy_read_timeout 110s; # AI Tutor can take up to 100s through the gateway
     }
 
     location /actuator/ {

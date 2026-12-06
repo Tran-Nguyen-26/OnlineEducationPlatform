@@ -59,6 +59,7 @@ interface HlsVideoProps {
   lessonId?: string
   contentId: string
   initialSeekSeconds?: number | null
+  seekSeconds?: number | null
   onControllerReady?: (controller: VideoPlayerController | null) => void
   onQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }
@@ -76,10 +77,12 @@ export function HlsVideo({
   lessonId,
   contentId,
   initialSeekSeconds,
+  seekSeconds,
   onControllerReady,
   onQuotaUpdate,
 }: HlsVideoProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const effectiveSeekSeconds = initialSeekSeconds ?? seekSeconds ?? null
   const ref = useRef<HTMLVideoElement>(null)
   // Seconds actually played (not skipped): seeking to the end must not count as having watched the video.
   const watched = useRef<Set<number>>(new Set())
@@ -118,18 +121,17 @@ export function HlsVideo({
 
   useEffect(() => {
     const video = ref.current
-    if (!video || initialSeekSeconds == null || !Number.isFinite(initialSeekSeconds) || initialSeekSeconds < 0) return
+    if (!video || effectiveSeekSeconds == null || !Number.isFinite(effectiveSeekSeconds) || effectiveSeekSeconds < 0) return
     const applySeek = () => {
-      const raw = Math.max(0, initialSeekSeconds)
+      const raw = Math.max(0, effectiveSeekSeconds)
       const target = video.duration > 0 ? Math.min(raw, video.duration) : raw
       lastTime.current = target
       video.currentTime = target
     }
-    applySeek()
-    const onLoadedMetadata = () => applySeek()
-    video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
-    return () => video.removeEventListener('loadedmetadata', onLoadedMetadata)
-  }, [initialSeekSeconds, hlsPath, contentId])
+    if (video.readyState >= 1) applySeek()
+    else video.addEventListener('loadedmetadata', applySeek, { once: true })
+    return () => video.removeEventListener('loadedmetadata', applySeek)
+  }, [effectiveSeekSeconds, hlsPath, contentId])
 
   useEffect(() => {
     const video = ref.current

@@ -96,10 +96,6 @@ spring:
                 redis-rate-limiter.replenishRate: 2
                 redis-rate-limiter.burstCapacity: 10
                 key-resolver: "#{@routeUserKeyResolver}"
-            - name: CircuitBreaker
-              args:
-                name: coreLms
-                statusCodes: 502,503,504
         - id: ai-tutor-stream
           uri: ${CORE_LMS_URL:http://localhost:8081}
           predicates:
@@ -132,7 +128,7 @@ spring:
                 key-resolver: "#{@routeUserKeyResolver}"
             - name: CircuitBreaker
               args:
-                name: aiTutor
+                name: aiTutorSend
                 statusCodes: 502,503,504
         - id: ai-tutor-other         # isolated from coreLms CB so AI outage never trips login/courses (AI-03)
           uri: ${CORE_LMS_URL:http://localhost:8081}
@@ -218,6 +214,8 @@ resilience4j:
     instances:
       aiTutor:
         timeoutDuration: 100s
+      aiTutorSend:
+        timeoutDuration: 95s  # M7 budgets 75s; M2 read timeout 90s; route response timeout 100s
       aiTutorStream:
         timeoutDuration: 120s
 

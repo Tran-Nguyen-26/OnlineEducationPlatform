@@ -44,6 +44,7 @@ public class AdminQuizService {
 
         Quiz quiz = new Quiz();
         quiz.setCourse(course);
+        quiz.setQuizType(request.quizType() == null ? QuizType.LEGACY : request.quizType());
         quiz.setLesson(resolveLesson(courseId, request.lessonId()));
         quiz.setModule(resolveModule(courseId, request.moduleId()));
         quiz.setCreatedBy(users.getReferenceById(adminId));
@@ -68,6 +69,10 @@ public class AdminQuizService {
         Quiz quiz = findOrThrow(quizId);
         if (quiz.isLocked()) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Quiz is locked");
+        }
+        if (request.quizType() != null && request.quizType() != quiz.getQuizType()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION,
+                    "Quiz type cannot be changed after creation");
         }
         if (request.version() != null && !request.version().equals(quiz.getVersion())) {
             throw new BusinessException(ErrorCode.STALE_VERSION, "Quiz đã được người khác cập nhật. Hãy tải lại trang rồi sửa lại.");

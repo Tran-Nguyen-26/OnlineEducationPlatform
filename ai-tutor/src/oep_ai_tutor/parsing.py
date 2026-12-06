@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from html import unescape
 from io import BytesIO
 import json
 from pathlib import PurePath
@@ -187,28 +188,6 @@ def _docx_heading_level(style: str | None) -> int | None:
     return None
 
 
-def _docx_table_text(table: ET.Element) -> str:
-    rows: list[str] = []
-    for elem in table:
-        if _local_name(elem.tag) != "tr":
-            continue
-        cells: list[str] = []
-        for cell in elem:
-            if _local_name(cell.tag) != "tc":
-                continue
-            cell_paras = [
-                _docx_paragraph_text_and_style(p)[0]
-                for p in cell
-                if _local_name(p.tag) == "p"
-            ]
-            cell_text = " ".join(text for text in cell_paras if text)
-            if cell_text:
-                cells.append(cell_text)
-        if cells:
-            rows.append(" | ".join(cells))
-    return "\n".join(rows)
-
-
 def parse_docx(payload: bytes) -> list[Passage]:
     """Extract paragraphs and tables from a .docx archive with zip-bomb and XXE guards."""
     try:
@@ -220,7 +199,6 @@ def parse_docx(payload: bytes) -> list[Passage]:
                 raise UnsupportedSource("DOCX_TOO_LARGE")
             if "word/document.xml" not in archive.namelist():
                 raise UnsupportedSource("INVALID_DOCX")
-            # Enforce real uncompressed byte cap even if zip entry headers were forged.
             total_read = 0
             doc_chunks: list[bytes] = []
             for info in infos:
@@ -248,45 +226,23 @@ def parse_docx(payload: bytes) -> list[Passage]:
         raise UnsupportedSource("INVALID_DOCX")
 
     headings: list[str] = []
-    buffer: list[str] = []
     passages: list[Passage] = []
 
-    def flush() -> None:
-        content = "\n".join(buffer).strip()
-        if content:
-            heading = " > ".join(headings) or None
-            if heading is not None and len(heading) > 255:
-                heading = heading[:255]
-            passages.append(Passage(content, heading=heading))
-        buffer.clear()
+    def current_heading() -> str | None:
+        h = " > ".join(headings) or None
+        return h[:255] if h is not None else None
 
-    def visit_block(node: ET.Element) -> None:
-        tag = _local_name(node.tag)
-        if tag == "p":
-            text, style = _docx_paragraph_text_and_style(node)
-            if not text:
-                return
-            level = _docx_heading_level(style)
-            if level is not None:
-                flush()
-                headings[:] = headings[:level - 1]
-                headings.append(text)
-                buffer.append(text)
-            else:
-                buffer.append(text)
-        elif tag == "tbl":
-            table_text = _docx_table_text(node)
-            if table_text:
-                buffer.append(table_text)
-        elif tag == "sdt":
-            for child in node:
-                if _local_name(child.tag) == "sdtContent":
-                    for nested in child:
-                        visit_block(nested)
-
-    for child in body:
-        visit_block(child)
-    flush()
+    for paragraph in body.iter():
+        if _local_name(paragraph.tag) != "p":
+            continue
+        text, style = _docx_paragraph_text_and_style(paragraph)
+        if not text:
+            continue
+        level = _docx_heading_level(style)
+        if level is not None:
+            headings[:] = headings[:level - 1]
+            headings.append(text)
+        passages.append(Passage(text, heading=current_heading()))
     if not passages:
         raise UnsupportedSource("EMPTY_DOCX")
     return passages
@@ -332,7 +288,7 @@ def _group_cues(cues: list[tuple[int, int, str]], *,
         current_len = 0
 
     for start, end, text in cues:
-        clean = normalize_text(_CUE_TAG_RE.sub(" ", text))
+        clean = normalize_text(unescape(_CUE_TAG_RE.sub(" ", text)))
         if not clean:
             continue
         norm_end = max(start, end)
@@ -362,38 +318,48 @@ def _parse_cue_times(timing_line: str) -> tuple[int, int] | None:
         return None
 
 
-def parse_vtt(text: str) -> list[Passage]:
-    lines = text.splitlines()
-    if not lines or not lines[0].lstrip().startswith("WEBVTT"):
+_VTT_TIME = re.compile(r"(?:(\d{2}):)?(\d{2}):(\d{2})\.(\d{3})$")
+_VTT_TAG = re.compile(r"<[^>]*>")
+
+
+def _vtt_seconds(value: str) -> float:
+    match = _VTT_TIME.fullmatch(value)
+    if not match or int(match[3]) >= 60 or int(match[2]) >= 60:
         raise UnsupportedSource("INVALID_VTT")
-    cues: list[tuple[int, int, str]] = []
-    idx = 1
-    while idx < len(lines):
-        line = lines[idx].strip()
-        if not line:
-            idx += 1
+    return (int(match[1] or 0) * 3600 + int(match[2]) * 60
+            + int(match[3]) + int(match[4]) / 1000)
+
+
+def parse_vtt(text: str) -> list[Passage]:
+    """Keep a cue's start time in its citation heading and integer start/end seconds for ±90s search."""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if not lines or not re.fullmatch(r"WEBVTT(?:[ \t].*)?", lines[0].strip()):
+        raise UnsupportedSource("INVALID_VTT")
+    passages: list[Passage] = []
+    separator = next((index for index, line in enumerate(lines[1:], start=1)
+                      if not line.strip()), len(lines))
+    for block in re.split(r"\n\s*\n", "\n".join(lines[separator + 1:])):
+        cue = block.strip().splitlines()
+        if not cue or cue[0].startswith(("NOTE", "STYLE", "REGION")):
             continue
-        if line.startswith(("NOTE", "STYLE", "REGION")):
-            idx += 1
-            while idx < len(lines) and lines[idx].strip():
-                idx += 1
-            continue
-        times = _parse_cue_times(line)
-        if times is None and idx + 1 < len(lines):
-            next_times = _parse_cue_times(lines[idx + 1].strip())
-            if next_times is not None:
-                idx += 1
-                times = next_times
-        if times is None:
-            idx += 1
-            continue
-        idx += 1
-        cue_lines: list[str] = []
-        while idx < len(lines) and lines[idx].strip():
-            cue_lines.append(lines[idx])
-            idx += 1
-        cues.append((times[0], times[1], " ".join(cue_lines)))
-    passages = _group_cues(cues)
+        timing_index = 1 if len(cue) > 1 and "-->" not in cue[0] else 0
+        if "-->" not in cue[timing_index]:
+            raise UnsupportedSource("INVALID_VTT")
+        start, end = (part.strip().split(" ", 1)[0]
+                      for part in cue[timing_index].split("-->", 1))
+        start_s = _vtt_seconds(start)
+        end_s = _vtt_seconds(end)
+        if end_s <= start_s:
+            raise UnsupportedSource("INVALID_VTT")
+        content = normalize_text(" ".join(unescape(_VTT_TAG.sub("", line))
+                                          for line in cue[timing_index + 1:]))
+        if content:
+            passages.append(Passage(
+                content,
+                heading=start,
+                start_seconds=int(start_s),
+                end_seconds=int(end_s),
+            ))
     if not passages:
         raise UnsupportedSource("EMPTY_VTT")
     return passages
@@ -419,8 +385,6 @@ def parse_srt(text: str) -> list[Passage]:
     if not passages:
         raise UnsupportedSource("EMPTY_SRT")
     return passages
-
-
 def parse_markdown(text: str) -> list[Passage]:
     heading_pattern = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
     headings: list[str] = []

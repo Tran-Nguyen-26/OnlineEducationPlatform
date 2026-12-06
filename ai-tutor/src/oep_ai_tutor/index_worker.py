@@ -23,7 +23,9 @@ from oep_ai_tutor.vector_store import VectorRecord, VectorStore, vector_store_fr
 
 LOG = logging.getLogger(__name__)
 CHUNK_NAMESPACE = UUID("d535704f-b2be-486f-b89b-e0ae9d464a4b")
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 4  # Initial try plus at most three retries.
+MAX_PARALLEL_JOBS = 3
+CLAIM_LOCK_ID = 0x0AE70002
 
 
 class StaleAttempt(RuntimeError):
@@ -36,19 +38,31 @@ def _event(row: dict) -> IndexEvent:
 
 
 def claim_next_job(connection: psycopg.Connection) -> dict | None:
-    """Lease one job; a crashed PROCESSING lease may be reclaimed after 15 minutes."""
+    """Lease one of at most three live jobs across worker processes."""
     with connection.transaction():
+        # Serialize the count and claim across processes. A busy worker tries
+        # again on its next poll rather than waiting inside the transaction.
+        if not connection.execute("SELECT pg_try_advisory_xact_lock(%s) AS locked",
+                                  (CLAIM_LOCK_ID,)).fetchone()["locked"]:
+            return None
+        active = connection.execute(
+            "SELECT count(*) AS active FROM ai_tutor.ai_index_jobs "
+            "WHERE status = 'PROCESSING' "
+            "AND updated_at >= now() - interval '15 minutes'").fetchone()["active"]
+        if active >= MAX_PARALLEL_JOBS:
+            return None
         row = connection.execute(
             "SELECT id, event_id, content_id, course_id, lesson_id, version_number, "
             "action, attempt_count FROM ai_tutor.ai_index_jobs "
             "WHERE action = 'UPSERT' AND (status = 'QUEUED' "
             "OR (status = 'FAILED' AND error_code = 'RETRYABLE' "
-            "AND attempt_count < %s AND updated_at < now() - interval '30 seconds') "
-            "OR (status = 'PROCESSING' AND attempt_count < %s AND updated_at < now() - interval '15 minutes')) "
+            "AND attempt_count < %s AND updated_at < now() - "
+            "make_interval(secs => LEAST(120, 15 * (1 << LEAST(attempt_count - 1, 3))))) "
+            "OR (status = 'PROCESSING' AND updated_at < now() - interval '15 minutes')) "
             "AND NOT EXISTS (SELECT 1 FROM ai_tutor.ai_course_access AS access "
             "WHERE access.course_id = ai_index_jobs.course_id AND access.active = false) "
             "ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1",
-            (MAX_ATTEMPTS, MAX_ATTEMPTS),
+            (MAX_ATTEMPTS,),
         ).fetchone()
         if row is None:
             return None
@@ -125,8 +139,12 @@ class IndexWorker:
                 pass
             except (SourceFetchError, EmbeddingProviderError, httpx.HTTPError,
                     psycopg.Error, ValueError) as exc:
-                LOG.warning("AI index job %s will retry: %s", job["id"], type(exc).__name__)
-                final = job["attempt_count"] >= MAX_ATTEMPTS
+                retryable = (not isinstance(exc, EmbeddingProviderError) or
+                             exc.category in ("rate_limited", "upstream_error", "timeout", "network"))
+                final = not retryable or job["attempt_count"] >= MAX_ATTEMPTS
+                LOG.warning("AI index job failed: type=%s retryable=%s attempt=%s",
+                            type(exc).__name__, retryable and not final,
+                            job["attempt_count"])
                 self._finish(connection, job, state="FAILED" if final else None,
                              error_code="INDEX_FAILED" if final else "RETRYABLE")
             return True
@@ -311,6 +329,8 @@ class IndexWorker:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
+    # httpx INFO includes full presigned M2 file URLs, including the signature.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     with httpx.Client(timeout=30.0) as client:
         worker = IndexWorker(
             database_url=os.environ.get("AI_TUTOR_DATABASE_URL", ""),

@@ -14,10 +14,12 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
     boolean existsByQuiz_IdAndEnrollment_Id(UUID quizId, UUID enrollmentId);
     List<QuizAttempt> findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(UUID quizId, UUID enrollmentId);
     boolean existsByEnrollment_IdAndQuiz_Course_IdAndStatus(UUID enrollmentId, UUID courseId, QuizAttemptStatus status);
-
     @Query("select a from QuizAttempt a join fetch a.quiz q join fetch q.course " +
            "where a.enrollment.student.id = :studentId " +
            "and a.status = com.oep.coremodel.enums.QuizAttemptStatus.IN_PROGRESS " +
            "and q.timeLimitSeconds is not null")
     List<QuizAttempt> findActiveTimedAttempts(@Param("studentId") UUID studentId);
+
+    boolean existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+            UUID studentId, QuizAttemptStatus status, com.oep.coremodel.enums.QuizType excludedType);
 }

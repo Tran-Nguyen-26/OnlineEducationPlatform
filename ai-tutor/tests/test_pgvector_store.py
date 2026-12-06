@@ -89,7 +89,7 @@ def vector_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         isolated_dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(isolated_dsn) == [1, 2, 3, 4]
+        assert migrate(isolated_dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
         yield isolated_dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:
@@ -98,7 +98,8 @@ def vector_dsn():
 
 
 def _source(connection, course: UUID, lesson: UUID, space: str,
-            *, content: UUID | None = None, version: int = 1, state: str = "READY") -> tuple[UUID, UUID, UUID]:
+            *, content: UUID | None = None, version: int = 1,
+            state: str = "READY", dimension: int = 3) -> tuple[UUID, UUID, UUID]:
     content_id, revision_id, chunk_id = content or uuid4(), uuid4(), uuid4()
     connection.execute(
         "INSERT INTO ai_tutor.ai_source_revisions "
@@ -111,10 +112,73 @@ def _source(connection, course: UUID, lesson: UUID, space: str,
         "INSERT INTO ai_tutor.ai_source_chunks "
         "(id, source_revision_id, course_id, lesson_id, chunk_index, chunk_text, "
         "token_count, embedding_space_key, embedding_dimension) "
-        "VALUES (%s, %s, %s, %s, 0, 'Grounding', 2, %s, 3)",
-        (chunk_id, revision_id, course, lesson, space),
+        "VALUES (%s, %s, %s, %s, 0, 'Grounding', 2, %s, %s)",
+        (chunk_id, revision_id, course, lesson, space, dimension),
     )
     return content_id, revision_id, chunk_id
+
+
+@pytest.mark.integration
+def test_opt_in_hnsw_revalidates_course_lesson_and_source(vector_dsn: str) -> None:
+    course, foreign_course = uuid4(), uuid4()
+    lesson, locked_lesson = uuid4(), uuid4()
+    space = "hnsw-scope"
+    with psycopg.connect(vector_dsn) as connection:
+        good_content, good_revision, good_chunk = _source(
+            connection, course, lesson, space, dimension=1024)
+        _, second_revision, second_chunk = _source(
+            connection, course, lesson, space, dimension=1024)
+        _, foreign_revision, foreign_chunk = _source(
+            connection, foreign_course, lesson, space, dimension=1024)
+        _, locked_revision, locked_chunk = _source(
+            connection, course, locked_lesson, space, dimension=1024)
+        stale_content, stale_revision, stale_chunk = _source(
+            connection, course, lesson, space, dimension=1024)
+    basis = [1.0] + [0.0] * 1023
+    store = PgvectorStore(vector_dsn, search_mode="hnsw")
+    for chunk, revision, scoped_course, scoped_lesson, vector in (
+        (good_chunk, good_revision, course, lesson, basis),
+        (second_chunk, second_revision, course, lesson, [0.9, 0.1] + [0.0] * 1022),
+        (foreign_chunk, foreign_revision, foreign_course, lesson, basis),
+        (locked_chunk, locked_revision, course, locked_lesson, basis),
+        (stale_chunk, stale_revision, course, lesson, basis),
+    ):
+        store.upsert(VectorRecord(chunk, revision, scoped_course, scoped_lesson,
+                                  space, vector))
+    with psycopg.connect(vector_dsn) as connection:
+        _source(connection, course, lesson, space, content=stale_content,
+                version=2, state="PENDING", dimension=1024)
+    matches = store.query(course_id=course, lesson_ids=(lesson,),
+                          space_key=space, vector=basis, limit=2)
+    assert {match.chunk_id for match in matches} == {good_chunk, second_chunk}
+    with psycopg.connect(vector_dsn) as connection:
+        connection.execute(
+            "INSERT INTO ai_tutor.ai_index_jobs "
+            "(id, event_id, content_id, course_id, lesson_id, version_number, "
+            "action, status) VALUES (%s, %s, %s, %s, %s, 1, 'DEACTIVATE', 'QUEUED')",
+            (uuid4(), uuid4(), good_content, course, lesson),
+        )
+    assert [match.chunk_id for match in store.query(
+        course_id=course, lesson_ids=(lesson,), space_key=space,
+        vector=basis, limit=2)] == [second_chunk]
+    with psycopg.connect(vector_dsn) as connection:
+        connection.execute(
+            "INSERT INTO ai_tutor.ai_course_access "
+            "(course_id, course_version, active) VALUES (%s, 1, false)", (course,))
+    assert store.query(course_id=course, lesson_ids=(lesson,),
+                       space_key=space, vector=basis, limit=2) == []
+
+
+def test_pgvector_search_mode_is_explicit() -> None:
+    exact = vector_store_from_env(environ={"VECTOR_STORE": "pgvector",
+                                            "AI_TUTOR_DATABASE_URL": "test"})
+    hnsw = vector_store_from_env(environ={"VECTOR_STORE": "pgvector",
+                                           "AI_TUTOR_DATABASE_URL": "test",
+                                           "AI_TUTOR_PGVECTOR_SEARCH_MODE": "hnsw"})
+    assert isinstance(exact, PgvectorStore) and exact.search_mode == "exact"
+    assert isinstance(hnsw, PgvectorStore) and hnsw.search_mode == "hnsw"
+    with pytest.raises(ValueError, match="search mode"):
+        PgvectorStore("test", search_mode="unrecognized")
 
 
 @pytest.mark.integration

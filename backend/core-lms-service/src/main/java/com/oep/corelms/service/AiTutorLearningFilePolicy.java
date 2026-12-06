@@ -14,6 +14,7 @@ final class AiTutorLearningFilePolicy {
     static final long DOCX_MAX_BYTES = 20L * 1024 * 1024;
     static final long MARKDOWN_JSON_MAX_BYTES = 5L * 1024 * 1024;
     static final long SUBTITLE_MAX_BYTES = 5L * 1024 * 1024;
+    static final long VTT_MAX_BYTES = SUBTITLE_MAX_BYTES;
     static final String DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private static final Set<String> MARKDOWN_MIME = Set.of("text/markdown", "text/x-markdown", "text/plain");
     private static final Set<String> VTT_MIME = Set.of("text/vtt", "text/plain", "application/octet-stream");
@@ -34,8 +35,8 @@ final class AiTutorLearningFilePolicy {
         }
         if (type == ContentType.DOCUMENT) {
             if (".docx".equals(extension)) {
-                if (!DOCX_MIME.equals(mime) && !"application/octet-stream".equals(mime)) {
-                    throw invalid("DOCX content requires WordprocessingML or application/octet-stream MIME type");
+                if (!DOCX_MIME.equals(mime)) {
+                    throw invalid("DOCX content requires WordprocessingML MIME type");
                 }
                 return DOCX_MAX_BYTES;
             }
@@ -60,8 +61,8 @@ final class AiTutorLearningFilePolicy {
             return MARKDOWN_JSON_MAX_BYTES;
         }
         if (".docx".equals(extension)) {
-            if (!DOCX_MIME.equals(mime) && !"application/octet-stream".equals(mime)) {
-                throw invalid("DOCX content requires WordprocessingML or application/octet-stream MIME type");
+            if (!DOCX_MIME.equals(mime)) {
+                throw invalid("DOCX content requires WordprocessingML MIME type");
             }
             return DOCX_MAX_BYTES;
         }

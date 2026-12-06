@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from io import BytesIO
 import zipfile
+from zipfile import ZipFile
 
 import pytest
 from pypdf import PdfWriter
@@ -29,6 +30,48 @@ def pdf_bytes(text: str | None) -> bytes:
     output = BytesIO()
     writer.write(output)
     return output.getvalue()
+
+
+def docx_bytes(xml: str) -> bytes:
+    output = BytesIO()
+    with ZipFile(output, "w") as archive:
+        archive.writestr("word/document.xml", xml)
+    return output.getvalue()
+
+
+def test_docx_paragraphs_and_vtt_cues_preserve_citation_locations() -> None:
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    document = (f'<w:document xmlns:w="{ns}"><w:body>'
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Unit One</w:t></w:r></w:p>'
+                '<w:p><w:r><w:t>First fact</w:t></w:r></w:p>'
+                '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Table fact</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+                '</w:body></w:document>')
+    docx = parse_source("FILE", docx_bytes(document), file_name="lesson.docx",
+                        mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    assert [(p.heading, p.text) for p in docx] == [
+        ("Unit One", "Unit One"), ("Unit One", "First fact"),
+        ("Unit One", "Table fact")]
+
+    vtt = parse_source("FILE", b"WEBVTT\n\n00:01:30.000 --> 00:01:32.000\n<v Speaker>Hello</v> learners\n\n00:02:00.000 --> 00:02:03.000\nNext fact\n",
+                       file_name="lesson.vtt", mime_type="text/vtt")
+    assert [(p.heading, p.text) for p in vtt] == [
+        ("00:01:30.000", "Hello learners"), ("00:02:00.000", "Next fact")]
+    header_vtt = parse_source(
+        "FILE", b"WEBVTT - captions\nKind: captions\n\ncue-1\n00:00:01.000 --> 00:00:02.000\nA &amp; B\n",
+        file_name="lesson.vtt", mime_type="text/plain; charset=utf-8")
+    assert [(p.heading, p.text) for p in header_vtt] == [("00:00:01.000", "A & B")]
+
+
+def test_invalid_docx_and_vtt_fail_closed() -> None:
+    for payload, code in [(b"bad zip", "INVALID_DOCX"),
+                          (docx_bytes("<bad"), "INVALID_DOCX")]:
+        with pytest.raises(UnsupportedSource) as error:
+            parse_source("FILE", payload, file_name="lesson.docx",
+                         mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        assert error.value.code == code
+    for payload in [b"not webvtt", b"WEBVTT\n\n00:01:04.000 --> 00:01:02.000\nwrong\n"]:
+        with pytest.raises(UnsupportedSource, match="INVALID_VTT"):
+            parse_source("FILE", payload, file_name="lesson.vtt", mime_type="text/vtt")
 
 
 def test_inline_text_and_markdown_keep_paragraph_and_heading_provenance() -> None:
@@ -141,10 +184,11 @@ def test_docx_extracts_headings_paragraphs_and_tables_with_guards() -> None:
     docx_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
     passages = parse_source("DOCUMENT", docx_bytes, file_name="lesson.docx", mime_type=docx_mime)
-    assert len(passages) == 1
-    assert passages[0].heading == "Chuong 1"
-    assert "Kien thuc nen tang ve Python." in passages[0].text
-    assert "Bien | Luu tru gia tri" in passages[0].text
+    assert len(passages) >= 3
+    assert all(p.heading == "Chuong 1" for p in passages)
+    joined_text = " ".join(p.text for p in passages)
+    assert "Kien thuc nen tang ve Python." in joined_text
+    assert "Bien" in joined_text and "Luu tru gia tri" in joined_text
 
     via_file = parse_source("FILE", docx_bytes, file_name="lesson.docx", mime_type=docx_mime)
     assert via_file == passages
@@ -177,18 +221,20 @@ def test_vtt_and_srt_parse_timestamps_and_preserve_chunk_provenance() -> None:
         "Ví dụ tính giai thừa.\n"
     ).encode("utf-8")
     vtt_passages = parse_source("VIDEO", vtt, file_name="lecture.vtt", mime_type="text/vtt")
-    assert len(vtt_passages) == 2
-    assert (vtt_passages[0].start_seconds, vtt_passages[0].end_seconds) == (5, 25)
-    assert vtt_passages[0].heading == "00:05\u201300:25"
+    assert len(vtt_passages) == 3
+    assert (vtt_passages[0].start_seconds, vtt_passages[0].end_seconds) == (5, 12)
+    assert vtt_passages[0].heading == "00:00:05.200"
     assert "Hàm đệ quy tự gọi lại chính nó." in vtt_passages[0].text
     assert "<v" not in vtt_passages[0].text and "<b>" not in vtt_passages[0].text
-    assert (vtt_passages[1].start_seconds, vtt_passages[1].end_seconds) == (125, 140)
-    assert vtt_passages[1].heading == "02:05\u201302:20"
+    assert (vtt_passages[1].start_seconds, vtt_passages[1].end_seconds) == (15, 25)
+    assert (vtt_passages[2].start_seconds, vtt_passages[2].end_seconds) == (125, 140)
+    assert vtt_passages[2].heading == "02:05.000"
 
     vtt_chunks = chunk_passages(vtt_passages)
     assert [(c.start_seconds, c.end_seconds, c.heading) for c in vtt_chunks] == [
-        (5, 25, "00:05\u201300:25"),
-        (125, 140, "02:05\u201302:20"),
+        (5, 12, "00:00:05.200"),
+        (15, 25, "00:15.000"),
+        (125, 140, "02:05.000"),
     ]
 
     srt = (

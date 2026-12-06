@@ -251,8 +251,31 @@ public class StudentCourseContentService {
         String email = users.findById(userId).map(com.oep.coremodel.entity.identity.User::getEmail).orElse(null);
         String shortId = userId.toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
         String watermarkText = (email != null ? email + " · #" + shortId : "#" + shortId);
-        return new ViewUrlResponse(storageService.presignView(content.getObjectKey()),
+        return new ViewUrlResponse(storageService.mediaViewUrl(content.getObjectKey()),
                 storageService.viewUrlTtlSeconds(), hls, subtitleUrl, watermarkText);
+    }
+
+    /** Serve a small, authorized WebVTT track from the same lesson outline. */
+    @Transactional(readOnly = true)
+    public String getSubtitleVtt(UUID contentId, UUID userId, String role) {
+        LessonContent content = authorizeContent(contentId, userId, role);
+        if (content.getUploadStatus() != UploadStatus.AVAILABLE
+                || content.getContentType() != com.oep.coremodel.enums.ContentType.FILE
+                || content.getObjectKey() == null
+                || content.getFileName() == null
+                || !content.getFileName().toLowerCase(java.util.Locale.ROOT).endsWith(".vtt")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "WebVTT subtitle is unavailable");
+        }
+        Long size = storageService.objectSize(content.getObjectKey());
+        if (size == null || size > 5L * 1024 * 1024) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "WebVTT subtitle exceeds 5 MiB");
+        }
+        String vtt = storageService.readText(content.getObjectKey());
+        String header = vtt.startsWith("\uFEFF") ? vtt.substring(1) : vtt;
+        if (!header.matches("(?s)^WEBVTT(?:[ \\t][^\\r\\n]*)?\\r?\\n.*")) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Invalid WebVTT subtitle");
+        }
+        return vtt;
     }
 
     /** Same access rule as the file view URL, reused by the HLS playlists and heartbeat. */

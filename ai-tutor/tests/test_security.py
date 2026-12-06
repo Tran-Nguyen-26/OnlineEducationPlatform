@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -16,6 +16,7 @@ from oep_ai_tutor.security import (
     AssertionVerifier,
     InvalidServiceAssertion,
     StudentAssertion,
+    ephemeral_session_hash,
     require_signed_lesson_scope,
     require_student_assertion,
 )
@@ -25,6 +26,19 @@ SECRET = "test-only-service-secret-with-at-least-32-bytes"
 USER_ID = uuid4()
 COURSE_ID = uuid4()
 REQUEST_ID = uuid4()
+
+
+def test_ephemeral_session_hash_rotates_and_hides_ids() -> None:
+    conversation = uuid4()
+    first = ephemeral_session_hash(USER_ID, conversation, SECRET,
+                                   day=date(2026, 12, 2))
+    assert first == ephemeral_session_hash(USER_ID, conversation, SECRET,
+                                           day=date(2026, 12, 2))
+    assert len(first) == 64 and str(USER_ID) not in first and str(conversation) not in first
+    assert first != ephemeral_session_hash(USER_ID, conversation, SECRET,
+                                           day=date(2026, 12, 3))
+    assert first != ephemeral_session_hash(uuid4(), conversation, SECRET,
+                                           day=date(2026, 12, 2))
 
 
 def signed_claims(**changes: object) -> dict[str, object]:
@@ -170,6 +184,23 @@ def test_health_endpoint_reports_service_available(monkeypatch: pytest.MonkeyPat
         response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_readiness_checks_configured_vector_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_TUTOR_SERVICE_JWT_SECRET", SECRET)
+    monkeypatch.delenv("AI_TUTOR_DATABASE_URL", raising=False)
+    monkeypatch.setenv("AI_TUTOR_EMBEDDING_SPACE_KEY", "test-space")
+    app = create_app()
+    with TestClient(app) as client:
+        assert client.get("/healthz").status_code == 200
+        assert client.get("/readyz").status_code == 503
+        app.state.database_url = "postgresql://unused/test"
+        monkeypatch.setattr("oep_ai_tutor.app.vector_store_from_env",
+                            lambda **_: type("Store", (), {"health": lambda self: False})())
+        assert client.get("/readyz").status_code == 503
+        monkeypatch.setattr("oep_ai_tutor.app.vector_store_from_env",
+                            lambda **_: type("Store", (), {"health": lambda self: True})())
+        assert client.get("/readyz").json() == {"status": "ready"}
 
 
 def test_missing_or_short_service_secret_fails_startup(monkeypatch: pytest.MonkeyPatch) -> None:

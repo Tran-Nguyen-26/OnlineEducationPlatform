@@ -130,10 +130,25 @@ export function SubjectsPage() {
           <Input value={description} onChange={(e) => setDescription(e.target.value)} className="mb-4" />
 
           {editing !== 'new' && (
-            <label className="mb-4 flex items-center gap-2 text-sm text-slate-700">
-              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-              Đang hoạt động
-            </label>
+            <div className="mb-4">
+              <label htmlFor="subject-active" className="mb-1 block text-sm font-medium text-slate-700">Trạng thái</label>
+              <label htmlFor="subject-active" className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-4 py-3">
+                <span className="text-sm text-slate-700">{active ? 'Đang hoạt động' : 'Tạm ngưng'}</span>
+                <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                  <input
+                    id="subject-active"
+                    type="checkbox"
+                    role="switch"
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
+                    disabled={saving}
+                    className="peer sr-only"
+                  />
+                  <span aria-hidden="true" className="h-6 w-11 rounded-full bg-slate-300 transition-colors peer-checked:bg-indigo-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-500 peer-disabled:opacity-50" />
+                  <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-5" />
+                </span>
+              </label>
+            </div>
           )}
 
           {error && <p className="mb-4 text-sm text-red-600">{error}</p>}

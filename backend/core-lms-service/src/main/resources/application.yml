@@ -40,6 +40,11 @@ spring:
     password: ${RABBIT_PASSWORD:oep}
 
 oep:
+  cdn:
+    base-url: ${CDN_BASE_URL:}                 # https://<distribution>.cloudfront.net; empty = no CDN
+    key-pair-id: ${CDN_KEY_PAIR_ID:}
+    private-key-b64: ${CDN_PRIVATE_KEY_B64:}    # base64 of the PKCS#8 PEM whose public key is registered in CloudFront
+    url-ttl-seconds: ${CDN_URL_TTL_SECONDS:7200}
   ai-tutor:
     enabled: ${AI_TUTOR_ENABLED:false}
     service-jwt-secret: ${AI_TUTOR_SERVICE_JWT_SECRET:}
@@ -81,6 +86,7 @@ oep:
       password: ${ADMIN_SEED_PASSWORD:Admin@12345}
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:}
     access-key: ${STORAGE_ACCESS_KEY:oep}
     secret-key: ${STORAGE_SECRET_KEY:oep_secret}
     bucket: ${STORAGE_BUCKET:oep-content}

@@ -97,6 +97,7 @@ export function LessonContent({
   docReadAt,
   readOnly,
   initialSeekSeconds,
+  subtitleContentId = null,
   onDocReadSuccess,
   onVideoController,
   onQuotaUpdate,
@@ -110,6 +111,7 @@ export function LessonContent({
   docReadAt?: string | null
   readOnly?: boolean
   initialSeekSeconds?: number | null
+  subtitleContentId?: string | null
   onDocReadSuccess?: (docReadAt: string) => void
   onVideoController?: (controller: VideoPlayerController | null) => void
   onQuotaUpdate?: (info: ArchivedQuotaInfo) => void
@@ -119,13 +121,25 @@ export function LessonContent({
   const maxSeenRef = useRef(0)
   const hosted = content.contentType !== 'TEXT' && content.contentType !== 'LINK'
   const ready = hosted && content.uploadStatus === 'AVAILABLE'
+  const isVideo = content.contentType === 'VIDEO' || Boolean(content.mimeType?.startsWith('video/'))
   const view = useViewUrl(content.id, ready)
+  const subtitle = useQuery({
+    enabled: Boolean(ready && isVideo && subtitleContentId && !view.data?.subtitleUrl),
+    queryKey: ['subtitle-vtt', subtitleContentId],
+    queryFn: () => apiClient.get<string>(`/api/lesson-contents/${subtitleContentId}/subtitle.vtt`, { responseType: 'text' }).then((r) => r.data),
+  })
+  const [blobSubtitleUrl, setBlobSubtitleUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!subtitle.data) { setBlobSubtitleUrl(null); return }
+    const objectUrl = URL.createObjectURL(new Blob([subtitle.data], { type: 'text/vtt' }))
+    setBlobSubtitleUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [subtitle.data])
 
   const handlePauseFallback = useCallback(() => {
     fallbackVideoRef.current?.pause()
   }, [])
 
-  const isVideo = content.contentType === 'VIDEO' || Boolean(content.mimeType?.startsWith('video/'))
   const url = view.data?.viewUrl
   const hlsPath = view.data?.hlsUrl ?? null
   const fallbackHeartbeat = useStreamHeartbeat({
@@ -198,7 +212,7 @@ export function LessonContent({
         {ytId ? (
           <YouTubePlayer videoId={ytId} onPercent={(p) => onVideoPercent(p, 'LINK')} />
         ) : (
-          <a href={content.externalUrl} target="_blank" rel="noreferrer noopener" className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400">
+          <a href={content.externalUrl} target="_blank" rel="noreferrer noopener" className="flex min-h-14 items-center gap-3 rounded-2xl border border-indigo-100 bg-[#faf9ff] p-4 transition hover:border-indigo-300">
             <Link2 size={18} className="text-slate-400" />
             <span className="flex-1 truncate text-sm text-blue-600">{content.externalUrl}</span>
             <ExternalLink size={14} className="text-slate-400" />
@@ -209,16 +223,16 @@ export function LessonContent({
   }
 
   if (!ready) {
-    return <p className="my-6 rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-400">{content.title ?? 'Tài liệu'} — nội dung đang được chuẩn bị...</p>
+    return <p className="my-6 rounded-2xl border border-dashed border-indigo-200 bg-[#faf9ff] p-4 text-sm text-slate-600">{content.title ?? 'Tài liệu'} — nội dung đang được chuẩn bị...</p>
   }
-  const subtitleUrl = view.data?.subtitleUrl ?? null
+  const subtitleUrl = view.data?.subtitleUrl ?? blobSubtitleUrl
   const watermarkText = view.data?.watermarkText ?? null
   const isPdf = content.contentType === 'PDF' || content.mimeType === 'application/pdf'
 
   return (
     <section className="my-6">
       {content.title && <h3 className="mb-2 font-semibold text-slate-900">{content.title}</h3>}
-      {view.isLoading && <p className="text-sm text-slate-400">Đang tải...</p>}
+      {view.isLoading && <p className="rounded-xl bg-[#f4f3ff] p-3 text-sm text-slate-600">Đang tải nội dung...</p>}
       {url && isVideo && hlsPath && (
         <HlsVideo
           hlsPath={hlsPath}
@@ -234,7 +248,7 @@ export function LessonContent({
         />
       )}
       {url && isVideo && !hlsPath && (
-        <div ref={containerRef} className="relative overflow-hidden rounded-lg border border-slate-200 bg-black">
+        <div ref={containerRef} className="relative overflow-hidden rounded-2xl border border-indigo-100 bg-black">
           <video
             ref={fallbackVideoRef}
             controls
@@ -302,16 +316,16 @@ export function LessonContent({
           )}
         </div>
       )}
-      {url && isPdf && <iframe src={url} title={content.title ?? 'PDF'} className="h-[70vh] w-full rounded-lg border border-slate-200" />}
+      {url && isPdf && <iframe src={url} title={content.title ?? 'PDF'} className="h-[70vh] w-full rounded-2xl border border-indigo-100 bg-white" />}
       {url && !isVideo && !isPdf && (
-        <a href={url} target="_blank" rel="noreferrer noopener" className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400">
+        <a href={url} target="_blank" rel="noreferrer noopener" className="flex min-h-14 items-center gap-3 rounded-2xl border border-indigo-100 bg-[#faf9ff] p-4 transition hover:border-indigo-300">
           <FileText size={18} className="text-slate-400" />
           <span className="flex-1 text-sm text-slate-800">{content.fileName ?? 'Tải tài liệu'}</span>
           <ExternalLink size={14} className="text-slate-400" />
         </a>
       )}
       {url && isPdf && (
-        <a href={url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:underline">
+        <a href={url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline">
           <ExternalLink size={12} /> Mở trong tab mới{content.fileName ? ` (${content.fileName})` : ''}
         </a>
       )}

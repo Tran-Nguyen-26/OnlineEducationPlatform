@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from oep_ai_tutor.db import database
+from oep_ai_tutor.chat_display import message_view
 from oep_ai_tutor.errors import AiTutorError
 from oep_ai_tutor.security import StudentAssertion, require_student_assertion
 
@@ -132,7 +133,7 @@ def list_messages(request: Request, conversationId: UUID,
     for message in messages:
         if message["role"] == "USER":
             message.pop("answer_status")
-        message["citations"] = by_message[message["id"]]
+        message.update(message_view(message, by_message[message["id"]]))
     return {"items": messages, "pagination": {
         "page": page, "page_size": page_size, "total": total,
         "has_next": page * page_size < total,

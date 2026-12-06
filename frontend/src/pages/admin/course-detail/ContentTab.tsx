@@ -353,9 +353,9 @@ export function ContentTab({ courseId }: { courseId: string }) {
   return (
     <div>
       <AiIndexStatusPanel courseId={courseId} />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-500">Cấu trúc: Chương (module) → Bài học (lesson) → Nội dung (video/tài liệu/văn bản).</p>
-        <div className="flex items-center gap-2">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm leading-6 text-slate-600">Cấu trúc: Chương (module) → Bài học (lesson) → Nội dung (video/tài liệu/văn bản).</p>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:shrink-0">
           <Button size="sm" variant="secondary" onClick={() => setImportOpen(true)}>
             <FolderUp size={16} /> Import thư mục / ZIP
           </Button>
@@ -365,9 +365,15 @@ export function ContentTab({ courseId }: { courseId: string }) {
         </div>
       </div>
 
-      {modulesQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
-      {orderedModules.length === 0 && !modulesQuery.isLoading && (
-        <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-400">
+      {modulesQuery.isLoading && <p role="status" className="surface p-6 text-sm text-slate-600">Đang tải nội dung khóa học...</p>}
+      {modulesQuery.isError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+          Không thể tải nội dung: {getApiErrorMessage(modulesQuery.error)}
+          <Button type="button" variant="secondary" size="sm" className="mt-3 flex" onClick={() => void modulesQuery.refetch()}>Thử lại</Button>
+        </div>
+      )}
+      {orderedModules.length === 0 && !modulesQuery.isLoading && !modulesQuery.isError && (
+        <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
           Chưa có chương nào. Bấm "Thêm chương" hoặc "Import thư mục / ZIP" để bắt đầu soạn nội dung.
         </p>
       )}

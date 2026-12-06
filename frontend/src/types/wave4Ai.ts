@@ -19,7 +19,7 @@ export interface AiCitation {
   end_seconds?: number | null
 }
 
-export type AiAnswerStatus = 'ANSWERED' | 'ABSTAINED' | 'FALLBACK'
+export type AiAnswerStatus = 'ANSWERED' | 'ABSTAINED' | 'FALLBACK' | 'RETRIEVED'
 
 export interface AiMessage {
   id: string

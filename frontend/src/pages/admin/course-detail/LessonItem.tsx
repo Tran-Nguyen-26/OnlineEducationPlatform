@@ -77,6 +77,9 @@ function validateUploadError(contentType: ContentType, file: File): string | nul
     if (file.size > PDF_MAX_BYTES) return 'Tệp Slide tối đa 20 MiB.'
   }
   if (contentType === 'FILE') {
+    if (extension === 'vtt' && file.size > MARKDOWN_JSON_MAX_BYTES) {
+      return 'Phụ đề VTT tối đa 5 MiB.'
+    }
     if ((extension === 'md' || extension === 'json') && file.size > MARKDOWN_JSON_MAX_BYTES) {
       return 'Tệp Markdown/JSON tối đa 5 MiB.'
     }
@@ -93,6 +96,8 @@ function uploadMimeType(contentType: ContentType, file: File): string {
   if (contentType === 'VIDEO' && extension === 'mp4') return 'video/mp4'
   if (contentType === 'FILE' && extension === 'md') return 'text/markdown'
   if (contentType === 'FILE' && extension === 'json') return 'application/json'
+  if ((contentType === 'FILE' || contentType === 'DOCUMENT') && extension === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  if (contentType === 'FILE' && extension === 'vtt') return 'text/vtt'
   return file.type || 'application/octet-stream'
 }
 

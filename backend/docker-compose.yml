@@ -1,18 +1,59 @@
 name: oep
+
+# Local full stack: docker compose up -d --build
+# Keep backend/.env for LMS database credentials and ai-tutor/.env.local for AI keys.
+x-db: &db
+  DB_URL: jdbc:postgresql://postgres:5432/${OEP_DEV_DB_NAME:-oep}
+  DB_USER: ${DB_USER:-oep}
+  DB_PASSWORD: ${DB_PASSWORD:-oep}
+  DB_REPLICA_URL: jdbc:postgresql://postgres:5432/${OEP_DEV_DB_NAME:-oep}
+  DB_REPLICA_USER: ${DB_USER:-oep}
+  DB_REPLICA_PASSWORD: ${DB_PASSWORD:-oep}
+
+x-rabbit: &rabbit
+  RABBIT_HOST: rabbitmq
+  RABBIT_PORT: "5672"
+  RABBIT_USER: oep
+  RABBIT_PASSWORD: oep
+
+x-storage: &storage
+  STORAGE_ENDPOINT: http://minio:9000
+  STORAGE_PUBLIC_ENDPOINT: http://host.docker.internal:9000
+  STORAGE_ACCESS_KEY: oep
+  STORAGE_SECRET_KEY: oep_secret
+  STORAGE_BUCKET: oep-content
+
+x-ai: &ai
+  build: {context: ../ai-tutor}
+  image: oep/ai-tutor:local
+  env_file: ../ai-tutor/.env.local
+  restart: unless-stopped
+  environment:
+    AI_TUTOR_DATABASE_URL: postgresql://oep_ai:oep_ai_local@ai-postgres:5432/oep_ai
+    AI_TUTOR_M2_BASE_URL: http://core-lms-service:8081
+    AI_TUTOR_RABBITMQ_URL: amqp://oep:oep@rabbitmq:5672/%2F
+    AI_TUTOR_STORAGE_ORIGIN: http://host.docker.internal:9000
+
 services:
   postgres:
     image: postgres:16.14
     environment:
-      POSTGRES_DB: oep
+      POSTGRES_DB: ${OEP_DEV_DB_NAME:-oep}
       POSTGRES_USER: oep
-      POSTGRES_PASSWORD: oep
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-oep}
     ports: ["${OEP_POSTGRES_HOST_PORT:-5432}:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/primary-init.sh:/docker-entrypoint-initdb.d/01-replication.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oep -d ${OEP_DEV_DB_NAME:-oep}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   postgres-replica:
     image: postgres:16.14
+    profiles: [replica]
     user: postgres
     entrypoint: ["bash", "/replica-entrypoint.sh"]
     ports:
@@ -21,12 +62,11 @@ services:
       - pgdata-replica:/var/lib/postgresql/data
       - ./docker/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
     depends_on:
-      - postgres
+      postgres: {condition: service_healthy}
 
   # Separate pgvector database for the private M7 service (local AI Tutor profile).
   ai-postgres:
     image: pgvector/pgvector:0.8.7-pg17
-    profiles: ["ai-tutor"]
     environment:
       POSTGRES_DB: oep_ai
       POSTGRES_USER: oep_ai
@@ -43,6 +83,11 @@ services:
   redis:
     image: redis:7
     ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   rabbitmq:
     image: rabbitmq:3-management
@@ -50,6 +95,11 @@ services:
       RABBITMQ_DEFAULT_USER: oep
       RABBITMQ_DEFAULT_PASS: oep
     ports: ["5673:5672", "15673:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
 
   # S3-compatible object storage standing in for GCP Cloud Storage (dev only, see CLAUDE.md).
   # lesson_contents (video/tài liệu) upload directly here via presigned PUT URL.
@@ -63,11 +113,132 @@ services:
     volumes:
       - minio_data:/data
 
+  ai-migrate:
+    <<: *ai
+    restart: "no"
+    command: ["python", "-m", "oep_ai_tutor.migrate"]
+    depends_on:
+      ai-postgres: {condition: service_healthy}
+
+  ai-tutor-api:
+    <<: *ai
+    command: ["uvicorn", "oep_ai_tutor.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      ai-migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  ai-index-consumer:
+    <<: *ai
+    command: ["python", "-m", "oep_ai_tutor.index_consumer"]
+    depends_on:
+      ai-migrate: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+
+  ai-index-worker:
+    <<: *ai
+    command: ["python", "-m", "oep_ai_tutor.index_worker"]
+    depends_on:
+      ai-migrate: {condition: service_completed_successfully}
+      core-lms-service: {condition: service_healthy}
+
+  core-lms-service:
+    build: {context: ., args: {MODULE: core-lms-service}}
+    env_file: ../ai-tutor/.env.local
+    environment:
+      <<: [*db, *rabbit, *storage]
+      SPRING_PROFILES_ACTIVE: dev,demo
+      OEP_DEMO_PASSWORD: ${OEP_DEMO_PASSWORD:-Demo@12345}
+      REDIS_HOST: redis
+      AI_TUTOR_ENABLED: "true"
+      AI_TUTOR_BASE_URL: http://ai-tutor-api:8000
+      OEP_JWT_KEY_DIR: /var/lib/oep/jwt
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
+      OTEL_SDK_DISABLED: "true"
+      MANAGEMENT_TRACING_ENABLED: "false"
+    volumes:
+      - jwt_keys:/var/lib/oep/jwt
+    ports: ["8081:8081"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      minio: {condition: service_started}
+      ai-tutor-api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 45s
+
+  assessment-service:
+    build: {context: ., args: {MODULE: assessment-service}}
+    environment:
+      <<: [*db, *rabbit, *storage]
+      SPRING_PROFILES_ACTIVE: dev
+      REDIS_HOST: redis
+      SPRING_DATA_REDIS_HOST: redis
+      JWK_SET_URI: http://core-lms-service:8081/.well-known/jwks.json
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
+      OTEL_SDK_DISABLED: "true"
+      MANAGEMENT_TRACING_ENABLED: "false"
+    ports: ["8082:8082"]
+    depends_on:
+      core-lms-service: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  worker-service:
+    build: {context: ., args: {MODULE: worker-service, INSTALL_FFMPEG: "true"}}
+    environment:
+      <<: [*db, *rabbit, *storage]
+      SPRING_PROFILES_ACTIVE: dev
+      REDIS_HOST: redis
+      SPRING_DATA_REDIS_HOST: redis
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
+      OTEL_SDK_DISABLED: "true"
+      MANAGEMENT_TRACING_ENABLED: "false"
+    ports: ["8083:8083"]
+    depends_on:
+      core-lms-service: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  api-gateway:
+    build: {context: ., args: {MODULE: api-gateway}}
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      CORE_LMS_URL: http://core-lms-service:8081
+      ASSESSMENT_URL: http://assessment-service:8082
+      JWK_SET_URI: http://core-lms-service:8081/.well-known/jwks.json
+      REDIS_HOST: redis
+      JAVA_TOOL_OPTIONS: -Duser.timezone=UTC -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
+      OTEL_SDK_DISABLED: "true"
+      MANAGEMENT_TRACING_ENABLED: "false"
+    ports: ["8080:8080"]
+    depends_on:
+      core-lms-service: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  frontend:
+    build:
+      context: ../frontend
+      args: {VITE_API_BASE_URL: ""}
+    environment:
+      GATEWAY_URL: http://api-gateway:8080
+      STORAGE_PUBLIC_ORIGIN: http://host.docker.internal:9000
+    ports: ["5173:80"]
+    depends_on:
+      api-gateway: {condition: service_started}
+
   # ---- Observability (docker compose --profile observability up) -------------------------------------------
   prometheus:
     image: prom/prometheus:v2.54.1
     profiles: ["observability"]
-    network_mode: host            # scrapes the services running on the host (localhost:8080-8083)
+    ports: ["9090:9090"]
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -75,7 +246,7 @@ services:
   grafana:
     image: grafana/grafana:11.2.0
     profiles: ["observability"]
-    network_mode: host            # UI on :3000 (admin/admin)
+    ports: ["3000:3000"]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: admin
     volumes:
@@ -99,3 +270,4 @@ volumes:
   pgdata-replica:
   ai_pgdata:
   minio_data:
+  jwt_keys:

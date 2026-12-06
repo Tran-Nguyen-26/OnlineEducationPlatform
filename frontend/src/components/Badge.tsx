@@ -47,7 +47,7 @@ const LABELS: Record<string, string> = {
   PENDING_VERIFICATION: 'Chờ xác thực', DORMANT: 'Ngủ đông', CANCELLED: 'Đã hủy', APPROVED: 'Đã phê duyệt',
   OPEN: 'Đang chờ xử lý', IN_REVIEW: 'Đang xem xét', RESOLVED: 'Đã xử lý', DISMISSED: 'Đã bỏ qua',
   ACCEPTED: 'Được chấp nhận', REJECTED: 'Không chấp nhận',
-  ACTIVE: 'Đang hoạt động', PUBLISHED: 'Công khai', DRAFT: 'Lưu nháp', ARCHIVED: 'Lưu trữ', DISABLED: 'Vô hiệu hóa',
+  ACTIVE: 'Đang hoạt động', PUBLISHED: 'Công khai', DRAFT: 'Lưu nháp', ARCHIVED: 'Lưu trữ', DISABLED: 'Tạm ngưng',
   ARCHIVED_STATIC: 'Lưu trữ (chỉ đọc)',
   COMPLETED: 'Hoàn thành', WITHDRAWN: 'Đã rút', REMOVED: 'Đã loại', WAITLISTED: 'Danh sách chờ',
   PAID: 'Đã đóng đủ', PARTIAL: 'Đóng một phần', UNPAID: 'Chưa đóng',

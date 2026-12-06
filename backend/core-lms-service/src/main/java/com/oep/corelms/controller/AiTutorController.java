@@ -134,7 +134,8 @@ public class AiTutorController {
                 conversationId, key, parsed.message(), parsed.lessonId(), parsed.videoTimestampSeconds());
     }
 
-    @PostMapping("/conversations/{conversationId}/messages/stream")
+    @PostMapping(value = "/conversations/{conversationId}/messages/stream",
+            produces = "text/event-stream")
     public ResponseEntity<StreamingResponseBody> stream(@AuthenticationPrincipal Jwt jwt,
                                                         @PathVariable UUID courseId,
                                                         @PathVariable UUID conversationId,
@@ -143,6 +144,10 @@ public class AiTutorController {
                                                         @RequestBody JsonNode body) {
         ParsedSendPayload parsed = parseSendPayload(body);
         UUID key = (idempotencyKey == null || idempotencyKey.isBlank()) ? null : parseIdempotencyUuidV4(idempotencyKey);
+        if (parsed.lessonId() == null && parsed.videoTimestampSeconds() == null) {
+            return proxy.streamMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
+                    conversationId, key, parsed.message());
+        }
         return proxy.streamMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
                 conversationId, key, parsed.message(), parsed.lessonId(), parsed.videoTimestampSeconds());
     }

@@ -60,7 +60,7 @@ def receive(channel, method, properties, body: bytes, database_url: str) -> None
     try:
         event = parse_event(body, properties.message_id, properties.content_type)
     except (ValueError, UnicodeError) as exc:
-        LOG.warning("Rejecting malformed AI index event: %s", exc)
+        LOG.warning("Rejecting malformed AI index event: type=%s", type(exc).__name__)
         channel.basic_reject(delivery_tag=method.delivery_tag, requeue=False)
         return
     try:
@@ -118,7 +118,8 @@ def main() -> None:
         except KeyboardInterrupt:
             return
         except (pika.exceptions.AMQPError, psycopg.Error, OSError) as exc:
-            LOG.warning("AI index intake disconnected; reconnecting in %s seconds: %s", delay, exc)
+            LOG.warning("AI index intake disconnected; reconnecting in %s seconds: type=%s",
+                        delay, type(exc).__name__)
             time.sleep(delay)
             delay = min(delay * 2, 30)
 

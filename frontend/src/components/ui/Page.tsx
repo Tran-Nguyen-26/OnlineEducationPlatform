@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType, KeyboardEvent, ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 
 /** Page title row used by admin/teacher pages: title + optional subtitle on the left, actions on the right. */
@@ -43,23 +43,46 @@ export function StatCard({ label, value, icon: Icon, tone = 'indigo', hint }: {
 }
 
 /** Segmented tab bar (scrolls horizontally on narrow screens). Purely presentational: parent owns the active key. */
-export function TabBar<K extends string>({ tabs, active, onChange, className }: {
+export function TabBar<K extends string>({ tabs, active, onChange, className, label = 'Các mục', idPrefix, panelId }: {
   tabs: readonly { key: K; label: string }[]
   active: K
   onChange: (key: K) => void
   className?: string
+  label?: string
+  idPrefix?: string
+  panelId?: string
 }) {
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number
+    switch (event.key) {
+      case 'ArrowRight': nextIndex = (index + 1) % tabs.length; break
+      case 'ArrowLeft': nextIndex = (index - 1 + tabs.length) % tabs.length; break
+      case 'Home': nextIndex = 0; break
+      case 'End': nextIndex = tabs.length - 1; break
+      default: return
+    }
+    event.preventDefault()
+    onChange(tabs[nextIndex].key)
+    const nextButton = event.currentTarget.parentElement?.children.item(nextIndex) as HTMLButtonElement | null
+    nextButton?.focus()
+  }
+
   return (
-    <div className={cn('scroll-thin mb-6 flex gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-1', className)} role="tablist">
-      {tabs.map((t) => (
+    <div className={cn('scroll-thin mb-6 flex gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-1', className)} role="tablist" aria-label={label}>
+      {tabs.map((t, index) => (
         <button
           key={t.key}
+          id={idPrefix ? `${idPrefix}-tab-${t.key}` : undefined}
+          type="button"
           role="tab"
           aria-selected={active === t.key}
+          aria-controls={panelId}
+          tabIndex={active === t.key ? 0 : -1}
           onClick={() => onChange(t.key)}
+          onKeyDown={(event) => handleKeyDown(event, index)}
           className={cn(
-            'shrink-0 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition',
-            active === t.key ? 'bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800',
+            'shrink-0 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500',
+            active === t.key ? 'bg-white text-indigo-800 shadow-sm ring-1 ring-indigo-200' : 'text-slate-600 hover:bg-white/70 hover:text-slate-900',
           )}
         >
           {t.label}

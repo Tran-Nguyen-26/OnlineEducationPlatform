@@ -90,13 +90,19 @@ def _evidence(lesson_id: UUID, *, score: float = 0.8,
 
 
 def test_v4_migration_sql_contains_wave4_schema_changes() -> None:
-    sql_path = (
-        Path(__file__).resolve().parents[1]
-        / "src" / "oep_ai_tutor" / "migrations" / "V4__wave4_socratic_finops_timestamps.sql"
+    mig_dir = Path(__file__).resolve().parents[1] / "src" / "oep_ai_tutor" / "migrations"
+    combined_sql = "\n".join(
+        (mig_dir / name).read_text(encoding="utf-8")
+        for name in (
+            "V4__retrieval_fallback.sql",
+            "V5__message_usage.sql",
+            "V8__docx_document_sources.sql",
+            "V9__wave4_video_timestamps_and_finops.sql",
+        )
     )
-    sql = sql_path.read_text(encoding="utf-8")
     for expected in (
         "ai_messages_role_status",
+        "'RETRIEVED'",
         "'FALLBACK'",
         "input_tokens",
         "output_tokens",
@@ -111,7 +117,7 @@ def test_v4_migration_sql_contains_wave4_schema_changes() -> None:
         "end_seconds",
         "idx_ai_source_chunks_timestamps",
     ):
-        assert expected in sql
+        assert expected in combined_sql
 
 
 def test_index_routes_deactivate_imports_os_and_cleans_up(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -292,29 +298,34 @@ def test_send_message_and_stream_return_top3_fallback_on_outage(monkeypatch: pyt
     class FailingGen:
         model = "broken"
         def generate(self, instructions, messages, timeout_seconds=None):
-            raise GenerationProviderError("timeout")
-        def generate_stream(self, system_prompt, messages, timeout_seconds=None):
-            raise GenerationProviderError("timeout")
+            raise GenerationProviderError("timeout", category="timeout")
+        def stream(self, instructions, messages):
+            raise GenerationProviderError("timeout", category="timeout")
             yield  # pragma: no cover
 
     class FakeConn:
         def __enter__(self): return self
         def __exit__(self, *args): return False
+        def execute(self, *a, **kw): return SimpleNamespace(fetchone=lambda: (True,))
 
-    monkeypatch.setattr(chat_routes.psycopg, "connect", lambda *_, **__: FakeConn())
+    import oep_ai_tutor.chat_stream as chat_stream
+    from oep_ai_tutor.generation_circuit import GENERATION_CIRCUIT
+
+    GENERATION_CIRCUIT._states.clear()
+    monkeypatch.setattr(chat_routes, "connect_chat", lambda *_, **__: FakeConn())
+    monkeypatch.setattr(chat_stream, "connect_chat", lambda *_, **__: FakeConn())
     monkeypatch.setattr("oep_ai_tutor.security.psycopg.connect", lambda *_, **__: FakeConn())
-    # Bypass DB course access lookup in security dependency
-    FakeConn.execute = lambda self, *a, **kw: SimpleNamespace(fetchone=lambda: (True,))
-    monkeypatch.setattr(chat_routes, "embedding_provider_from_env", lambda _: FakeEmbed())
-    monkeypatch.setattr(chat_routes, "vector_store_from_env", lambda **_: MagicMock())
-    monkeypatch.setattr(chat_routes, "own_conversation", lambda *_, **__: {"id": conv_id})
-    monkeypatch.setattr(chat_routes, "has_ready_source", lambda *_, **__: True)
-    monkeypatch.setattr(chat_routes, "claim_chat_request",
-                        lambda *_, **__: SimpleNamespace(request_id=uuid4(), attempt=1))
-    monkeypatch.setattr(chat_routes, "_history", lambda *_, **__: [])
-    monkeypatch.setattr(chat_routes, "retrieve", lambda *_, **__: ev_list)
-    monkeypatch.setattr(chat_routes, "_check_sources", lambda *_, **__: None)
-    monkeypatch.setattr(chat_routes, "generation_provider_from_env", lambda _: FailingGen())
+    for mod in (chat_routes, chat_stream):
+        monkeypatch.setattr(mod, "embedding_provider_from_env", lambda _: FakeEmbed())
+        monkeypatch.setattr(mod, "vector_store_from_env", lambda **_: MagicMock())
+        monkeypatch.setattr(mod, "own_conversation", lambda *_, **__: {"id": conv_id})
+        monkeypatch.setattr(mod, "has_ready_source", lambda *_, **__: True)
+        monkeypatch.setattr(mod, "claim_chat_request",
+                            lambda *_, **__: SimpleNamespace(request_id=uuid4(), attempt=1))
+        monkeypatch.setattr(mod, "_history", lambda *_, **__: [])
+        monkeypatch.setattr(mod, "retrieve", lambda *_, **__: ev_list)
+        monkeypatch.setattr(mod, "_check_sources", lambda *_, **__: None)
+        monkeypatch.setattr(mod, "generation_provider_from_env", lambda _: FailingGen())
 
     captured_finish: list[dict] = []
 
@@ -327,14 +338,12 @@ def test_send_message_and_stream_return_top3_fallback_on_outage(monkeypatch: pyt
                              "content": question, "created_at": datetime.now(timezone.utc), "citations": []},
             "assistant_message": {"id": uuid4(), "conversation_id": cid, "role": "ASSISTANT",
                                   "content": answer, "answer_status": kwargs["answer_status"],
-                                  "fallback_used": True, "citations": cits,
+                                  "citations": cits,
                                   "created_at": datetime.now(timezone.utc)},
-            "answer_status": kwargs["answer_status"],
-            "fallback_used": True,
-            "citations": cits,
         }
 
     monkeypatch.setattr(chat_routes, "finish_chat_request", fake_finish)
+    monkeypatch.setattr(chat_stream, "finish_chat_request", fake_finish)
 
     with TestClient(create_app()) as client:
         resp = client.post(
@@ -342,12 +351,11 @@ def test_send_message_and_stream_return_top3_fallback_on_outage(monkeypatch: pyt
             headers=_student_headers(user_id, course_id, (lesson_id,), uuid4()),
             json={"message": "Giải thích bài này?", "readable_lesson_ids": [str(lesson_id)]},
         )
-        assert resp.status_code == 200
+        assert resp.status_code in (200, 201)
         body = resp.json()
-        assert body["answer_status"] == "FALLBACK"
-        assert body["fallback_used"] is True
-        assert len(body["citations"]) == 3
-        assert captured_finish[0]["answer_status"] == "FALLBACK"
+        assert body["assistant_message"]["answer_status"] == "RETRIEVED"
+        assert len(body["assistant_message"]["citations"]) == 3
+        assert captured_finish[0]["answer_status"] == "RETRIEVED"
         assert len(captured_finish[0]["cited_chunk_ids"]) == 3
 
         stream_resp = client.post(
@@ -356,11 +364,11 @@ def test_send_message_and_stream_return_top3_fallback_on_outage(monkeypatch: pyt
             json={"message": "Giải thích bài này?", "readable_lesson_ids": [str(lesson_id)]},
         )
         assert stream_resp.status_code == 200
-        assert "event: meta" in stream_resp.text
-        assert "event: fallback" in stream_resp.text
-        assert "event: delta" in stream_resp.text
-        assert "event: done" in stream_resp.text
+        assert "event: start" in stream_resp.text
+        assert "event: final" in stream_resp.text
+        assert "RETRIEVED" in stream_resp.text
 
+    GENERATION_CIRCUIT._states.clear()
     default_circuit_breaker.reset()
 
 

@@ -3,7 +3,7 @@ export type AccountStatus = 'PENDING_VERIFICATION' | 'ACTIVE' | 'DORMANT' | 'DIS
 export type CourseLifecycleStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | 'DISABLED'
 export type LearningMode = 'FREE_NAVIGATION' | 'SEQUENTIAL'
 export type BloomLevel = 'REMEMBER' | 'UNDERSTAND' | 'APPLY'
-export type QuizType = 'PRE_TEST' | 'POST_TEST' | 'MINI_QUIZ' | 'MASS_EXAM'
+export type QuizType = 'LEGACY' | 'PRE_TEST' | 'POST_TEST' | 'MINI_QUIZ' | 'MASS_EXAM'
 export type InviteCodeType = 'ENROLLMENT' | 'EXTENSION'
 export type ContentFlagTargetType = 'LESSON' | 'LESSON_CONTENT' | 'QUIZ' | 'ASSIGNMENT' | 'RUBRIC'
 export type ContentFlagCategory = 'CONTENT_ERROR' | 'RUBRIC_ISSUE' | 'BROKEN_MEDIA' | 'OTHER'
@@ -304,6 +304,7 @@ export interface QuizResponse {
   courseId: string
   lessonId: string | null
   title: string
+  quizType: QuizType
   description: string | null
   timeLimitSeconds: number | null
   deadline: string | null
@@ -316,7 +317,6 @@ export interface QuizResponse {
   locked: boolean
   questionCount: number
   randomQuestionCount: number | null
-  quizType?: QuizType
   weightPercent?: number | null
   startTime?: string | null
   endTime?: string | null

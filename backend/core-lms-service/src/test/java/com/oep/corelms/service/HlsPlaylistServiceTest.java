@@ -43,7 +43,7 @@ class HlsPlaylistServiceTest {
     @Test
     void variantPlaylistSegmentsBecomePresignedUrls() {
         when(storage.readText("hls/abc/v0/index.m3u8")).thenReturn("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nseg_0000.ts\n#EXT-X-ENDLIST\n");
-        when(storage.presignView(anyString())).thenAnswer(i -> "https://s3/" + i.getArgument(0) + "?sig=1");
+        when(storage.mediaViewUrl(anyString())).thenAnswer(i -> "https://s3/" + i.getArgument(0) + "?sig=1");
         String out = service.variant(ready, "v0");
         assertTrue(out.contains("https://s3/hls/abc/v0/seg_0000.ts?sig=1"));
         assertTrue(out.contains("#EXT-X-ENDLIST"));

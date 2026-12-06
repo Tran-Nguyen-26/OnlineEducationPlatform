@@ -116,6 +116,10 @@ services:
       ADMIN_SEED_EMAIL: ${ADMIN_SEED_EMAIL}
       ADMIN_SEED_PASSWORD: ${ADMIN_SEED_PASSWORD}
       STORAGE_AUTO_CREATE_BUCKET: "true"
+      # Optional CDN for video segments and lesson files (CloudFront signed URLs). Empty = S3 presigned URLs, as before.
+      CDN_BASE_URL: ${CDN_BASE_URL:-}
+      CDN_KEY_PAIR_ID: ${CDN_KEY_PAIR_ID:-}
+      CDN_PRIVATE_KEY_B64: ${CDN_PRIVATE_KEY_B64:-}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Dsun.net.inetaddr.ttl=10 -Dsun.net.inetaddr.negative.ttl=1
     secrets: [jwt_private]
     healthcheck: *healthcheck-java

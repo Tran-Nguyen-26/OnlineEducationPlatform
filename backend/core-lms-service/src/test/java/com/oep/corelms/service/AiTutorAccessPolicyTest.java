@@ -8,6 +8,7 @@ import com.oep.coremodel.entity.enrollment.Enrollment;
 import com.oep.coremodel.enums.CourseLifecycleStatus;
 import com.oep.coremodel.enums.EnrollmentStatus;
 import com.oep.coremodel.enums.QuizAttemptStatus;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,8 +81,8 @@ class AiTutorAccessPolicyTest {
         course.setStartAt(Instant.now().plus(1, ChronoUnit.DAYS));
         when(enrollments.findByCourseIdAndStudentId(courseId, studentId)).thenReturn(Optional.of(enrollment));
         assertError(ErrorCode.COURSE_NOT_OPEN, () -> policy.requireCourseAccess(studentId, "STUDENT", courseId));
-        verify(attempts, never()).existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
-                enrollmentId, courseId, QuizAttemptStatus.IN_PROGRESS);
+        verify(attempts, never()).existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ);
     }
 
     @Test
@@ -93,8 +94,8 @@ class AiTutorAccessPolicyTest {
             enrollment.setStatus(status);
             assertError(ErrorCode.NOT_ENROLLED, () -> policy.requireCourseAccess(studentId, "STUDENT", courseId));
         }
-        verify(attempts, never()).existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
-                enrollmentId, courseId, QuizAttemptStatus.IN_PROGRESS);
+        verify(attempts, never()).existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ);
     }
 
     @Test
@@ -105,10 +106,10 @@ class AiTutorAccessPolicyTest {
     }
 
     @Test
-    void blocksAnActiveQuizInTheSameCourse() {
+    void blocksAnActiveQuizAcrossCourses() {
         when(enrollments.findByCourseIdAndStudentId(courseId, studentId)).thenReturn(Optional.of(enrollment));
-        when(attempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
-                enrollmentId, courseId, QuizAttemptStatus.IN_PROGRESS)).thenReturn(true);
+        when(attempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ)).thenReturn(true);
         assertError(ErrorCode.QUIZ_LOCKED, () -> policy.requireCourseAccess(studentId, "STUDENT", courseId));
     }
 
@@ -116,8 +117,8 @@ class AiTutorAccessPolicyTest {
     void permitsActiveStudentWithoutAnActiveQuiz() {
         when(enrollments.findByCourseIdAndStudentId(courseId, studentId)).thenReturn(Optional.of(enrollment));
         assertSame(enrollment, policy.requireCourseAccess(studentId, "STUDENT", courseId));
-        verify(attempts).existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
-                enrollmentId, courseId, QuizAttemptStatus.IN_PROGRESS);
+        verify(attempts).existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ);
     }
 
     @Test
@@ -132,8 +133,8 @@ class AiTutorAccessPolicyTest {
         assertEquals(studentId, scope.userId());
         assertEquals(courseId, scope.courseId());
         assertEquals(List.of(readableLesson), scope.lessonIds());
-        verify(attempts).existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
-                enrollmentId, courseId, QuizAttemptStatus.IN_PROGRESS);
+        verify(attempts).existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ);
     }
 
     private static void assertError(ErrorCode code, Runnable action) {

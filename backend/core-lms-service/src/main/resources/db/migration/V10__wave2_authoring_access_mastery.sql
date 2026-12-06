@@ -25,8 +25,10 @@ ALTER TABLE lesson_contents ADD COLUMN IF NOT EXISTS learning_outcome_id uuid RE
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS learning_outcome_id uuid REFERENCES learning_outcomes(id) ON DELETE SET NULL;
 ALTER TABLE questions ADD COLUMN IF NOT EXISTS bloom_level varchar(20);
 
--- 4. Assessments: quiz type & weighted grading
+-- 4. Assessments: quiz type & weighted grading (V8__quiz_type already created quiz_type with LEGACY default)
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS quiz_type varchar(30) NOT NULL DEFAULT 'POST_TEST';
+ALTER TABLE quizzes ALTER COLUMN quiz_type SET DEFAULT 'POST_TEST';
+UPDATE quizzes SET quiz_type = 'POST_TEST' WHERE quiz_type = 'LEGACY';
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS weight_percent numeric(5,2);
 ALTER TABLE assignments ADD COLUMN IF NOT EXISTS weight_percent numeric(5,2);
 

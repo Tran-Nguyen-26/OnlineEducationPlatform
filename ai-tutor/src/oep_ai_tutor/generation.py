@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
 import re
@@ -10,9 +10,17 @@ from typing import Iterator, Literal, Protocol
 
 import httpx
 
+from oep_ai_tutor.provider_http import DeadlineClient, provider_post
+
 
 class GenerationProviderError(RuntimeError):
     """A provider did not return a complete, usable answer."""
+
+    def __init__(self, message: str, *, category: str = "invalid_response",
+                 upstream_status: int | None = None):
+        super().__init__(message)
+        self.category = category
+        self.upstream_status = upstream_status
 
 
 @dataclass(frozen=True)
@@ -59,6 +67,8 @@ class GenerationProvider(Protocol):
         timeout_seconds: float | None = None,
     ) -> Iterator[GenerationStreamChunk]: ...
 
+    def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]: ...
+
 
 def _usage(value: object) -> int | None:
     if value is None:
@@ -77,12 +87,36 @@ def _validate_prompt(instructions: str, messages: list[GenerationMessage]) -> No
         raise ValueError("Last generation message must be from the user")
 
 
+def _stream_events(response: httpx.Response) -> Iterator[dict | str]:
+    """Parse provider data-only SSE frames, including a final unterminated frame."""
+    data: list[str] = []
+    size = 0
+    for line in response.iter_lines():
+        if not line:
+            if data:
+                raw = "\n".join(data)
+                yield "[DONE]" if raw == "[DONE]" else json.loads(raw)
+                data, size = [], 0
+            continue
+        if line.startswith("data:"):
+            part = line[5:].lstrip()
+            size += len(part)
+            if size > 1_000_000:
+                raise GenerationProviderError("Generation stream frame is too large")
+            data.append(part)
+    if data:
+        raw = "\n".join(data)
+        yield "[DONE]" if raw == "[DONE]" else json.loads(raw)
+
+
 @dataclass
 class _HttpGenerationProvider:
     model: str
     api_key: str
     client: httpx.Client
     max_output_tokens: int = 1024
+    session_hash: str | None = None
+    stream_usage: tuple[int | None, int | None] | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         if not self.model or not self.api_key or self.max_output_tokens <= 0:
@@ -91,22 +125,110 @@ class _HttpGenerationProvider:
     def _post(self, url: str, body: dict, *, headers: dict[str, str],
               timeout_seconds: float | None = None) -> dict:
         try:
-            kwargs: dict = {"json": body, "headers": headers}
             if timeout_seconds is not None:
-                kwargs["timeout"] = timeout_seconds
-            response = self.client.post(url, **kwargs)
+                response = self.client.post(url, json=body, headers=headers, timeout=timeout_seconds)
+            else:
+                response = provider_post(self.client, url, body=body, headers=headers)
             response.raise_for_status()
             payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise GenerationProviderError("Generation provider unavailable or returned invalid JSON") from exc
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            category = ("rate_limited" if status == 429 else
+                        "authentication" if status in (401, 403) else
+                        "upstream_error" if status >= 500 else "rejected")
+            raise GenerationProviderError(
+                "Generation provider unavailable", category=category,
+                upstream_status=status) from exc
+        except httpx.TimeoutException as exc:
+            raise GenerationProviderError(
+                "Generation provider unavailable", category="timeout") from exc
+        except httpx.HTTPError as exc:
+            raise GenerationProviderError(
+                "Generation provider unavailable", category="network") from exc
+        except ValueError as exc:
+            raise GenerationProviderError(
+                "Generation provider returned invalid JSON", category="invalid_response") from exc
         if not isinstance(payload, dict):
             raise GenerationProviderError("Malformed generation response")
         return payload
+
+    def _stream(self, url: str, body: dict, *, headers: dict[str, str]) -> Iterator[dict | str]:
+        try:
+            with self.client.stream("POST", url, json=body, headers=headers) as response:
+                response.raise_for_status()
+                for event in _stream_events(response):
+                    if isinstance(self.client, DeadlineClient):
+                        self.client.remaining()
+                    yield event
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            category = ("rate_limited" if status == 429 else
+                        "authentication" if status in (401, 403) else
+                        "upstream_error" if status >= 500 else "rejected")
+            raise GenerationProviderError(
+                "Generation provider unavailable", category=category,
+                upstream_status=status) from exc
+        except httpx.TimeoutException as exc:
+            raise GenerationProviderError(
+                "Generation provider unavailable", category="timeout") from exc
+        except httpx.HTTPError as exc:
+            raise GenerationProviderError(
+                "Generation provider unavailable", category="network") from exc
+        except (ValueError, UnicodeError) as exc:
+            raise GenerationProviderError("Malformed generation stream") from exc
 
 
 class _ChatCompletionProvider(_HttpGenerationProvider):
     endpoint: str
     instruction_role: str
+    session_field: str = "user"
+
+    def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]:
+        _validate_prompt(instructions, messages)
+        self.stream_usage = None
+        body = {"model": self.model, "stream": True,
+                "max_completion_tokens": self.max_output_tokens,
+                "messages": [{"role": self.instruction_role, "content": instructions}]
+                + [{"role": item.role, "content": item.content} for item in messages]}
+        if isinstance(self, OpenAIGenerationProvider):
+            body["stream_options"] = {"include_usage": True}
+        if self.session_hash:
+            body[self.session_field] = self.session_hash
+        text_seen = False
+        stopped = False
+        done = False
+        for event in self._stream(self.endpoint, body,
+                                  headers={"Authorization": f"Bearer {self.api_key}"}):
+            if event == "[DONE]":
+                done = True
+                break
+            if isinstance(event, dict) and event.get("choices") == []:
+                usage = event.get("usage")
+                if not isinstance(usage, dict) or not stopped:
+                    raise GenerationProviderError("Malformed generation stream")
+                self.stream_usage = (_usage(usage.get("prompt_tokens")),
+                                     _usage(usage.get("completion_tokens")))
+                continue
+            if not isinstance(event, dict) or not isinstance(event.get("choices"), list) or len(event["choices"]) != 1:
+                raise GenerationProviderError("Malformed generation stream")
+            choice = event["choices"][0]
+            if not isinstance(choice, dict):
+                raise GenerationProviderError("Malformed generation stream")
+            finish = choice.get("finish_reason")
+            if finish is not None:
+                if finish != "stop":
+                    raise GenerationProviderError("Generation did not produce a complete answer")
+                stopped = True
+            delta = choice.get("delta")
+            content = delta.get("content") if isinstance(delta, dict) else None
+            if content is not None:
+                if not isinstance(content, str):
+                    raise GenerationProviderError("Malformed generation stream")
+                if content:
+                    text_seen = True
+                    yield content
+        if not (text_seen and stopped and done):
+            raise GenerationProviderError("Generation did not produce a complete answer")
 
     def _request_body(self, instructions: str, messages: list[GenerationMessage], *, stream: bool) -> dict:
         body: dict = {
@@ -129,7 +251,10 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
         _validate_prompt(instructions, messages)
         payload = self._post(
             self.endpoint,
-            self._request_body(instructions, messages, stream=False),
+            {"model": self.model, "stream": False, "max_completion_tokens": self.max_output_tokens,
+             **({self.session_field: self.session_hash} if self.session_hash else {}),
+             "messages": [{"role": self.instruction_role, "content": instructions}]
+             + [{"role": message.role, "content": message.content} for message in messages]},
             headers={"Authorization": f"Bearer {self.api_key}"},
             timeout_seconds=timeout_seconds,
         )
@@ -225,6 +350,7 @@ class GroqGenerationProvider(_ChatCompletionProvider):
 class OpenAIGenerationProvider(_ChatCompletionProvider):
     endpoint = "https://api.openai.com/v1/chat/completions"
     instruction_role = "developer"
+    session_field = "safety_identifier"
 
 
 class GeminiGenerationProvider(_HttpGenerationProvider):
@@ -245,6 +371,52 @@ class GeminiGenerationProvider(_HttpGenerationProvider):
             ],
             "generationConfig": {"maxOutputTokens": self.max_output_tokens},
         }
+
+    def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]:
+        _validate_prompt(instructions, messages)
+        self.stream_usage = None
+        body = self._request_body(instructions, messages)
+        text_seen = False
+        stopped = False
+        for event in self._stream(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:streamGenerateContent?alt=sse",
+            body, headers={"x-goog-api-key": self.api_key},
+        ):
+            if not isinstance(event, dict):
+                raise GenerationProviderError("Malformed generation stream")
+            usage = event.get("usageMetadata")
+            if usage is not None:
+                if not isinstance(usage, dict):
+                    raise GenerationProviderError("Invalid provider usage")
+                self.stream_usage = (_usage(usage.get("promptTokenCount")),
+                                     _usage(usage.get("candidatesTokenCount")))
+            if event.get("candidates") in (None, []):
+                if usage is not None and stopped:
+                    continue
+                raise GenerationProviderError("Malformed generation stream")
+            if not isinstance(event.get("candidates"), list) or len(event["candidates"]) != 1:
+                raise GenerationProviderError("Malformed generation stream")
+            candidate = event["candidates"][0]
+            if not isinstance(candidate, dict):
+                raise GenerationProviderError("Malformed generation stream")
+            finish = candidate.get("finishReason")
+            if finish is not None:
+                if finish != "STOP":
+                    raise GenerationProviderError("Generation did not produce a complete answer")
+                stopped = True
+            content = candidate.get("content")
+            parts = content.get("parts", []) if isinstance(content, dict) else []
+            if not isinstance(parts, list) or any(
+                not isinstance(part, dict) or not isinstance(part.get("text"), str)
+                for part in parts
+            ):
+                raise GenerationProviderError("Malformed generation stream")
+            delta = "".join(part["text"] for part in parts)
+            if delta:
+                text_seen = True
+                yield delta
+        if not (text_seen and stopped):
+            raise GenerationProviderError("Generation did not produce a complete answer")
 
     def generate(
         self,

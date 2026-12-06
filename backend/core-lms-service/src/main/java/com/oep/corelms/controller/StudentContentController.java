@@ -6,6 +6,7 @@ import com.oep.corelms.service.StudentCourseContentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +27,15 @@ public class StudentContentController {
     @GetMapping("/api/lesson-contents/{contentId}/view-url")
     public ViewUrlResponse viewUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contentId) {
         return contentService.getContentViewUrl(contentId, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("role"));
+    }
+
+    @GetMapping(value = "/api/lesson-contents/{contentId}/subtitle.vtt", produces = "text/vtt")
+    public ResponseEntity<String> subtitle(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contentId) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("text/vtt; charset=UTF-8"))
+                .header("Cache-Control", "private, no-store")
+                .body(contentService.getSubtitleVtt(contentId, UUID.fromString(jwt.getSubject()),
+                        jwt.getClaimAsString("role")));
     }
 
     @PatchMapping("/api/lessons/{lessonId}/progress")

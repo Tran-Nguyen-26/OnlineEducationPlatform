@@ -174,7 +174,7 @@ class PineconeStore:
 
     def health(self) -> bool:
         try:
-            with psycopg.connect(self.dsn) as connection:
+            with psycopg.connect(self.dsn, connect_timeout=2) as connection:
                 connection.execute("SELECT 1").fetchone()
             response = self.client.post(
                 self.host + "/describe_index_stats", json={}, headers=self.headers)

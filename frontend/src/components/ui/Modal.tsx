@@ -3,9 +3,11 @@ import { X } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import { useFocusTrap } from '../../lib/useFocusTrap'
 
-type ModalSize = 'md' | 'lg' | 'xl' | '2xl'
+type ModalSize = 'default' | 'wide' | 'md' | 'lg' | 'xl' | '2xl'
 
 const SIZE_CLASS: Record<ModalSize, string> = {
+  default: 'max-w-lg',
+  wide: 'max-w-3xl',
   md: 'max-w-md',
   lg: 'max-w-lg',
   xl: 'max-w-xl',
@@ -20,7 +22,7 @@ interface ModalProps {
   size?: ModalSize
 }
 
-export function Modal({ title, open, onClose, children, size = 'lg' }: ModalProps) {
+export function Modal({ title, open, onClose, children, size = 'default' }: ModalProps) {
   const headingId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -42,7 +44,7 @@ export function Modal({ title, open, onClose, children, size = 'lg' }: ModalProp
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={cn('w-full animate-pop rounded-2xl bg-white p-6 shadow-depth ring-1 ring-slate-200/70 outline-none', SIZE_CLASS[size])}
+        className={cn('max-h-[calc(100dvh-2rem)] w-full overflow-y-auto animate-pop rounded-2xl bg-white p-5 shadow-depth ring-1 ring-slate-200/70 outline-none sm:p-6', SIZE_CLASS[size])}
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 id={headingId} className="text-lg font-semibold text-slate-900">{title}</h2>

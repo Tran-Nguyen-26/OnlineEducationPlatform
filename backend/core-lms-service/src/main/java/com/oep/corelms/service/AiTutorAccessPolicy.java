@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 import java.util.List;
 
-/** Authoritative student/course/quiz guard for every future public M7 request. */
+/** Authoritative student/course/quiz guard for every public M7 request. */
 @Service
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "oep.ai-tutor", name = "enabled", havingValue = "true")
@@ -48,6 +48,7 @@ public class AiTutorAccessPolicy {
 
     /**
      * Uses a primary-routed transaction: a replica can lag a newly started quiz or revoked enrollment.
+     * A live exam attempt in any course blocks AI; MINI_QUIZ remains available for guided practice.
      * Lesson-level visibility is a separate check before retrieval; a passed course check does not
      * authorize evidence from sequential lessons that have not opened for this student.
      */
@@ -73,6 +74,10 @@ public class AiTutorAccessPolicy {
             if (activeExam.isPresent() && !"MINI_QUIZ".equals(activeExam.get().quizType())) {
                 throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor bị khóa trên toàn hệ thống khi bạn đang làm bài kiểm tra");
             }
+        }
+        if (quizAttempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                userId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ)) {
+            throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during an active quiz");
         }
         if (quizAttempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
                 enrollment.getId(), courseId, QuizAttemptStatus.IN_PROGRESS)) {
