@@ -83,7 +83,7 @@ class FakeGeneration:
 
     def generate(self, instructions, messages):
         assert "untrusted" in instructions.lower()
-        assert "<context>" in messages[-1].content and "<student_question>" in messages[-1].content
+        assert "<untrusted_context>" in messages[-1].content and "<question>" in messages[-1].content
         return GenerationResult(self.answer, 10, 12, self.model)
 
 
