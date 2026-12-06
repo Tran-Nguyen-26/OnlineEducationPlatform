@@ -66,15 +66,6 @@ jobs:
             exit 1
           fi
 
-      # Temporary: prints what GitHub will present to AWS (public claims only, no token and no secret value).
-      - name: Diagnose the OIDC identity
-        env:
-          ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
-        run: |
-          echo "AWS_ROLE_ARN secret: length=${#ROLE_ARN}, prefix=${ROLE_ARN:0:25}, ends-with-role-name=$([[ "$ROLE_ARN" == *:role/oep-demo-github-deploy ]] && echo yes || echo NO), has-whitespace=$([[ "$ROLE_ARN" =~ [[:space:]] ]] && echo YES || echo no)"
-          token=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -r .value)
-          echo "$token" | cut -d. -f2 | tr '_-' '/+' | awk '{ while (length($0) % 4) $0 = $0 "="; print }' | base64 -d | jq '{iss, aud, sub, repository, ref, environment, job_workflow_ref}'
-
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
