@@ -173,6 +173,36 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
+  # Learning media (HLS segments, lesson files): read straight from S3 through Origin Access Control, so the bucket stays private
+  origin {
+    origin_id                = "media"
+    domain_name              = aws_s3_bucket.content.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.media.id
+  }
+
+  # Video segments and playlists-free media: only reachable with a URL signed by the backend (key group below), cached at the edge
+  ordered_cache_behavior {
+    path_pattern           = "/hls/*"
+    target_origin_id       = "media"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD", "OPTIONS"]
+    cached_methods         = ["GET", "HEAD"]
+    cache_policy_id        = data.aws_cloudfront_cache_policy.optimized.id
+    trusted_key_groups     = [aws_cloudfront_key_group.media.id]
+    compress               = false
+  }
+
+  ordered_cache_behavior {
+    path_pattern           = "/lesson-contents/*"
+    target_origin_id       = "media"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD", "OPTIONS"]
+    cached_methods         = ["GET", "HEAD"]
+    cache_policy_id        = data.aws_cloudfront_cache_policy.optimized.id
+    trusted_key_groups     = [aws_cloudfront_key_group.media.id]
+    compress               = false
+  }
+
   # API: never cached, every header/cookie/query string reaches the gateway
   ordered_cache_behavior {
     path_pattern             = "/api/*"
@@ -227,6 +257,47 @@ data "aws_cloudfront_origin_request_policy" "all_viewer" {
   name = "Managed-AllViewer"
 }
 
+# ------------------------------------------------------------------ signed media delivery (CDN in front of S3)
+# The backend signs every media URL with this key; CloudFront rejects unsigned or expired requests at the edge.
+resource "tls_private_key" "cdn" {
+  algorithm = "RSA"
+  rsa_bits  = 2048
+}
+
+resource "aws_cloudfront_public_key" "media" {
+  name        = "oep-${var.environment}-media"
+  encoded_key = tls_private_key.cdn.public_key_pem
+}
+
+resource "aws_cloudfront_key_group" "media" {
+  name  = "oep-${var.environment}-media"
+  items = [aws_cloudfront_public_key.media.id]
+}
+
+resource "aws_cloudfront_origin_access_control" "media" {
+  name                              = "oep-${var.environment}-media"
+  description                       = "CloudFront reads the private content bucket"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# Only this distribution may read, and only the two media prefixes (uploads, avatars and submissions stay unreachable)
+resource "aws_s3_bucket_policy" "content" {
+  bucket = aws_s3_bucket.content.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "CloudFrontReadMedia"
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:GetObject"
+      Resource  = ["${aws_s3_bucket.content.arn}/hls/*", "${aws_s3_bucket.content.arn}/lesson-contents/*"]
+      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site.arn } }
+    }]
+  })
+}
+
 # ------------------------------------------------------------------ the server
 resource "aws_instance" "app" {
   ami                    = data.aws_ami.ubuntu.id
@@ -261,6 +332,11 @@ resource "aws_instance" "app" {
   })
 
   tags = { Name = "oep-${var.environment}" }
+
+  lifecycle {
+    # "latest Ubuntu" moves on every few weeks; without this every plan wants to destroy the running server and its database
+    ignore_changes = [ami]
+  }
 }
 
 resource "aws_eip_association" "app" {
