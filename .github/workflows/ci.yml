@@ -131,11 +131,12 @@ jobs:
         working-directory: backend
         run: |
           scripts/gen-secrets.sh
+          # docker-compose.yml reads ../ai-tutor/.env.local (env_file), so it must exist before any compose command
+          cp ../ai-tutor/.env.example ../ai-tutor/.env.local
           docker compose -f docker-compose.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.demo.yml config -q
           docker compose -f docker-compose.prod.yml --env-file .env.prod config -q
           AWS_REGION=ap-southeast-1 docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml --env-file .env.prod config -q
-          cp ../ai-tutor/.env.example ../ai-tutor/.env.local
           docker compose config -q
       - name: Prometheus scrape and alert rules are valid
         working-directory: backend
