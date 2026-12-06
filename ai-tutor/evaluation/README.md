@@ -1,5 +1,8 @@
 # AI Tutor evaluation
 
+Recent local integration checks: [delayed successful public chat](GATEWAY_DELAYED_SUCCESS.md)
+and [cross-course active-exam lock](EXAM_LOCK_PUBLIC_SMOKE.md).
+
 The active quality workflow is the labelled public-chat run, optional Ragas
 scoring, MLflow run comparison and independent human review. The other commands
 below serve separate checks: exact gold-evidence ranking, threshold/chunking

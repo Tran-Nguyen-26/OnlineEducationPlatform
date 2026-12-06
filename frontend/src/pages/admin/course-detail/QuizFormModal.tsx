@@ -69,7 +69,7 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
         quizType,
         description: description || null,
         lessonId: lessonId || null,
-        maxAttempts: Number(maxAttempts) || 1,
+        maxAttempts: quizType === 'MINI_QUIZ' || quizType === 'PRE_TEST' || quizType === 'MASS_EXAM' ? 1 : Number(maxAttempts) || 1,
         gradingPolicy: policy,
         timeLimitSeconds: minutes ? Number(minutes) * 60 : null,
         deadline: deadline ? new Date(deadline).toISOString() : null,
@@ -116,7 +116,7 @@ export function QuizFormModal({ courseId, quiz, open, onClose }: { courseId: str
         </select>
 
         <div className="mb-3 grid grid-cols-2 gap-3">
-          <div><label className={lbl}>Số lần làm tối đa</label><Input type="number" min={1} value={maxAttempts} onChange={(e) => setMaxAttempts(e.target.value)} /></div>
+          <div><label className={lbl}>Số lần làm tối đa</label><Input type="number" min={1} value={quizType === 'PRE_TEST' || quizType === 'MASS_EXAM' ? '1' : maxAttempts} disabled={quizType === 'PRE_TEST' || quizType === 'MASS_EXAM' || quizType === 'MINI_QUIZ'} onChange={(e) => setMaxAttempts(e.target.value)} />{quizType === 'MINI_QUIZ' && <p className="mt-1 text-xs text-slate-500">Không giới hạn lượt làm</p>}</div>
           <div><label className={lbl}>Thời gian (phút)</label><Input type="number" min={1} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></div>
         </div>
         <label className={lbl}>Hạn làm bài (tùy chọn)</label>

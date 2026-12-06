@@ -38,7 +38,7 @@ export function QuizRow({ courseId, quiz }: { courseId: string; quiz: StudentQui
           <h3 className="font-medium text-slate-900">{quiz.title}</h3>
           {quiz.description && <p className="text-sm text-slate-500">{quiz.description}</p>}
           <p className="mt-1 text-xs text-slate-400">
-            Đã làm {quiz.attemptsUsed}/{quiz.maxAttempts} lần
+            Đã làm {quiz.attemptsUsed}{quiz.maxAttempts === null ? ' lần · Không giới hạn lượt' : `/${quiz.maxAttempts} lần`}
             {quiz.bestScore !== null ? ` · Điểm cao nhất: ${quiz.bestScore}` : ''}
             {quiz.timeLimitSeconds ? ` · ${Math.round(quiz.timeLimitSeconds / 60)} phút` : ''}
           </p>

@@ -28,6 +28,7 @@ import com.oep.coremodel.entity.quiz.QuizResult;
 import com.oep.coremodel.enums.EnrollmentStatus;
 import com.oep.coremodel.enums.QuestionType;
 import com.oep.coremodel.enums.QuizAttemptStatus;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +63,7 @@ public class QuizAttemptService {
     private final QuizAnswerRepository quizAnswers;
     private final QuizResultRepository quizResults;
     private final EnrollmentRepository enrollments;
+    private final ActiveExamLockPublisher activeExamLocks;
     private static final long LATE_GRACE_SECONDS = 30;
 
     private final ObjectMapper objectMapper;
@@ -113,10 +115,11 @@ public class QuizAttemptService {
             if (isExpired(current, quiz)) {
                 autoTimeoutExpiredAttempt(current, quiz, pool);
             } else {
+                activeExamLocks.started(current);
                 return buildStartResponse(current, questionsFor(current, pool), quiz);
             }
         }
-        if (existing.size() >= quiz.getMaxAttempts()) {
+        if (existing.size() >= effectiveMaxAttempts(quiz)) {
             throw new BusinessException(ErrorCode.ATTEMPT_LIMIT_REACHED, "No attempts left for this quiz");
         }
 
@@ -127,6 +130,7 @@ public class QuizAttemptService {
         List<QuizQuestion> drawn = draw(quiz, pool);
         attempt.setSnapshotPayload(toSnapshotJson(drawn, pool, quiz));
         attempt = attempts.save(attempt);
+        activeExamLocks.started(attempt);
         return buildStartResponse(attempt, drawn, quiz);
     }
 
@@ -139,6 +143,7 @@ public class QuizAttemptService {
         attempt.setStatus(QuizAttemptStatus.TIMED_OUT);
         attempt.setSubmittedAt(Instant.now());
         attempts.save(attempt);
+        activeExamLocks.closed(attempt);
         QuizResult r = quizResults.findByAttempt_Id(attempt.getId()).orElseGet(() -> {
             QuizResult nr = new QuizResult();
             nr.setAttempt(attempt);
@@ -243,6 +248,7 @@ public class QuizAttemptService {
         attempt.setStatus(timedOut ? QuizAttemptStatus.TIMED_OUT : QuizAttemptStatus.SUBMITTED);
         attempt.setSubmittedAt(Instant.now());
         attempts.save(attempt);
+        activeExamLocks.closed(attempt);
 
         QuizResult result = quizResults.findByAttempt_Id(attempt.getId()).orElseGet(() -> {
             QuizResult r = new QuizResult();
@@ -429,7 +435,7 @@ public class QuizAttemptService {
         boolean hasInProgress = myAttempts.stream().anyMatch(a -> a.getStatus() == QuizAttemptStatus.IN_PROGRESS && !isExpired(a, quiz));
         boolean open = enrollment.getStatus() == EnrollmentStatus.ACTIVE && !quiz.isLocked()
                 && (quiz.getDeadline() == null || Instant.now().isBefore(quiz.getDeadline()));
-        boolean canAttempt = open && (hasInProgress || used < quiz.getMaxAttempts());
+        boolean canAttempt = open && (hasInProgress || used < effectiveMaxAttempts(quiz));
         BigDecimal rawBest = computeBestScore(quiz, myAttempts);
         BigDecimal maxScore = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId()).stream()
                 .map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -437,10 +443,19 @@ public class QuizAttemptService {
                 && rawBest.multiply(BigDecimal.valueOf(100)).divide(maxScore, 2, RoundingMode.HALF_UP)
                         .compareTo(BigDecimal.valueOf(70)) >= 0;
         BigDecimal best = Boolean.TRUE.equals(quiz.getShowScore()) ? rawBest : null;
-        return new StudentQuizResponse(quiz.getId(), quiz.getCourse().getId(),
+        return new StudentQuizResponse(quiz.getId(), quiz.getQuizType(), quiz.getCourse().getId(),
                 quiz.getLesson() == null ? null : quiz.getLesson().getId(), quiz.getTitle(), quiz.getDescription(),
-                quiz.getTimeLimitSeconds(), quiz.getDeadline(), quiz.getMaxAttempts(), quiz.getGradingPolicy(),
+                quiz.getTimeLimitSeconds(), quiz.getDeadline(),
+                quiz.getQuizType() == QuizType.MINI_QUIZ ? null : effectiveMaxAttempts(quiz), quiz.getGradingPolicy(),
                 quiz.isLocked(), used, canAttempt, hasInProgress, passed, best);
+    }
+
+    static int effectiveMaxAttempts(Quiz quiz) {
+        return switch (quiz.getQuizType()) {
+            case PRE_TEST, MASS_EXAM -> 1;
+            case MINI_QUIZ -> Integer.MAX_VALUE;
+            default -> quiz.getMaxAttempts();
+        };
     }
 
     private BigDecimal computeBestScore(Quiz quiz, List<QuizAttempt> myAttempts) {

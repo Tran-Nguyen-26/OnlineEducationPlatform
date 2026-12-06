@@ -397,13 +397,14 @@ export interface ViewUrlResponse {
 
 export interface StudentQuizResponse {
   id: string
+  quizType: QuizType
   courseId: string
   lessonId: string | null
   title: string
   description: string | null
   timeLimitSeconds: number | null
   deadline: string | null
-  maxAttempts: number
+  maxAttempts: number | null
   gradingPolicy: QuizGradingPolicy
   locked: boolean
   attemptsUsed: number
