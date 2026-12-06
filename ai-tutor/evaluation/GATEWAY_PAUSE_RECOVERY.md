@@ -34,7 +34,7 @@ To reproduce on the local stack with an enrolled demo Student, set
 `AI_TUTOR_SMOKE_EMAIL` and `AI_TUTOR_SMOKE_PASSWORD`, then run from `ai-tutor/`:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_gateway_slow_smoke --course-id COURSE_UUID --question 'A reviewed question' --expected-initial-status 503
+uv run --locked python -m oep_ai_tutor.evaluation.gateway_slow_smoke --course-id COURSE_UUID --question 'A reviewed question' --expected-initial-status 503
 ```
 
 The script unpauses M7 in `finally`, soft-deletes the test conversation and

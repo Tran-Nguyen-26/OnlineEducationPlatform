@@ -13,6 +13,9 @@ import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import com.oep.coremodel.exam.ActiveExamLock;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -38,6 +41,8 @@ class AiTutorAccessPolicyTest {
     private QuizAttemptRepository attempts;
     private LessonAccessService lessonAccess;
     private ExamLockCheckService examLockCheck;
+    private StringRedisTemplate redis;
+    private ValueOperations<String, String> values;
     private AiTutorAccessPolicy policy;
     private Course course;
     private Enrollment enrollment;
@@ -50,7 +55,10 @@ class AiTutorAccessPolicyTest {
         lessonAccess = mock(LessonAccessService.class);
         examLockCheck = mock(ExamLockCheckService.class);
         when(examLockCheck.inspectActiveExamFailClosed(studentId)).thenReturn(Optional.empty());
-        policy = new AiTutorAccessPolicy(courses, new EnrollmentAccessService(enrollments), attempts, lessonAccess, examLockCheck);
+        redis = mock(StringRedisTemplate.class);
+        values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        policy = new AiTutorAccessPolicy(courses, new EnrollmentAccessService(enrollments), attempts, lessonAccess, examLockCheck, redis);
         course = new Course();
         course.setId(courseId);
         course.setLifecycleStatus(CourseLifecycleStatus.PUBLISHED);
@@ -111,6 +119,36 @@ class AiTutorAccessPolicyTest {
         when(attempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
                 studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ)).thenReturn(true);
         assertError(ErrorCode.QUIZ_LOCKED, () -> policy.requireCourseAccess(studentId, "STUDENT", courseId));
+    }
+
+    @Test
+    void fallsBackToPrimaryDatabaseWhenRedisFails() {
+        when(enrollments.findByCourseIdAndStudentId(courseId, studentId)).thenReturn(Optional.of(enrollment));
+        when(values.get(ActiveExamLock.key(studentId))).thenThrow(new IllegalStateException("Redis unavailable"));
+        when(attempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ)).thenReturn(true);
+        assertError(ErrorCode.QUIZ_LOCKED, () -> policy.requireCourseAccess(studentId, "STUDENT", courseId));
+    }
+
+    @Test
+    void failsClosedWhenExamStateCannotBeVerified() {
+        when(enrollments.findByCourseIdAndStudentId(courseId, studentId)).thenReturn(Optional.of(enrollment));
+        when(values.get(ActiveExamLock.key(studentId))).thenThrow(new IllegalStateException("Redis unavailable"));
+        when(attempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ))
+                .thenThrow(new IllegalStateException("Database unavailable"));
+        assertError(ErrorCode.AI_TUTOR_UNAVAILABLE,
+                () -> policy.requireCourseAccess(studentId, "STUDENT", courseId));
+    }
+
+    @Test
+    void clearsStaleCacheWithoutBlockingAnEndedExam() {
+        when(enrollments.findByCourseIdAndStudentId(courseId, studentId)).thenReturn(Optional.of(enrollment));
+        when(values.get(ActiveExamLock.key(studentId))).thenReturn("stale-attempt");
+        assertSame(enrollment, policy.requireCourseAccess(studentId, "STUDENT", courseId));
+        verify(redis).execute(org.mockito.ArgumentMatchers.any(org.springframework.data.redis.core.script.RedisScript.class),
+                org.mockito.ArgumentMatchers.eq(List.of(ActiveExamLock.key(studentId))),
+                org.mockito.ArgumentMatchers.eq("stale-attempt"));
     }
 
     @Test

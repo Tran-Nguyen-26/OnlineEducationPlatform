@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 import pytest
 
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.reembed_seed import seed
+from oep_ai_tutor.operations.reembed_seed import seed
 
 
 @pytest.mark.integration

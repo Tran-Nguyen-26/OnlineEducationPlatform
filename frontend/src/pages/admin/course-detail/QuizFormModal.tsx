@@ -105,7 +105,7 @@ export function QuizFormModal({
         lessonId: lessonId || null,
         quizType,
         weightPercent: weightPercent !== '' ? Number(weightPercent) : null,
-        maxAttempts: singleAttemptLocked ? 1 : Number(maxAttempts) || 1,
+        maxAttempts: singleAttemptLocked || isMiniQuiz ? 1 : Number(maxAttempts) || 1,
         gradingPolicy: policy,
         timeLimitSeconds: minutes ? Number(minutes) * 60 : null,
         deadline: deadline ? new Date(deadline).toISOString() : null,
@@ -219,7 +219,7 @@ export function QuizFormModal({
             <Input
               type="number"
               min={1}
-              disabled={singleAttemptLocked}
+              disabled={singleAttemptLocked || isMiniQuiz}
               value={singleAttemptLocked ? '1' : maxAttempts}
               onChange={(e) => setMaxAttempts(e.target.value)}
             />

@@ -6,10 +6,10 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from oep_ai_tutor import evaluation_prompt_probe as probe
-from oep_ai_tutor.evaluation import EvalCase, GoldEvidence
-from oep_ai_tutor.generation import GenerationProviderError, GenerationResult
-from oep_ai_tutor.retrieval import Evidence
+from oep_ai_tutor.evaluation import prompt_probe as probe
+from oep_ai_tutor.evaluation.core import EvalCase, GoldEvidence
+from oep_ai_tutor.generation.provider import GenerationProviderError, GenerationResult
+from oep_ai_tutor.search.retrieval import Evidence
 
 
 class FakeProvider:

@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from oep_ai_tutor.generation import (
+from oep_ai_tutor.generation.provider import (
     GenerationMessage,
     GenerationProviderError,
     GeminiGenerationProvider,

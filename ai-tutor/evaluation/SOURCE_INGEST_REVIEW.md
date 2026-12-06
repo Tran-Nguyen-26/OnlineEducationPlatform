@@ -9,7 +9,7 @@ are `evaluation/runs/n2-source-ingest-public.json`,
 `n2-source-ingest-public-paced.json`, and the isolated retry reports for
 `src-05` and `src-03`. They contain status and marker signals, not answers or
 source text. The repeatable local runner is
-`oep_ai_tutor.evaluation_source_ingest`.
+`oep_ai_tutor.evaluation.source_ingest`.
 
 | Run | Result |
 | --- | --- |

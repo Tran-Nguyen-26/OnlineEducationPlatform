@@ -8,6 +8,7 @@ import com.oep.coremodel.enums.CourseLifecycleStatus;
 import com.oep.coremodel.enums.CoursePhase;
 import com.oep.coremodel.enums.QuizAttemptStatus;
 import com.oep.coremodel.enums.QuizType;
+import com.oep.coremodel.exam.ActiveExamLock;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
 import jakarta.persistence.EntityManager;
@@ -15,6 +16,8 @@ import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -26,11 +29,16 @@ import java.util.List;
 @ConditionalOnProperty(prefix = "oep.ai-tutor", name = "enabled", havingValue = "true")
 public class AiTutorAccessPolicy {
 
+    private static final DefaultRedisScript<Long> DELETE_IF_SAME = new DefaultRedisScript<>(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0",
+            Long.class);
+
     private final CourseRepository courses;
     private final EnrollmentAccessService enrollmentAccess;
     private final QuizAttemptRepository quizAttempts;
     private final LessonAccessService lessonAccess;
     private final ExamLockCheckService examLockCheck;
+    private final StringRedisTemplate redis;
 
     @PersistenceContext
     private EntityManager em;
@@ -70,13 +78,35 @@ public class AiTutorAccessPolicy {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "AI Tutor is unavailable after course has ended");
         }
         if (examLockCheck != null) {
-            var activeExam = examLockCheck.inspectActiveExamFailClosed(userId);
-            if (activeExam.isPresent() && !"MINI_QUIZ".equals(activeExam.get().quizType())) {
+            var lockInfo = examLockCheck.inspectActiveExamFailClosed(userId);
+            if (lockInfo.isPresent() && !"MINI_QUIZ".equals(lockInfo.get().quizType())) {
                 throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor bị khóa trên toàn hệ thống khi bạn đang làm bài kiểm tra");
             }
         }
-        if (quizAttempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
-                userId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ)) {
+        String cachedExam = null;
+        if (redis != null) {
+            try {
+                cachedExam = redis.opsForValue().get(ActiveExamLock.key(userId));
+            } catch (RuntimeException ignored) {
+                // Redis is advisory. The primary DB check below is mandatory and fails closed.
+            }
+        }
+        boolean activeExam;
+        try {
+            activeExam = quizAttempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                    userId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ);
+        } catch (RuntimeException ex) {
+            throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
+                    "AI Tutor cannot verify active exam state");
+        }
+        if (cachedExam != null && !activeExam && redis != null) {
+            try {
+                redis.execute(DELETE_IF_SAME, List.of(ActiveExamLock.key(userId)), cachedExam);
+            } catch (RuntimeException ignored) {
+                // A stale key is harmless: the DB remains authoritative on every request.
+            }
+        }
+        if (activeExam) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during an active quiz");
         }
         if (quizAttempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(

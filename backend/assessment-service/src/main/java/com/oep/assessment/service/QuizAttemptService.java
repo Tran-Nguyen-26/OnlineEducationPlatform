@@ -108,6 +108,7 @@ public class QuizAttemptService {
     private final LessonProgressRepository lessonProgress;
     private final VideoHeartbeatLogRepository heartbeatLogs;
     private final ActiveExamLockService activeExamLock;
+    private final ActiveExamLockPublisher activeExamLocks;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
     private final PlatformTransactionManager txManager;
@@ -216,6 +217,8 @@ public class QuizAttemptService {
                     if (requiresExamLock(quiz)) {
                         activeExamLock.verifyDeviceAccessBeforeStart(studentId, effectiveDeviceId, confirmHandover, ipAddress, userAgent);
                         activeExamLock.writeLockAfterCommit(studentId, quiz, current, effectiveDeviceId);
+                    } else {
+                        activeExamLocks.started(current);
                     }
                     if (prewarm != null) {
                         return new StartTxOutcome(
@@ -277,6 +280,8 @@ public class QuizAttemptService {
                 attempt = attempts.save(attempt);
                 if (requiresExamLock(quiz)) {
                     activeExamLock.writeLockAfterCommit(studentId, quiz, attempt, effectiveDeviceId);
+                } else {
+                    activeExamLocks.started(attempt);
                 }
                 return new StartTxOutcome(
                         null, attempt.getId(), attempt.getAttemptNumber(), attempt.getStartedAt(),
@@ -289,6 +294,8 @@ public class QuizAttemptService {
             attempt = attempts.save(attempt);
             if (requiresExamLock(quiz)) {
                 activeExamLock.writeLockAfterCommit(studentId, quiz, attempt, effectiveDeviceId);
+            } else {
+                activeExamLocks.started(attempt);
             }
             return new StartTxOutcome(
                     buildStartResponse(attempt, drawn, quiz, now, false),
@@ -400,6 +407,8 @@ public class QuizAttemptService {
         quizResults.save(r);
         if (requiresExamLock(quiz)) {
             activeExamLock.releaseAfterCommit(attempt.getEnrollment().getStudent().getId(), attempt.getId());
+        } else {
+            activeExamLocks.closed(attempt);
         }
     }
 
@@ -522,6 +531,8 @@ public class QuizAttemptService {
         audit.record(studentId, "QUIZ_SUBMIT", "QUIZ_ATTEMPT", attempt.getId(), Map.of("quizId", String.valueOf(quiz.getId())));
         if (requiresExamLock(quiz)) {
             activeExamLock.releaseAfterCommit(studentId, attempt.getId());
+        } else {
+            activeExamLocks.closed(attempt);
         }
         return buildAttemptResultResponse(attempt, quiz, questions, total, questionResults, pendingManual, false);
     }
@@ -561,7 +572,11 @@ public class QuizAttemptService {
         }
         audit.record(studentId, "QUIZ_SUBMIT_QUEUED", "QUIZ_ATTEMPT", attempt.getId(),
                 Map.of("quizId", String.valueOf(quiz.getId())));
-        activeExamLock.releaseAfterCommit(studentId, attempt.getId());
+        if (requiresExamLock(quiz)) {
+            activeExamLock.releaseAfterCommit(studentId, attempt.getId());
+        } else {
+            activeExamLocks.closed(attempt);
+        }
 
         ExamSubmissionQueuedEvent event = new ExamSubmissionQueuedEvent(
                 attempt.getId(),
@@ -627,8 +642,7 @@ public class QuizAttemptService {
         boolean postTestWindowOpen = quiz.getQuizType() == QuizType.POST_TEST
                 && ((quiz.getEndTime() != null && now.isBefore(quiz.getEndTime()))
                 || (quiz.getDeadline() != null && now.isBefore(quiz.getDeadline())));
-        boolean showDetails = Boolean.TRUE.equals(quiz.getShowCorrectAnswers())
-                && !suppressForMiniQuiz
+        boolean showDetails = canReleaseCorrectAnswers(quiz, total, maxScore, attempt.getAttemptNumber(), now)
                 && !postTestWindowOpen;
         List<QuestionResult> shownDetails = showDetails ? questionResults : List.of();
         List<String> socraticHints = suppressForMiniQuiz ? buildSocraticHints(quiz, questions, questionResults) : null;
@@ -1172,13 +1186,6 @@ public class QuizAttemptService {
                 || (quiz.getQuizType() == QuizType.MASS_EXAM && quiz.getEndTime() != null);
     }
 
-    private static int effectiveMaxAttempts(Quiz quiz) {
-        if (quiz.getQuizType() == QuizType.PRE_TEST || quiz.getQuizType() == QuizType.MASS_EXAM) {
-            return 1;
-        }
-        return quiz.getMaxAttempts();
-    }
-
     @Transactional(readOnly = true)
     public com.oep.assessment.dto.AttemptReviewResponse review(UUID attemptId, UUID studentId) {
         QuizAttempt attempt = attempts.findById(attemptId)
@@ -1188,11 +1195,18 @@ public class QuizAttemptService {
         }
         boolean showScore = Boolean.TRUE.equals(attempt.getQuiz().getShowScore());
         List<QuizQuestion> pool = quizQuestions.findByQuiz_IdOrderByPositionAsc(attempt.getQuiz().getId());
+        BigDecimal maxScore = pool.stream().map(QuizQuestion::getPoints)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal score = quizResults.findByAttempt_Id(attemptId)
+                .map(QuizResult::getFinalScore).orElse(BigDecimal.ZERO);
+        boolean showFeedback = canReleaseCorrectAnswers(attempt.getQuiz(), score, maxScore,
+                attempt.getAttemptNumber(), Instant.now());
         var essays = quizAnswers.findByAttempt_Id(attemptId).stream()
                 .filter(a -> a.getQuestion().getQuestionType() == QuestionType.ESSAY)
                 .map(a -> new com.oep.assessment.dto.AttemptReviewResponse.EssayReview(a.getQuestion().getQuestionText(), a.getTextAnswer(),
                         pool.stream().filter(qq -> qq.getQuestion().getId().equals(a.getQuestion().getId())).map(QuizQuestion::getPoints).findFirst().orElse(BigDecimal.ONE),
-                        showScore ? a.getAwardedScore() : null, a.getFeedback(), a.getAwardedScore() != null))
+                        showScore ? a.getAwardedScore() : null, showFeedback ? a.getFeedback() : null,
+                        a.getAwardedScore() != null))
                 .toList();
         return new com.oep.assessment.dto.AttemptReviewResponse(attemptId, attempt.getAttemptNumber(), essays);
     }
@@ -1237,7 +1251,7 @@ public class QuizAttemptService {
                 quiz.getDescription(),
                 quiz.getTimeLimitSeconds(),
                 quiz.getDeadline(),
-                effectiveMax,
+                quiz.getQuizType() == QuizType.MINI_QUIZ ? null : effectiveMax,
                 quiz.getGradingPolicy(),
                 quiz.isLocked(),
                 used,
@@ -1253,6 +1267,33 @@ public class QuizAttemptService {
                 gate.remediationRequired(),
                 gate.remediationVideoPercent(),
                 gate.cooldownUntil());
+    }
+
+    static int effectiveMaxAttempts(Quiz quiz) {
+        return switch (quiz.getQuizType()) {
+            case PRE_TEST, MASS_EXAM -> 1;
+            case MINI_QUIZ -> Integer.MAX_VALUE;
+            default -> quiz.getMaxAttempts();
+        };
+    }
+
+    static boolean canReleaseCorrectAnswers(Quiz quiz, BigDecimal score,
+                                            BigDecimal maxScore, int attemptNumber, Instant now) {
+        if (!Boolean.TRUE.equals(quiz.getShowCorrectAnswers())) return false;
+        QuizType type = quiz.getQuizType();
+        if (type == QuizType.MASS_EXAM) {
+            return quiz.getDeadline() != null && !now.isBefore(quiz.getDeadline());
+        }
+        boolean passed = maxScore.signum() > 0
+                && score.multiply(BigDecimal.valueOf(100))
+                    .compareTo(maxScore.multiply(BigDecimal.valueOf(70))) >= 0;
+        if (type == QuizType.POST_TEST) {
+            return passed || attemptNumber >= effectiveMaxAttempts(quiz);
+        }
+        if (type == QuizType.MINI_QUIZ) {
+            return passed;
+        }
+        return true;
     }
 
     private BigDecimal computeBestScore(Quiz quiz, List<QuizAttempt> myAttempts) {

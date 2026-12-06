@@ -10,8 +10,8 @@ from psycopg.conninfo import make_conninfo
 import pytest
 
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.purge_deleted import purge
-from oep_ai_tutor.retention_worker import expire_inactive, run_once
+from oep_ai_tutor.operations.purge_deleted import purge
+from oep_ai_tutor.operations.retention_worker import expire_inactive, run_once
 
 
 @pytest.mark.integration

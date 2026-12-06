@@ -256,14 +256,14 @@ services:
   ai-index-consumer:
     <<: *ai-tutor
     mem_limit: 256m
-    command: ["python", "-m", "oep_ai_tutor.index_consumer"]
+    command: ["python", "-m", "oep_ai_tutor.indexing.consumer"]
     depends_on:
       ai-migrate: {condition: service_completed_successfully}
       rabbitmq: {condition: service_healthy}
 
   ai-index-worker:
     <<: *ai-tutor
-    command: ["python", "-m", "oep_ai_tutor.index_worker"]
+    command: ["python", "-m", "oep_ai_tutor.indexing.worker"]
     depends_on:
       ai-migrate: {condition: service_completed_successfully}
       core-lms-service: {condition: service_healthy}

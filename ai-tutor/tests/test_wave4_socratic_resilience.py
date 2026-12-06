@@ -15,15 +15,17 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from oep_ai_tutor import analytics_routes, chat_routes, index_routes
+from oep_ai_tutor import analytics_routes
+from oep_ai_tutor.chat import routes as chat_routes
+from oep_ai_tutor.indexing import routes as index_routes
 from oep_ai_tutor.app import create_app
-from oep_ai_tutor.chat_routes import (
+from oep_ai_tutor.chat.routes import (
     INSTRUCTIONS,
     SendTurn,
     build_socratic_prompt,
 )
 from oep_ai_tutor.errors import AiTutorError
-from oep_ai_tutor.generation import (
+from oep_ai_tutor.generation.provider import (
     GeminiGenerationProvider,
     GenerationMessage,
     GenerationProviderError,
@@ -31,7 +33,7 @@ from oep_ai_tutor.generation import (
     GroqGenerationProvider,
     OpenAIGenerationProvider,
 )
-from oep_ai_tutor.index_worker import download_source
+from oep_ai_tutor.indexing.worker import download_source
 from oep_ai_tutor.resilience import (
     LlmCircuitBreaker,
     build_retrieval_fallback,
@@ -39,9 +41,9 @@ from oep_ai_tutor.resilience import (
     default_circuit_breaker,
     llm_timeout_seconds,
 )
-from oep_ai_tutor.retrieval import Evidence, overlaps_timestamp_window, prioritize_evidence
+from oep_ai_tutor.search.retrieval import Evidence, overlaps_timestamp_window, prioritize_evidence
 from oep_ai_tutor.security import AUDIENCE, INDEX_SCOPE, ISSUER, STUDENT_SCOPE
-from oep_ai_tutor.source_client import SourceFetchError, SourceSnapshot
+from oep_ai_tutor.indexing.source_client import SourceFetchError, SourceSnapshot
 
 
 SECRET = "wave4-test-service-secret-longer-than-32-bytes"
@@ -308,8 +310,8 @@ def test_send_message_and_stream_return_top3_fallback_on_outage(monkeypatch: pyt
         def __exit__(self, *args): return False
         def execute(self, *a, **kw): return SimpleNamespace(fetchone=lambda: (True,))
 
-    import oep_ai_tutor.chat_stream as chat_stream
-    from oep_ai_tutor.generation_circuit import GENERATION_CIRCUIT
+    import oep_ai_tutor.chat.stream as chat_stream
+    from oep_ai_tutor.generation.circuit import GENERATION_CIRCUIT
 
     GENERATION_CIRCUIT._states.clear()
     monkeypatch.setattr(chat_routes, "connect_chat", lambda *_, **__: FakeConn())

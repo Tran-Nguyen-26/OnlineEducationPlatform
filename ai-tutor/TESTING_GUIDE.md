@@ -64,8 +64,8 @@ uv run --locked python -m oep_ai_tutor.migrate
 ```powershell
 # Cửa sổ API, sau khi nạp .env.local như trên:
 uv run --locked uvicorn oep_ai_tutor.app:create_app --factory --host 127.0.0.1 --port 8000
-# Cửa sổ consumer: uv run --locked python -m oep_ai_tutor.index_consumer
-# Cửa sổ worker:   uv run --locked python -m oep_ai_tutor.index_worker
+# Cửa sổ consumer: uv run --locked python -m oep_ai_tutor.indexing.consumer
+# Cửa sổ worker:   uv run --locked python -m oep_ai_tutor.indexing.worker
 ```
 
 Chạy **mỗi tiến trình ở cửa sổ riêng**, không chạy ba dòng cuối nối tiếp trong một cửa sổ. `http://127.0.0.1:8000/healthz` phải trả `{"status":"ok"}`.

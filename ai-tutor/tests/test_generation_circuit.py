@@ -3,8 +3,8 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from oep_ai_tutor.generation import GenerationProviderError
-from oep_ai_tutor.generation_circuit import GenerationCircuit
+from oep_ai_tutor.generation.provider import GenerationProviderError
+from oep_ai_tutor.generation.circuit import GenerationCircuit
 
 
 class Provider:
@@ -13,7 +13,7 @@ class Provider:
 
 def test_circuit_opens_after_three_transient_failures_and_recovers(monkeypatch) -> None:
     now = [100.0]
-    monkeypatch.setattr("oep_ai_tutor.generation_circuit.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("oep_ai_tutor.generation.circuit.time.monotonic", lambda: now[0])
     circuit = GenerationCircuit(threshold=3, cooldown_seconds=30)
     provider = Provider()
     for _ in range(2):

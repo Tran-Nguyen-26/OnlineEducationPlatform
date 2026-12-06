@@ -171,9 +171,14 @@ class Wave3AdminExamOpsTest {
                         false, false, true, false, null, QuizType.MASS_EXAM, null,
                         now.plus(2, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS), module.id()))).getCode());
 
-        // PRE_TEST & MASS_EXAM force maxAttempts = 1 even if caller passes 5
+        // PRE_TEST & MASS_EXAM reject maxAttempts > 1 and default to 1 when null/1
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(BusinessException.class, () ->
+                quizService.create(course.id(), admin.getId(), new CreateQuizRequest(
+                        "Pre Test Invalid", null, null, 600, null, 5, QuizGradingPolicy.HIGHEST,
+                        false, false, true, false, null, QuizType.PRE_TEST, null,
+                        null, null, module.id()))).getCode());
         QuizResponse preTest = quizService.create(course.id(), admin.getId(), new CreateQuizRequest(
-                "Pre Test", null, null, 600, null, 5, QuizGradingPolicy.HIGHEST,
+                "Pre Test", null, null, 600, null, null, QuizGradingPolicy.HIGHEST,
                 false, false, true, false, null, QuizType.PRE_TEST, null,
                 null, null, module.id()));
         assertEquals(1, preTest.maxAttempts());
@@ -181,8 +186,13 @@ class Wave3AdminExamOpsTest {
 
         Instant startTime = now.minus(5, ChronoUnit.MINUTES);
         Instant endTime = now.plus(55, ChronoUnit.MINUTES);
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(BusinessException.class, () ->
+                quizService.create(course.id(), admin.getId(), new CreateQuizRequest(
+                        "Mass Exam Invalid", null, null, 3600, null, 5, QuizGradingPolicy.HIGHEST,
+                        false, false, true, false, null, QuizType.MASS_EXAM, BigDecimal.valueOf(50),
+                        startTime, endTime, module.id()))).getCode());
         QuizResponse massExam = quizService.create(course.id(), admin.getId(), new CreateQuizRequest(
-                "Mass Exam", null, null, 3600, null, 5, QuizGradingPolicy.HIGHEST,
+                "Mass Exam", null, null, 3600, null, 1, QuizGradingPolicy.HIGHEST,
                 false, false, true, false, null, QuizType.MASS_EXAM, BigDecimal.valueOf(50),
                 startTime, endTime, module.id()));
         assertEquals(1, massExam.maxAttempts());
@@ -190,9 +200,14 @@ class Wave3AdminExamOpsTest {
         assertEquals(endTime, massExam.endTime());
         assertEquals(module.id(), massExam.moduleId());
 
-        // Update keeps maxAttempts = 1 for MASS_EXAM
+        // Update rejects maxAttempts > 1 and keeps maxAttempts = 1 for MASS_EXAM
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(BusinessException.class, () ->
+                quizService.update(massExam.id(), new UpdateQuizRequest(
+                        "Mass Exam Bad Update", null, null, 3600, null, 3, QuizGradingPolicy.HIGHEST,
+                        false, false, true, false, null, massExam.version(), QuizType.MASS_EXAM, BigDecimal.valueOf(50),
+                        startTime, endTime, module.id()))).getCode());
         QuizResponse updatedMass = quizService.update(massExam.id(), new UpdateQuizRequest(
-                "Mass Exam Updated", null, null, 3600, null, 3, QuizGradingPolicy.HIGHEST,
+                "Mass Exam Updated", null, null, 3600, null, 1, QuizGradingPolicy.HIGHEST,
                 false, false, true, false, null, massExam.version(), QuizType.MASS_EXAM, BigDecimal.valueOf(50),
                 startTime, endTime, module.id()));
         assertEquals(1, updatedMass.maxAttempts());

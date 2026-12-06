@@ -16,11 +16,11 @@ from fastapi.testclient import TestClient
 
 from oep_ai_tutor.app import create_app
 from oep_ai_tutor.errors import AiTutorError
-from oep_ai_tutor.index_jobs import IndexEvent, enqueue_index_event, get_index_job, superseded_event
+from oep_ai_tutor.indexing.jobs import IndexEvent, enqueue_index_event, get_index_job, superseded_event
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.pgvector_store import PgvectorStore
+from oep_ai_tutor.search.pgvector_store import PgvectorStore
 from oep_ai_tutor.security import AUDIENCE, ISSUER
-from oep_ai_tutor.vector_store import VectorRecord
+from oep_ai_tutor.search.vector_store import VectorRecord
 
 
 SECRET = "index-test-secret-with-at-least-32-bytes"

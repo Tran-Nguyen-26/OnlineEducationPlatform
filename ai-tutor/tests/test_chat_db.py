@@ -9,10 +9,10 @@ import httpx
 import psycopg
 import pytest
 
-from oep_ai_tutor.chat_db import connect_chat, release_chat_deadline
-from oep_ai_tutor.pgvector_store import PgvectorStore
-from oep_ai_tutor.provider_http import DeadlineClient
-from oep_ai_tutor.vector_store import vector_store_from_env
+from oep_ai_tutor.chat.db import connect_chat, release_chat_deadline
+from oep_ai_tutor.search.pgvector_store import PgvectorStore
+from oep_ai_tutor.generation.http import DeadlineClient
+from oep_ai_tutor.search.vector_store import vector_store_from_env
 
 
 def test_chat_statement_timeout_on_postgres() -> None:

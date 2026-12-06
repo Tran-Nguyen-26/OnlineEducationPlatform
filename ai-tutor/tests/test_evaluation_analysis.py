@@ -1,4 +1,4 @@
-from oep_ai_tutor.evaluation_analysis import compare
+from oep_ai_tutor.evaluation.analysis import compare
 
 
 def test_compare_keeps_retrieval_and_prefilter_metrics_separate():

@@ -53,6 +53,7 @@ public class AdminQuizService {
                 request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount(),
                 request.quizType() != null ? request.quizType() : QuizType.POST_TEST,
                 request.weightPercent(), request.startTime(), request.endTime());
+        enforceAttemptPolicy(quiz, request.maxAttempts());
 
         return QuizResponse.from(quizzes.saveAndFlush(quiz), 0);
     }
@@ -83,8 +84,9 @@ public class AdminQuizService {
         applyFields(quiz, request.title(), request.description(), request.timeLimitSeconds(), request.deadline(),
                 request.maxAttempts(), request.gradingPolicy(), request.randomizeQuestions(), request.randomizeAnswers(),
                 request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount(),
-                request.quizType() != null ? request.quizType() : QuizType.POST_TEST,
+                request.quizType() != null ? request.quizType() : quiz.getQuizType(),
                 request.weightPercent(), request.startTime(), request.endTime());
+        enforceAttemptPolicy(quiz, request.maxAttempts());
 
         int questionCount = quizQuestions.findByQuiz_IdOrderByPositionAsc(quizId).size();
         return QuizResponse.from(quizzes.saveAndFlush(quiz), questionCount);
@@ -130,6 +132,16 @@ public class AdminQuizService {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Module does not belong to this course");
         }
         return module;
+    }
+
+    private static void enforceAttemptPolicy(Quiz quiz, Integer requestedMaxAttempts) {
+        if (quiz.getQuizType() == QuizType.PRE_TEST || quiz.getQuizType() == QuizType.MASS_EXAM) {
+            if (requestedMaxAttempts != null && requestedMaxAttempts != 1) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+                        "Pre-tests and mass exams allow one attempt only");
+            }
+            quiz.setMaxAttempts(1);
+        }
     }
 
     private void applyFields(Quiz quiz, String title, String description, Integer timeLimitSeconds,

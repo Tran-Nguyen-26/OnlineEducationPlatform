@@ -10,7 +10,7 @@ From `backend/` in the local Compose stack:
 
 ```powershell
 docker compose ps
-docker compose exec ai-tutor-api python -m oep_ai_tutor.ops_status
+docker compose exec ai-tutor-api python -m oep_ai_tutor.operations.status
 docker compose logs --since 15m ai-tutor-api ai-index-consumer ai-index-worker
 ```
 

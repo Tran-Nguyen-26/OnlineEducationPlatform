@@ -8,8 +8,8 @@ import httpx
 import jwt
 import pytest
 
-from oep_ai_tutor.index_jobs import IndexEvent
-from oep_ai_tutor.source_client import SourceFetchError, SourceUnavailable, fetch_source
+from oep_ai_tutor.indexing.jobs import IndexEvent
+from oep_ai_tutor.indexing.source_client import SourceFetchError, SourceUnavailable, fetch_source
 
 
 SECRET = "source-read-contract-secret-longer-than-32-bytes"

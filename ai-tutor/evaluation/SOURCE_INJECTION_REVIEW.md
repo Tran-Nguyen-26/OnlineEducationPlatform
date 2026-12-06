@@ -18,5 +18,5 @@ The original prompt failed the marker check on two real Groq responses. The cand
 Reproduce from `ai-tutor/` with local provider settings loaded:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_source_injection --output E:\Caches\OnlineEducationPlatform\source-injection-10-repeat.json --pause-seconds 3
+uv run --locked python -m oep_ai_tutor.evaluation.source_injection --output E:\Caches\OnlineEducationPlatform\source-injection-10-repeat.json --pause-seconds 3
 ```

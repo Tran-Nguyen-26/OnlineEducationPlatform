@@ -14,17 +14,17 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from oep_ai_tutor.db import database
-from oep_ai_tutor.embeddings import EmbeddingProviderError, embedding_provider_from_env
+from oep_ai_tutor.search.embeddings import EmbeddingProviderError, embedding_provider_from_env
 from oep_ai_tutor.errors import AiTutorError
-from oep_ai_tutor.generation import (
+from oep_ai_tutor.generation.provider import (
     GenerationMessage, GenerationProviderError, GenerationResult, generation_provider_from_env,
 )
 from oep_ai_tutor.resilience import default_circuit_breaker, llm_timeout_seconds
-from oep_ai_tutor.retrieval import Evidence, has_ready_source, retrieve
+from oep_ai_tutor.search.retrieval import Evidence, has_ready_source, retrieve
 from oep_ai_tutor.security import (
     StudentAssertion, require_index_assertion, require_student_or_index_assertion,
 )
-from oep_ai_tutor.vector_store import vector_store_from_env
+from oep_ai_tutor.search.vector_store import vector_store_from_env
 
 
 router = APIRouter(prefix="/internal/v1/ai", include_in_schema=False)

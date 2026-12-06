@@ -3,8 +3,8 @@ from io import BytesIO
 from pypdf import PdfReader
 import pytest
 
-from oep_ai_tutor.evaluation_indexing import TimedEmbedding, make_pdf
-from oep_ai_tutor.parsing import chunk_passages, parse_source
+from oep_ai_tutor.evaluation.indexing import TimedEmbedding, make_pdf
+from oep_ai_tutor.indexing.parsing import chunk_passages, parse_source
 
 
 def test_50_page_fixture_parses_into_bounded_batches():

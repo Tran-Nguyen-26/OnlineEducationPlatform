@@ -95,7 +95,9 @@ export function QuizRow({
           </div>
           {quiz.description && <p className="mt-0.5 text-sm text-slate-500">{quiz.description}</p>}
           <p className="mt-1 text-xs text-slate-400">
-            {isMiniQuiz ? `Đã làm ${quiz.attemptsUsed} lần (không giới hạn)` : `Đã làm ${quiz.attemptsUsed}/${quiz.maxAttempts} lần`}
+            {isMiniQuiz || quiz.maxAttempts === null
+              ? `Đã làm ${quiz.attemptsUsed} lần · Không giới hạn lượt`
+              : `Đã làm ${quiz.attemptsUsed}/${quiz.maxAttempts} lần`}
             {quiz.weightPercent != null ? ` · Trọng số: ${quiz.weightPercent}%` : ''}
             {quiz.bestScore !== null ? ` · Điểm cao nhất: ${quiz.bestScore}` : ''}
             {quiz.timeLimitSeconds ? ` · ${Math.round(quiz.timeLimitSeconds / 60)} phút` : ''}

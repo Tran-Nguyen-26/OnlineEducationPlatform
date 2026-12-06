@@ -8,7 +8,7 @@ The owner approved these periods on 03/12/2026:
 - Expire AI database backups within 14 days. The backup store must enforce this
   separately; the M7 database worker cannot delete snapshots from a backup store.
 
-`oep_ai_tutor.retention_worker` previews both database actions with `--once`.
+`oep_ai_tutor.operations.retention_worker` previews both database actions with `--once`.
 The `--apply` switch performs a bounded batch of up to 500 in each category;
 without `--once`, it repeats hourly. A conversation with a processing chat
 request is not expired. The worker prints counts only, without Student IDs or
@@ -17,20 +17,20 @@ message text. A restored database must run retention before accepting traffic.
 Preview the next batch:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.retention_worker --once
+uv run --locked python -m oep_ai_tutor.operations.retention_worker --once
 ```
 
 After checking a recoverable backup, apply one batch:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.retention_worker --once --apply
+uv run --locked python -m oep_ai_tutor.operations.retention_worker --once --apply
 ```
 
 The older manual purge command remains available with an explicit positive
 number of days:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.purge_deleted --deleted-older-than-days 7
+uv run --locked python -m oep_ai_tutor.operations.purge_deleted --deleted-older-than-days 7
 ```
 
 Run the same command with `--apply` to delete at most 500 eligible

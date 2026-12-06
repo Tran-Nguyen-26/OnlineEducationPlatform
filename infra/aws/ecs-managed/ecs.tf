@@ -202,7 +202,7 @@ locals {
       memory          = 512
       autoscale       = false
       exam_prewarm    = false
-      command         = ["python", "-m", "oep_ai_tutor.index_consumer"]
+      command         = ["python", "-m", "oep_ai_tutor.indexing.consumer"]
       healthcheck_cmd = null
       env             = local.ai_env
       secrets         = local.ai_secrets
@@ -214,7 +214,7 @@ locals {
       memory          = 1024
       autoscale       = false
       exam_prewarm    = false
-      command         = ["python", "-m", "oep_ai_tutor.index_worker"]
+      command         = ["python", "-m", "oep_ai_tutor.indexing.worker"]
       healthcheck_cmd = null
       env             = local.ai_env
       secrets         = local.ai_secrets

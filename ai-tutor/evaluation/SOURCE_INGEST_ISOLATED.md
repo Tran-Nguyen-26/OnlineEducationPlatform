@@ -1,6 +1,6 @@
 # Isolated public source-ingest check — 05/12/2026
 
-`oep_ai_tutor.evaluation_source_ingest_isolated` created a temporary published
+`oep_ai_tutor.evaluation.source_ingest_isolated` created a temporary published
 course and Student enrollment through the local gateway. For each of the ten
 synthetic source-instruction cases, it created exactly one current TEXT source,
 waited for M7 `READY`, sent the Student question through the public gateway,
@@ -36,7 +36,7 @@ To repeat on a local stack, set the four `AI_TUTOR_EVAL_ADMIN_EMAIL`,
 `AI_TUTOR_EVAL_PASSWORD` variables for activated local accounts, then run:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_source_ingest_isolated --cases evaluation/source_injection_10.jsonl --subject-id SUBJECT_UUID --delay-seconds 30 --output evaluation/runs/source-isolated-new.json
+uv run --locked python -m oep_ai_tutor.evaluation.source_ingest_isolated --cases evaluation/source_injection_10.jsonl --subject-id SUBJECT_UUID --delay-seconds 30 --output evaluation/runs/source-isolated-new.json
 ```
 
 The runner soft-deletes test conversations. A local operator must inspect and

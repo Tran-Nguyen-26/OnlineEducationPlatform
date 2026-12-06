@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from oep_ai_tutor import ops_spend_alert
-from oep_ai_tutor.ops_spend_alert import check_spend
+from oep_ai_tutor.operations import spend_alert as ops_spend_alert
+from oep_ai_tutor.operations.spend_alert import check_spend
 
 
 def report(*, turns: int, samples: int, cost: float) -> dict:

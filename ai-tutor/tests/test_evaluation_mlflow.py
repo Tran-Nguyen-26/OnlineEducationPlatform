@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from oep_ai_tutor.evaluation_mlflow import checked_results, publish, summarize
+from oep_ai_tutor.evaluation.mlflow import checked_results, publish, summarize
 
 
 def _sample():
@@ -58,7 +58,7 @@ def test_publish_logs_comparable_metrics_without_course_text(monkeypatch):
         def log_dict(self, values, name):
             calls.append(("dict", values, name))
 
-    monkeypatch.setattr("oep_ai_tutor.evaluation_mlflow._git_commit", lambda: "abc123")
+    monkeypatch.setattr("oep_ai_tutor.evaluation.mlflow._git_commit", lambda: "abc123")
     outcome = publish(packet, scores, tracking_uri="http://127.0.0.1:5000",
                       experiment="AI Tutor RAG", mlflow_module=FakeMlflow())
     assert outcome["run_id"] == "run-id"

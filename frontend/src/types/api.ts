@@ -509,7 +509,7 @@ export interface StudentQuizResponse {
   description: string | null
   timeLimitSeconds: number | null
   deadline: string | null
-  maxAttempts: number
+  maxAttempts: number | null
   gradingPolicy: QuizGradingPolicy
   locked: boolean
   attemptsUsed: number

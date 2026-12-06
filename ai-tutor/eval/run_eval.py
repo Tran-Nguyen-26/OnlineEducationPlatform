@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import httpx
 
-from oep_ai_tutor.chat_routes import (
+from oep_ai_tutor.chat.routes import (
     ABSTENTION,
     INSTRUCTIONS,
     _cited_chunks,
@@ -19,10 +19,10 @@ from oep_ai_tutor.chat_routes import (
     _normalize_citation_markers,
     build_socratic_prompt,
 )
-from oep_ai_tutor.generation import GenerationMessage, generation_provider_from_env
-from oep_ai_tutor.parsing import chunk_passages, parse_srt, parse_vtt
+from oep_ai_tutor.generation.provider import GenerationMessage, generation_provider_from_env
+from oep_ai_tutor.indexing.parsing import chunk_passages, parse_srt, parse_vtt
 from oep_ai_tutor.resilience import LlmCircuitBreaker, build_retrieval_fallback, llm_timeout_seconds
-from oep_ai_tutor.retrieval import Evidence, MIN_COSINE_SIMILARITY, prioritize_evidence
+from oep_ai_tutor.search.retrieval import Evidence, MIN_COSINE_SIMILARITY, prioritize_evidence
 
 
 THRESHOLDS: dict[str, float] = {

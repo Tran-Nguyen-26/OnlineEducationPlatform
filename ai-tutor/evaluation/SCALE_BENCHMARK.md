@@ -1,6 +1,6 @@
 # N1 synthetic pgvector scale baseline — 26/11/2026
 
-`oep_ai_tutor.evaluation_scale` migrated a **fresh disposable PostgreSQL 17.12
+`oep_ai_tutor.evaluation.scale` migrated a **fresh disposable PostgreSQL 17.12
 database** and inserted 20,000 synthetic, 1,024-dimensional chunks for one
 course/lesson/current `READY` source. The database's bind-mounted data directory
 was on drive E. The runner called the actual `PgvectorStore.query` adapter,
@@ -12,7 +12,7 @@ pgvector extension available:
 
 ```powershell
 $env:AI_TUTOR_TEST_DATABASE_URL='postgresql://<user>:<password>@127.0.0.1:<port>/n1_benchmark'
-uv run --locked python -m oep_ai_tutor.evaluation_scale --output evaluation/runs/n1-scale-20000.json
+uv run --locked python -m oep_ai_tutor.evaluation.scale --output evaluation/runs/n1-scale-20000.json
 ```
 
 The script refuses a non-local host, a database with another name or existing M7 data. Raw
@@ -61,7 +61,7 @@ On the **same preserved 20,000-chunk synthetic database**, run the read-only
 comparison with:
 
 ```powershell
-uv run --locked python -m oep_ai_tutor.evaluation_scale --compare-existing --output evaluation/runs/n1-scale-hnsw-comparison.json
+uv run --locked python -m oep_ai_tutor.evaluation.scale --compare-existing --output evaluation/runs/n1-scale-hnsw-comparison.json
 ```
 
 | Condition | Calls after 5 warmups | p50 | p95 | Max |

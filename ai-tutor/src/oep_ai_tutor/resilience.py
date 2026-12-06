@@ -10,7 +10,7 @@ import time
 from typing import Callable, Literal
 from uuid import UUID
 
-from oep_ai_tutor.retrieval import Evidence
+from oep_ai_tutor.search.retrieval import Evidence
 
 
 CircuitState = Literal["CLOSED", "OPEN", "HALF_OPEN"]

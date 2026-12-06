@@ -15,8 +15,8 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 import pytest
 
-from oep_ai_tutor import index_consumer
-from oep_ai_tutor.index_jobs import get_index_job
+from oep_ai_tutor.indexing import consumer as index_consumer
+from oep_ai_tutor.indexing.jobs import get_index_job
 from oep_ai_tutor.migrate import migrate
 
 
