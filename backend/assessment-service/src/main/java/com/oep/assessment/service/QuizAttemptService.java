@@ -424,11 +424,18 @@ public class QuizAttemptService {
         }
         boolean showScore = Boolean.TRUE.equals(attempt.getQuiz().getShowScore());
         List<QuizQuestion> pool = quizQuestions.findByQuiz_IdOrderByPositionAsc(attempt.getQuiz().getId());
+        BigDecimal maxScore = pool.stream().map(QuizQuestion::getPoints)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal score = quizResults.findByAttempt_Id(attemptId)
+                .map(QuizResult::getFinalScore).orElse(BigDecimal.ZERO);
+        boolean showFeedback = canReleaseCorrectAnswers(attempt.getQuiz(), score, maxScore,
+                attempt.getAttemptNumber(), Instant.now());
         var essays = quizAnswers.findByAttempt_Id(attemptId).stream()
                 .filter(a -> a.getQuestion().getQuestionType() == QuestionType.ESSAY)
                 .map(a -> new com.oep.assessment.dto.AttemptReviewResponse.EssayReview(a.getQuestion().getQuestionText(), a.getTextAnswer(),
                         pool.stream().filter(qq -> qq.getQuestion().getId().equals(a.getQuestion().getId())).map(QuizQuestion::getPoints).findFirst().orElse(BigDecimal.ONE),
-                        showScore ? a.getAwardedScore() : null, a.getFeedback(), a.getAwardedScore() != null))
+                        showScore ? a.getAwardedScore() : null, showFeedback ? a.getFeedback() : null,
+                        a.getAwardedScore() != null))
                 .toList();
         return new com.oep.assessment.dto.AttemptReviewResponse(attemptId, attempt.getAttemptNumber(), essays);
     }
