@@ -33,6 +33,13 @@ public class StorageService {
     @Value("${oep.storage.view-url-ttl-seconds:600}")
     private long viewUrlTtlSeconds;
 
+    /** Media URLs through the CDN live longer: a player fetches the playlist once and then reads segments for the whole video. */
+    @Value("${oep.cdn.url-ttl-seconds:7200}")
+    private long cdnUrlTtlSeconds;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CdnUrlSigner cdn;
+
     public String newObjectKey(String fileName) {
         String safeName = fileName == null ? "file" : fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
         return "lesson-contents/" + UUID.randomUUID() + "/" + safeName;
@@ -77,6 +84,17 @@ public class StorageService {
         } catch (RuntimeException ignored) {
             // best effort: an orphan object is harmless, the content row is not marked AVAILABLE
         }
+    }
+
+    /**
+     * URL the browser uses to watch/read learning media. Video segments and lesson files go through CloudFront (signed URL,
+     * edge-cached) when the CDN is configured; everything else, and every run without a CDN, uses an S3 presigned URL.
+     */
+    public String mediaViewUrl(String objectKey) {
+        if (cdn != null && cdn.enabled() && (objectKey.startsWith("hls/") || objectKey.startsWith("lesson-contents/"))) {
+            return cdn.sign(objectKey, cdnUrlTtlSeconds);
+        }
+        return presignView(objectKey);
     }
 
     public long viewUrlTtlSeconds() {
