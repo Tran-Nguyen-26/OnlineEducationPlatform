@@ -115,7 +115,7 @@ def test_stale_claim_is_fenced_and_deleted_conversation_cannot_replay(ledger_dsn
         first = claim_chat_request(connection, identity, conversation_id, key, payload_hash)
         connection.execute(
             "UPDATE ai_tutor.ai_chat_requests "
-            "SET updated_at = now() - interval '61 seconds' WHERE id = %s",
+            "SET updated_at = now() - interval '121 seconds' WHERE id = %s",
             (first.request_id,),
         )
         second = claim_chat_request(connection, identity, conversation_id, key, payload_hash)
