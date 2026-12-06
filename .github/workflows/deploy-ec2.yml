@@ -39,13 +39,18 @@ jobs:
     environment: production
     timeout-minutes: 45
     steps:
+      # The deploy script comes from the branch this workflow runs from (so it exists whatever you deploy) ...
+      - uses: actions/checkout@v4
+
+      # ... and the commit to deploy is whatever <ref> points to right now.
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+          path: target
 
       - name: Resolve the commit
         id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: echo "sha=$(git -C target rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: CI must be green for this commit
         if: ${{ !inputs.skip_ci_check }}
