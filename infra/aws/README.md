@@ -31,6 +31,24 @@ aws ssm start-session --target "$(terraform output -raw instance_id)"   # shell 
 terraform destroy                          # after the demo
 ```
 
+### Deploy workflow (GitHub Actions -> the EC2 demo)
+**Actions > Deploy to EC2 (demo) > Run workflow.** It refuses a commit whose CI is not green, waits for approval if the
+`production` environment has reviewers, signs in to AWS with OIDC (no stored keys) and runs `backend/scripts/ec2-deploy.sh` on the
+instance through SSM: PostgreSQL backup, new code, rebuild, health check and automatic rollback of the code when the new version
+does not become healthy (migrations are forward-only: restore the dump from `/opt/oep-backups/` if one must be undone).
+
+One-time setup:
+```bash
+cd infra/aws/ec2-demo
+terraform apply -var 'repo_url=...'          # creates the OIDC provider + role oep-<env>-github-deploy (3 IAM resources)
+terraform output github_deploy_role_arn      # -> repository SECRET  AWS_ROLE_ARN
+terraform output instance_id                 # -> repository VARIABLE EC2_INSTANCE_ID
+terraform output url                         # -> repository VARIABLE PUBLIC_URL
+```
+In the repository settings also create the **environment `production`** (add yourself as a required reviewer so every
+deploy needs a click) and, optionally, the variable `AWS_REGION` (default `ap-southeast-2`). Only jobs running in that
+environment can assume the role, and the role can only run shell commands on this one instance.
+
 ## B. `ecs-managed`
 ```bash
 cd infra/aws/ecs-managed
