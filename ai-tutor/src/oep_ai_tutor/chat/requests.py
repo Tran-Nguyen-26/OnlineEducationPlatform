@@ -247,8 +247,7 @@ def replay_chat_request(connection: psycopg.Connection, identity: StudentAsserti
     """Rebuild the saved 201/200 response after ownership was checked by the claim."""
     own_conversation(connection, conversation_id, identity)
     assistant = connection.execute(
-        "SELECT id, conversation_id, role, content, answer_status, input_tokens, "
-        "output_tokens, model, latency_ms, prompt_version, created_at "
+        "SELECT id, conversation_id, role, content, answer_status, created_at "
         "FROM ai_tutor.ai_messages WHERE id = %s AND conversation_id = %s "
         "AND role = 'ASSISTANT'", (replay.assistant_message_id, conversation_id),
     ).fetchone()
