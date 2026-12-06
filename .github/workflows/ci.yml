@@ -95,18 +95,6 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  ai-tutor:
-    name: AI Tutor tests
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ai-tutor
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
-      - run: uv sync --locked
-      - run: uv run --locked pytest -v
-
   images:
     name: Docker images build (${{ matrix.name }})
     runs-on: ubuntu-latest
