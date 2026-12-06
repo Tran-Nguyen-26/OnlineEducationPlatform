@@ -878,7 +878,10 @@ components:
         lesson_id: { $ref: '#/components/schemas/Uuid' }
         chunk_id: { $ref: '#/components/schemas/Uuid' }
         source_title: { type: string, minLength: 1, maxLength: 255 }
-        excerpt: { type: string, minLength: 1, maxLength: 1000 }
+        excerpt:
+          type: string
+          maxLength: 1000
+          description: Empty for RETRIEVED fallback turns; source text stays in the protected document.
         version_number: { type: integer, minimum: 1 }
         page_number: { type: integer, minimum: 1, nullable: true }
         heading: { type: string, maxLength: 255, nullable: true }

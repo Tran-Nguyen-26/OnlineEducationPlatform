@@ -70,8 +70,8 @@ def main() -> None:
         try:
             LOG.info("AI conversation retention: %s", json.dumps(
                 run_once(database_url, apply=args.apply)))
-        except (psycopg.Error, OSError):
-            LOG.exception("AI conversation retention cycle failed")
+        except (psycopg.Error, OSError) as exc:
+            LOG.error("AI conversation retention cycle failed: type=%s", type(exc).__name__)
             if args.once:
                 raise
         if args.once:

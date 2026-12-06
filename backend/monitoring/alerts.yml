@@ -47,3 +47,13 @@ groups:
         for: 5m
         labels: {severity: ticket}
         annotations: {summary: "More than 10 AI Tutor chat requests failed in the last hour"}
+      - alert: AiTutorGenerationBudgetExceeded
+        expr: oep_ai_generation_spend_usd > oep_ai_generation_budget_usd
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "AI Tutor sampled generation spend exceeded the configured daily budget"}
+      - alert: AiTutorGenerationUsageIncomplete
+        expr: oep_ai_generation_usage_coverage < 0.9
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "AI Tutor provider usage is missing for over 10% of model turns"}

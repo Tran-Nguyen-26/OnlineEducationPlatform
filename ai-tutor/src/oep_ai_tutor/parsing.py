@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from html import unescape
 from io import BytesIO
 import json
 import re
 from pathlib import PurePath
+from xml.etree import ElementTree
+from zipfile import BadZipFile, ZipFile
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -61,6 +64,10 @@ def parse_source(content_type: str, payload: str | bytes, *,
         return parse_markdown(decode_utf8(payload))
     if content_type == "FILE" and suffix == ".json" and mime == "application/json":
         return parse_json(decode_utf8(payload))
+    if content_type in {"FILE", "DOCUMENT"} and suffix == ".docx" and mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+        return parse_docx(payload)
+    if content_type == "FILE" and suffix == ".vtt" and mime in {"text/vtt", "text/plain"}:
+        return parse_vtt(decode_utf8(payload))
     raise UnsupportedSource("UNSUPPORTED_FORMAT")
 
 
@@ -89,6 +96,75 @@ def parse_pdf(payload: bytes) -> list[Passage]:
     passages = [part for part in passages if part.text]
     if not passages:
         raise UnsupportedSource("OCR_REQUIRED")
+    return passages
+
+
+def parse_docx(payload: bytes) -> list[Passage]:
+    """Extract visible document paragraphs in reading order without expanding huge ZIPs."""
+    namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    try:
+        with ZipFile(BytesIO(payload)) as archive:
+            member = archive.getinfo("word/document.xml")
+            if member.file_size > 40 * 1024 * 1024:
+                raise UnsupportedSource("DOCX_TOO_LARGE")
+            root = ElementTree.fromstring(archive.read(member))
+    except UnsupportedSource:
+        raise
+    except (BadZipFile, KeyError, ElementTree.ParseError, OSError, ValueError) as exc:
+        raise UnsupportedSource("INVALID_DOCX") from exc
+    passages: list[Passage] = []
+    heading: str | None = None
+    for paragraph in root.iter(namespace + "p"):
+        words = [node.text or "" for node in paragraph.iter(namespace + "t")]
+        text = normalize_text("".join(words))
+        if not text:
+            continue
+        style = paragraph.find(f"{namespace}pPr/{namespace}pStyle")
+        if style is not None and (style.get(namespace + "val") or "").lower().startswith("heading"):
+            heading = text[:255]
+        passages.append(Passage(text, heading=heading))
+    if not passages:
+        raise UnsupportedSource("EMPTY_DOCX")
+    return passages
+
+
+_VTT_TIME = re.compile(r"(?:(\d{2}):)?(\d{2}):(\d{2})\.(\d{3})$")
+_VTT_TAG = re.compile(r"<[^>]*>")
+
+
+def _vtt_seconds(value: str) -> float:
+    match = _VTT_TIME.fullmatch(value)
+    if not match or int(match[3]) >= 60 or int(match[2]) >= 60:
+        raise UnsupportedSource("INVALID_VTT")
+    return (int(match[1] or 0) * 3600 + int(match[2]) * 60
+            + int(match[3]) + int(match[4]) / 1000)
+
+
+def parse_vtt(text: str) -> list[Passage]:
+    """Keep a cue's start time in its citation heading."""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if not lines or not re.fullmatch(r"WEBVTT(?:[ \t].*)?", lines[0].strip()):
+        raise UnsupportedSource("INVALID_VTT")
+    passages: list[Passage] = []
+    separator = next((index for index, line in enumerate(lines[1:], start=1)
+                      if not line.strip()), len(lines))
+    for block in re.split(r"\n\s*\n", "\n".join(lines[separator + 1:])):
+        cue = block.strip().splitlines()
+        if not cue or cue[0].startswith(("NOTE", "STYLE", "REGION")):
+            continue
+        timing_index = 1 if len(cue) > 1 and "-->" not in cue[0] else 0
+        if "-->" not in cue[timing_index]:
+            raise UnsupportedSource("INVALID_VTT")
+        start, end = (part.strip().split(" ", 1)[0]
+                      for part in cue[timing_index].split("-->", 1))
+        if _vtt_seconds(end) <= _vtt_seconds(start):
+            raise UnsupportedSource("INVALID_VTT")
+        content = normalize_text(" ".join(unescape(_VTT_TAG.sub("", line))
+                                          for line in cue[timing_index + 1:]))
+        if content:
+            passages.append(Passage(content, heading=start))
+    if not passages:
+        raise UnsupportedSource("EMPTY_VTT")
     return passages
 
 

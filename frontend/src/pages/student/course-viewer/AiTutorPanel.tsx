@@ -184,7 +184,7 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
               <article key={message.id} className={`max-w-[92%] rounded-xl px-4 py-3 text-sm ${message.role === 'USER' ? 'ml-auto bg-indigo-600 text-white' : 'border border-slate-200 bg-slate-50 text-slate-800'}`}>
                 <p className="whitespace-pre-wrap break-words">{message.content}</p>
                 {message.role === 'ASSISTANT' && message.answer_status === 'RETRIEVED' &&
-                  <p className="mt-2 text-xs text-amber-700">Chỉ hiển thị đoạn tài liệu tham khảo; AI chưa tạo câu trả lời.</p>}
+                  <p className="mt-2 text-xs text-amber-700">AI chưa tạo câu trả lời. Chọn nguồn bên dưới để mở tài liệu.</p>}
                 {message.role === 'ASSISTANT' && message.answer_status === 'ABSTAINED' &&
                   <p className="mt-2 text-xs text-slate-500">Chưa đủ bằng chứng trong tài liệu.</p>}
                 {message.citations.length > 0 && <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
@@ -194,7 +194,9 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
                       className="block w-full rounded-lg border border-indigo-100 bg-white p-2 text-left text-xs text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">
                       <span className="font-semibold text-indigo-700">{citation.source_title}</span>
                       <span className="ml-1 text-slate-500">{citation.page_number ? `· Trang ${citation.page_number}` : citation.heading ? `· ${citation.heading}` : citation.json_path ? `· ${citation.json_path}` : ''}</span>
-                      <span className="mt-1 block line-clamp-2">{citation.excerpt}</span>
+                      {message.answer_status === 'RETRIEVED'
+                        ? <span className="mt-1 block text-indigo-600">Mở tài liệu</span>
+                        : citation.excerpt && <span className="mt-1 block line-clamp-2">{citation.excerpt}</span>}
                     </button>
                   ))}
                 </div>}

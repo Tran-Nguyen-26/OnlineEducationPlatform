@@ -69,6 +69,8 @@ export function CourseViewerPage() {
   const percent = flat.length ? Math.round((done / flat.length) * 100) : 0
 
   const lessonParam = params.get('lesson')
+  const seekParam = params.get('t')
+  const seekSeconds = seekParam !== null && /^\d+$/.test(seekParam) ? Number(seekParam) : null
   const viewParam = params.get('view') as ViewKey | null
   const current = flat.find((l) => l.id === lessonParam) ?? null
   const view = VIEWS.find((v) => v.key === viewParam)?.key ?? null
@@ -221,6 +223,7 @@ export function CourseViewerPage() {
                   quizzes={quizzesQuery.data ?? []}
                   assignments={assignmentsQuery.data ?? []}
                   readOnly={outline.readOnly}
+                  seekSeconds={seekSeconds}
                 />
                 </div>
               )}
@@ -231,7 +234,15 @@ export function CourseViewerPage() {
               {!current && view === 'announcements' && <ViewShell title="Thông báo của khóa"><AnnouncementsPanel courseId={courseId} canPost={false} /></ViewShell>}
               {!current && view === 'qa' && <ViewShell title="Hỏi đáp chung"><CourseQaTab courseId={courseId} readOnly={outline.readOnly} /></ViewShell>}
               {!current && view === 'ai' && !outline.readOnly && <AiTutorPanel courseId={courseId} onOpenCitation={(citation) => {
-                const content = flat.find((lesson) => lesson.id === citation.lesson_id)?.contents.find((item) => item.id === citation.content_id)
+                const lesson = flat.find((item) => item.id === citation.lesson_id)
+                const content = lesson?.contents.find((item) => item.id === citation.content_id)
+                const cue = citation.heading?.match(/^(?:(\d{2}):)?(\d{2}):(\d{2})\.(\d{3})$/)
+                const video = lesson?.contents.find((item) => item.contentType === 'VIDEO')
+                if (content?.fileName?.toLowerCase().endsWith('.vtt') && cue && video?.transcodeStatus === 'READY') {
+                  const seconds = Number(cue[1] ?? 0) * 3600 + Number(cue[2]) * 60 + Number(cue[3])
+                  setParams({ lesson: citation.lesson_id, t: String(Math.max(0, seconds - 90)) })
+                  return
+                }
                 if (content && content.contentType !== 'TEXT') {
                   const opened = window.open('', '_blank')
                   void apiClient.get<{ viewUrl: string }>(`/api/lesson-contents/${citation.content_id}/view-url`)

@@ -83,7 +83,9 @@ def download_source(source: SourceSnapshot, *, client: httpx.Client,
     origin = f"{parsed.scheme}://{parsed.netloc}"
     if not storage_origin or origin != storage_origin.rstrip("/"):
         raise SourceFetchError("Storage grant origin is not configured or does not match")
-    maximum = 20 * 1024 * 1024 if source.content_type == "PDF" else 5 * 1024 * 1024
+    maximum = (20 * 1024 * 1024 if source.content_type == "PDF"
+               or (source.file_name or "").lower().endswith(".docx")
+               else 5 * 1024 * 1024)
     if source.file_size is None or source.file_size > maximum:
         raise SourceFetchError("Source file exceeds its format limit")
     parts: list[bytes] = []

@@ -18,7 +18,8 @@ from oep_ai_tutor.chat_requests import (
     ChatReplay, claim_chat_request, fail_chat_request, finish_chat_request,
     normalized_payload_hash, replay_chat_request,
 )
-from oep_ai_tutor.chat_db import connect_chat
+from oep_ai_tutor.chat_display import RETRIEVAL_ONLY_NOTICE
+from oep_ai_tutor.chat_db import connect_chat, release_chat_deadline
 from oep_ai_tutor.conversations import own_conversation
 from oep_ai_tutor.embeddings import EmbeddingProviderError, embedding_provider_from_env
 from oep_ai_tutor.errors import AiTutorError
@@ -114,11 +115,12 @@ def _check_saved_citations(citations: list[dict], *, course_id: UUID,
 
 def _history(connection: psycopg.Connection, conversation_id: UUID) -> list[GenerationMessage]:
     rows = connection.execute(
-        "SELECT role, content FROM ai_tutor.ai_messages WHERE conversation_id = %s "
+        "SELECT role, content, answer_status FROM ai_tutor.ai_messages WHERE conversation_id = %s "
         "ORDER BY created_at DESC, id DESC LIMIT 6", (conversation_id,),
     ).fetchall()
     return [GenerationMessage("assistant" if row["role"] == "ASSISTANT" else "user",
-                              row["content"][:4000]) for row in reversed(rows)]
+                              (RETRIEVAL_ONLY_NOTICE if row["answer_status"] == "RETRIEVED"
+                               else row["content"][:4000])) for row in reversed(rows)]
 
 
 def _prompt(question: str, evidence: list[Evidence]) -> str:
@@ -135,12 +137,9 @@ def _prompt(question: str, evidence: list[Evidence]) -> str:
 
 
 def _retrieval_only(evidence: list[Evidence]) -> tuple[str, tuple[UUID, ...]]:
-    """Present verified source excerpts without treating them as a model answer."""
+    """Offer protected source links without rendering untrusted source text."""
     selected = evidence[:3]
-    text = "AI hiện không thể tạo câu trả lời. Các đoạn tài liệu liên quan để bạn tham khảo:\n"
-    text += "\n".join(
-        f"[{index}] {item.text[:500]}" for index, item in enumerate(selected, 1))
-    return text, tuple(item.chunk_id for item in selected)
+    return RETRIEVAL_ONLY_NOTICE, tuple(item.chunk_id for item in selected)
 
 
 def _cited_chunks(answer: str, evidence: list[Evidence]) -> tuple[UUID, ...]:
@@ -189,7 +188,7 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
             except ValueError as exc:
                 raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503,
                                    "AI Tutor is unavailable") from exc
-            with connect_chat(dsn) as connection:
+            with connect_chat(dsn, deadline=client.deadline) as connection:
                 own_conversation(connection, conversationId, identity)
                 if not has_ready_source(connection, course_id=identity.course_id,
                                         space_key=space_key, dimension=embedding.dimension):
@@ -282,6 +281,7 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                         output_tokens=result.output_tokens, generation_model=result.model)
                 except (EmbeddingProviderError, GenerationProviderError, SourceFetchError,
                         SourceUnavailable, httpx.HTTPError, ValueError) as exc:
+                    release_chat_deadline(connection)
                     fail_chat_request(connection, identity, conversationId, claim,
                                       retryable=True)
                     if isinstance(exc, SourceUnavailable):
@@ -296,8 +296,15 @@ def send_message(request: Request, courseId: UUID, conversationId: UUID,
                     raise AiTutorError("AI_PROVIDER_UNAVAILABLE", 503,
                                        "AI provider is unavailable") from exc
                 except AiTutorError as exc:
+                    release_chat_deadline(connection)
                     fail_chat_request(connection, identity, conversationId, claim,
                                       retryable=exc.status_code >= 500)
                     raise
-    except psycopg.Error as exc:
+                except psycopg.Error as exc:
+                    release_chat_deadline(connection)
+                    fail_chat_request(connection, identity, conversationId, claim,
+                                      retryable=True)
+                    raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503,
+                                       "AI Tutor is unavailable") from exc
+    except (psycopg.Error, httpx.TimeoutException) as exc:
         raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503, "AI Tutor is unavailable") from exc

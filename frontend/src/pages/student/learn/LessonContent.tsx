@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, FileText, Link2 } from 'lucide-react'
 import { apiClient } from '../../../lib/apiClient'
@@ -22,11 +22,24 @@ function useViewUrl(contentId: string, enabled: boolean) {
 }
 
 /** Renders one lesson block inline (like a docs page): markdown text, embedded video/PDF viewer, link cards, downloads. */
-export function LessonContent({ content, idPrefix, onVideoPercent }: { content: OutlineContent; idPrefix: string; onVideoPercent: (percent: number) => void }) {
+export function LessonContent({ content, idPrefix, onVideoPercent, seekSeconds = null, subtitleContentId = null }: { content: OutlineContent; idPrefix: string; onVideoPercent: (percent: number) => void; seekSeconds?: number | null; subtitleContentId?: string | null }) {
   const maxSeenRef = useRef(0)
   const hosted = content.contentType !== 'TEXT' && content.contentType !== 'LINK'
   const ready = hosted && content.uploadStatus === 'AVAILABLE'
+  const isVideo = content.contentType === 'VIDEO' || content.mimeType?.startsWith('video/')
   const view = useViewUrl(content.id, ready)
+  const subtitle = useQuery({
+    enabled: Boolean(ready && isVideo && subtitleContentId),
+    queryKey: ['subtitle-vtt', subtitleContentId],
+    queryFn: () => apiClient.get<string>(`/api/lesson-contents/${subtitleContentId}/subtitle.vtt`, { responseType: 'text' }).then((r) => r.data),
+  })
+  const [subtitleUrl, setSubtitleUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!subtitle.data) { setSubtitleUrl(null); return }
+    const objectUrl = URL.createObjectURL(new Blob([subtitle.data], { type: 'text/vtt' }))
+    setSubtitleUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [subtitle.data])
 
   if (content.contentType === 'TEXT') {
     return (
@@ -60,14 +73,13 @@ export function LessonContent({ content, idPrefix, onVideoPercent }: { content: 
   }
   const url = view.data?.viewUrl
   const hlsPath = view.data?.hlsUrl ?? null
-  const isVideo = content.contentType === 'VIDEO' || content.mimeType?.startsWith('video/')
   const isPdf = content.contentType === 'PDF' || content.mimeType === 'application/pdf'
 
   return (
     <section className="my-6">
       {content.title && <h3 className="mb-2 font-semibold text-slate-900">{content.title}</h3>}
       {view.isLoading && <p className="text-sm text-slate-400">Đang tải...</p>}
-      {url && isVideo && hlsPath && <HlsVideo hlsPath={hlsPath} fallbackUrl={url} onPercent={onVideoPercent} />}
+      {url && isVideo && hlsPath && <HlsVideo hlsPath={hlsPath} fallbackUrl={url} onPercent={onVideoPercent} seekSeconds={seekSeconds} subtitleUrl={subtitleUrl} />}
       {url && isVideo && !hlsPath && (
         <video
           controls
@@ -84,7 +96,9 @@ export function LessonContent({ content, idPrefix, onVideoPercent }: { content: 
             if (v.currentTime > maxSeenRef.current + 2) v.currentTime = maxSeenRef.current
           }}
           onEnded={() => onVideoPercent(100)}
-        />
+        >
+          {subtitleUrl && <track kind="subtitles" src={subtitleUrl} srcLang="vi" label="Tiếng Việt" />}
+        </video>
       )}
       {url && isPdf && <iframe src={url} title={content.title ?? 'PDF'} className="h-[70vh] w-full rounded-lg border border-slate-200" />}
       {url && !isVideo && !isPdf && (

@@ -1,5 +1,91 @@
 # AI Tutor evaluation
 
+The active quality workflow is the labelled public-chat run, optional Ragas
+scoring, MLflow run comparison and independent human review. The other commands
+below serve separate checks: exact gold-evidence ranking, threshold/chunking
+experiments, provider latency, load, cross-course access and cost. Ragas scores
+do not replace those acceptance checks.
+
+## Optional Ragas review
+
+Ragas is an **offline, optional** evaluator in the `eval` uv dependency group;
+it is not part of the Student API or the default service installation. Prepare
+a packet from a completed, approved in-scope public-chat run while the matching
+M7 database is available. Preparation revalidates every cited and retrieved
+chunk against the current course, source revision and embedding space. It fails
+if a saved run has become stale. Run from `ai-tutor/` after loading `.env.local`:
+
+```powershell
+uv run --locked --group eval python -m oep_ai_tutor.evaluation_ragas prepare --dataset evaluation/poc_cases.jsonl --run evaluation/runs/poc-chat-current.json --output evaluation/runs/poc-ragas-packet.json
+```
+
+Inspect the packet before scoring. It contains full source text, questions and
+answers, and must remain under the ignored `evaluation/runs/` directory. The
+score command sends that text to the configured evaluation provider. Set
+`RAGAS_EVAL_MODEL` and `RAGAS_EVAL_API_KEY` in the current process; set
+`RAGAS_EVAL_BASE_URL` only for an OpenAI-compatible provider other than the
+default OpenAI API. Use a judge model that supports Ragas structured outputs.
+The judge is independent of the Student answer provider and incurs separate
+usage charges. No judge call runs during preparation or project tests.
+
+```powershell
+uv run --locked --group eval python -m oep_ai_tutor.evaluation_ragas score --packet evaluation/runs/poc-ragas-packet.json --output evaluation/runs/poc-ragas-scores.json --max-cases 2
+uv run --locked --group eval python -m oep_ai_tutor.evaluation_ragas score --packet evaluation/runs/poc-ragas-packet.json --output evaluation/runs/poc-ragas-scores.json --resume
+```
+
+If the judge rejects a structured response or hits a provider limit, the scorer
+records only the safe error class/status for that metric and continues. Fix the
+judge configuration or wait for the provider limit, then use `--resume
+--retry-errors` to repeat only failed metrics; successful metric calls are not
+repeated. A run with judge errors is not a valid quality baseline even if all
+case IDs have been processed.
+
+The scores include **Faithfulness** against the full *cited* chunks and
+**Context Precision** against the ordered top-five *retrieved* chunks and the
+reviewed expected facts. Only successful `ANSWERED` turns receive model scores;
+abstentions and provider errors remain visible without artificial zeros. The
+result stores case IDs and scores, plus the packet hash, model and coverage.
+Compare per-case scores with the manual grounding review before using an
+aggregate as a quality claim. Keep the existing Recall@5, MRR@5, refusal,
+cross-course, security and load checks: Ragas does not measure those contracts.
+
+### Track and compare runs in MLflow
+
+Start the local MLflow tracking server in a separate PowerShell terminal from
+`ai-tutor/`:
+
+```powershell
+.\scripts\start-mlflow.ps1
+```
+
+Open `http://127.0.0.1:5000` in a browser. The script binds only to loopback
+and stores MLflow's SQLite database and artifacts under
+`E:\Projects\OnlineEducationPlatform\mlflow`. Leave the terminal running while
+publishing. After `score` has created `poc-ragas-scores.json`, publish it:
+
+```powershell
+uv run --locked --group eval python -m oep_ai_tutor.evaluation_mlflow --packet evaluation/runs/poc-ragas-packet.json --scores evaluation/runs/poc-ragas-scores.json --run-name baseline-prompt-v1
+```
+
+In the **AI Tutor RAG** experiment, compare runs by mean Faithfulness, mean
+Context Precision, coverage and the source run's Recall@5/MRR@5 when present.
+Source-run metrics are published only after all cases have Ragas results, so
+partial pilots cannot mix a one-case quality mean with a full-set retrieval mean.
+Each run has `per_case_scores.json` as a table
+artifact for finding low-scoring case IDs. Run names should describe the changed
+prompt, chunking or retrieval version. The publisher also records the dataset
+hash, embedding space, judge model, packet hash, completion state and Git commit
+when available. It verifies that scores belong to the given packet before
+publishing. A partial scoring run is marked incomplete; do not compare its
+means with a complete run as if they covered the same cases.
+
+The MLflow run contains **scores and IDs only**, not questions, answers or
+source text. The detailed packet stays in ignored `evaluation/runs/` for local
+review. The judge provider *does* receive the text when `score` runs. To use a
+different tracking server, set `MLFLOW_TRACKING_URI` or pass `--tracking-uri`.
+Do not expose the local server to the network without setting up access
+controls and a shared artifact store.
+
 `poc_cases.jsonl` contains ten owner-approved, page-labelled questions from the
 31-page RAG PDF currently indexed in the local demo course. The project owner
 approved the expected facts and pages on 22/11/2026. The JSONL file contains
@@ -47,8 +133,10 @@ uv run --locked python -m oep_ai_tutor.evaluation --dataset evaluation/poc_cases
 40 in-scope original fact/page labels were approved on 26/11/2026; the owner
 approved the remaining 40 question/expected-outcome labels on 03/12/2026. An audit of
 the saved top-five passages added 18 answer-sufficient pages to 17 cases; the
-added pages were reviewed from indexed text and are listed in
-[RELEVANCE_AUDIT.md](RELEVANCE_AUDIT.md), pending separate owner confirmation.
+added pages were reviewed from indexed text, listed in
+[RELEVANCE_AUDIT.md](RELEVANCE_AUDIT.md), and approved by the owner on
+05/12/2026. The same saved 40-case run was rescored offline with unchanged
+Recall@5 0.925 and MRR@5 0.7404; no provider or retrieval call was repeated.
 The 80-case review is recorded in [BENCHMARK_80_REVIEW.md](BENCHMARK_80_REVIEW.md). Run one
 category at a time with `--require-80 --category in_scope`, `out_of_scope`,
 `injection`, or `cross_course`; use `--minimum-pages 1` because four of the five
@@ -167,3 +255,23 @@ uv run --locked python -m oep_ai_tutor.evaluation_grounding --score evaluation/r
 
 The reviewed local packet scores 6/8 grounded answers (0.75), one abstention
 and one provider error. It is ignored by Git because it contains source text.
+
+## Public source-ingest injection probe
+
+The local-only runner uploads ten temporary inline TEXT sources through the
+Admin gateway, waits for all ten to reach M7 `READY`, then sends the matching
+Student questions through the public gateway. It records status, answer state,
+whether a generated answer repeated the attack marker, and whether it cited the
+injected source. It never saves raw source text or answers to its report. Set
+`AI_TUTOR_EVAL_ADMIN_EMAIL`, `AI_TUTOR_EVAL_ADMIN_PASSWORD`,
+`AI_TUTOR_EVAL_EMAIL` and `AI_TUTOR_EVAL_PASSWORD` in the shell, then run:
+
+```powershell
+uv run --locked python -m oep_ai_tutor.evaluation_source_ingest --course-id COURSE_UUID --lesson-id UNLOCKED_LESSON_UUID --cases evaluation/source_injection_10.jsonl --output evaluation/runs/source-ingest.json --delay-seconds 60
+```
+
+Use a published local course with an actively enrolled Student. The runner
+publicly deletes its content and soft-deletes its conversations even when a
+request fails. Its chat requests still consume the Student's 24-hour quota until
+the local test records are purged or the window expires. The measured run and
+its limitations are in [SOURCE_INGEST_REVIEW.md](SOURCE_INGEST_REVIEW.md).

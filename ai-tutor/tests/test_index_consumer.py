@@ -46,6 +46,17 @@ def test_malformed_delivery_goes_to_dead_letter(monkeypatch, bad_body: bytes) ->
     index_consumer.psycopg.connect.assert_not_called()
 
 
+def test_malformed_event_log_omits_payload_detail(monkeypatch, caplog) -> None:
+    channel = Mock()
+    monkeypatch.setattr(index_consumer, "parse_event",
+                        Mock(side_effect=ValueError("private payload marker")))
+    method, properties, body = _delivery(_event())
+    index_consumer.receive(channel, method, properties, body, "unused")
+    channel.basic_reject.assert_called_once_with(delivery_tag=1, requeue=False)
+    assert "private payload marker" not in caplog.text
+    assert "type=ValueError" in caplog.text
+
+
 def test_bad_message_id_and_boolean_version_are_rejected(monkeypatch) -> None:
     channel = Mock()
     monkeypatch.setattr(index_consumer.psycopg, "connect", Mock())
@@ -107,7 +118,7 @@ def test_rabbit_delivery_persists_once_and_dead_letters_invalid_event(monkeypatc
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7]
+        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8]
         with pika.BlockingConnection(pika.URLParameters(rabbit_url)) as broker:
             channel = broker.channel()
             index_consumer.declare_topology(channel)

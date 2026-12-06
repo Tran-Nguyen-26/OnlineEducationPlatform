@@ -17,8 +17,9 @@ These are saved runs performed at different times, not one synchronized
 80-question load test. The 40 in-scope answers took 22.417 seconds at p95,
 above the 10-second full-answer target. The three retrieval misses were
 `in-36`, `in-37` and `in-40`; unsupported answer claims occurred in `in-16`,
-`in-28` and `in-40`. The 18 additional answer-sufficient evidence pages
-remain pending separate owner confirmation. A fresh, independently reviewed
+`in-28` and `in-40`. The owner approved the 18 additional answer-sufficient
+evidence pages on 05/12/2026. An offline rescore of the unchanged 40-case run
+still reports Recall@5 0.925 and MRR@5 0.7404. A fresh, independently reviewed
 holdout is required before selecting production ranking/threshold settings or
 claiming general answer quality. See `IN_SCOPE_40_GROUNDING_REVIEW.md`,
 `RELEVANCE_AUDIT.md`, `RETRIEVAL_DIAGNOSIS.md` and `BENCHMARK_80_REVIEW.md`.

@@ -48,6 +48,9 @@ function aiUploadError(contentType: ContentType, file: File): string | null {
   if (extension === 'docx' && file.size > DOCX_MAX_BYTES) {
     return 'Tài liệu DOCX tối đa 20 MiB.'
   }
+  if (contentType === 'FILE' && extension === 'vtt' && file.size > MARKDOWN_JSON_MAX_BYTES) {
+    return 'Phụ đề VTT tối đa 5 MiB.'
+  }
   if (contentType === 'FILE' && (extension === 'md' || extension === 'json') && file.size > MARKDOWN_JSON_MAX_BYTES) {
     return 'Tệp Markdown/JSON tối đa 5 MiB.'
   }
@@ -59,6 +62,8 @@ function uploadMimeType(contentType: ContentType, file: File): string {
   if (contentType === 'PDF' && extension === 'pdf') return 'application/pdf'
   if (contentType === 'FILE' && extension === 'md') return 'text/markdown'
   if (contentType === 'FILE' && extension === 'json') return 'application/json'
+  if ((contentType === 'FILE' || contentType === 'DOCUMENT') && extension === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  if (contentType === 'FILE' && extension === 'vtt') return 'text/vtt'
   return file.type || 'application/octet-stream'
 }
 

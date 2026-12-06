@@ -8,11 +8,20 @@ import { tokenStore } from '../../../lib/tokenStore'
  * pre-signed object-storage URLs, so the Authorization header must NOT be sent to them (it would break the signature).
  * Falls back to the plain file when HLS is unavailable.
  */
-export function HlsVideo({ hlsPath, fallbackUrl, onPercent }: { hlsPath: string; fallbackUrl: string; onPercent: (percent: number) => void }) {
+export function HlsVideo({ hlsPath, fallbackUrl, onPercent, seekSeconds, subtitleUrl }: { hlsPath: string; fallbackUrl: string; onPercent: (percent: number) => void; seekSeconds: number | null; subtitleUrl?: string | null }) {
   const ref = useRef<HTMLVideoElement>(null)
   // Seconds actually played (not skipped): seeking to the end must not count as having watched the video.
   const watched = useRef<Set<number>>(new Set())
   const lastTime = useRef(0)
+
+  useEffect(() => {
+    const video = ref.current
+    if (!video || seekSeconds === null || !Number.isFinite(seekSeconds)) return
+    const seek = () => { video.currentTime = Math.min(Math.max(0, seekSeconds), video.duration || seekSeconds) }
+    if (video.readyState >= 1) seek()
+    else video.addEventListener('loadedmetadata', seek, { once: true })
+    return () => video.removeEventListener('loadedmetadata', seek)
+  }, [seekSeconds, hlsPath])
 
   useEffect(() => {
     const video = ref.current
@@ -60,6 +69,8 @@ export function HlsVideo({ hlsPath, fallbackUrl, onPercent }: { hlsPath: string;
         lastTime.current = t
         onPercent(Math.min(100, (watched.current.size / Math.ceil(v.duration)) * 100))
       }}
-    />
+    >
+      {subtitleUrl && <track kind="subtitles" src={subtitleUrl} srcLang="vi" label="Tiếng Việt" />}
+    </video>
   )
 }

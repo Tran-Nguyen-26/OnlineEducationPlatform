@@ -7,6 +7,10 @@ Các trang mới dưới đây được người thực hiện rà soát từ v�
 40 câu đã được chủ dự án duyệt. Bản chứa toàn văn các chunk đã kiểm tra nằm ở
 `evaluation/runs/all-40-top5-audit.json` và được Git bỏ qua.
 
+Chủ dự án xác nhận toàn bộ 18 trang nguồn tương đương trong bảng dưới vào
+05/12/2026. Việc xác nhận nhãn không thay đổi kết quả truy hồi hay câu trả lời
+đã lưu; bộ 40 câu vẫn là tập dùng trong quá trình phát triển, không phải holdout.
+
 | Câu | Trang tương đương thêm | Hạng trong top 5 | Nội dung xác nhận |
 | --- | --- | ---: | --- |
 | in-02 | #13 / 1 | 1 | Định nghĩa chunk là đoạn nhỏ chia từ tài liệu lớn trước khi nhúng và lưu. |

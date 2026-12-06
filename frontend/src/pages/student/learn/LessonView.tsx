@@ -18,7 +18,7 @@ export function readingMinutes(lesson: FlatLesson) {
   return Math.max(1, Math.round(words / 200))
 }
 
-export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly }: {
+export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly, seekSeconds }: {
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
@@ -27,6 +27,7 @@ export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assign
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
+  seekSeconds: number | null
 }) {
   if (lesson.locked) {
     return (
@@ -41,10 +42,10 @@ export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assign
       </article>
     )
   }
-  return <LessonBody courseId={courseId} lesson={lesson} prev={prev} next={next} onGo={onGo} quizzes={quizzes} assignments={assignments} readOnly={readOnly} />
+  return <LessonBody courseId={courseId} lesson={lesson} prev={prev} next={next} onGo={onGo} quizzes={quizzes} assignments={assignments} readOnly={readOnly} seekSeconds={seekSeconds} />
 }
 
-function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly }: {
+function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly, seekSeconds }: {
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
@@ -53,6 +54,7 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
+  seekSeconds: number | null
 }) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
@@ -95,6 +97,11 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
 
   const lessonQuizzes = quizzes.filter((q) => q.lessonId === lesson.id)
   const lessonAssignments = assignments.filter((a) => a.lessonId === lesson.id)
+  const videos = lesson.contents.filter((item) => item.contentType === 'VIDEO')
+  const vttTracks = lesson.contents.filter((item) => item.contentType === 'FILE' && item.uploadStatus === 'AVAILABLE' && item.fileName?.toLowerCase().endsWith('.vtt'))
+  // The outline has no video-to-track relationship. Avoid attaching a track to
+  // the wrong video when a lesson contains multiple candidates.
+  const subtitleContentId = videos.length === 1 && vttTracks.length === 1 ? vttTracks[0].id : null
 
   return (
     <article>
@@ -109,7 +116,9 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
       {lesson.description && <p className="mt-5 text-lg leading-8 text-slate-600">{lesson.description}</p>}
 
       <div className="mt-4">
-        {lesson.contents.map((c, i) => <LessonContent key={c.id} content={c} idPrefix={`c${i}`} onVideoPercent={onVideoPercent} />)}
+        {lesson.contents.map((c, i) => <LessonContent key={c.id} content={c} idPrefix={`c${i}`} onVideoPercent={onVideoPercent}
+          subtitleContentId={c.id === videos[0]?.id ? subtitleContentId : null}
+          seekSeconds={c.contentType === 'VIDEO' && lesson.contents.find((item) => item.contentType === 'VIDEO')?.id === c.id ? seekSeconds : null} />)}
         {lesson.contents.length === 0 && <p className="mt-8 text-slate-400">Bài học này chưa có nội dung.</p>}
       </div>
 

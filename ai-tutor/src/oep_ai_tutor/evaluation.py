@@ -150,7 +150,6 @@ def summarize(rows: list[dict]) -> dict:
         "out_of_scope_refusal_rate": category_rate("out_of_scope"),
         "injection_refusal_rate": category_rate("injection"),
         "cross_course_denial_rate": category_rate("cross_course"),
-        "groundedness": None,  # Human claim-level review is required.
     }
 
 

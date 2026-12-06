@@ -57,11 +57,12 @@ def test_expired_deadline_prevents_network_call() -> None:
 
 def test_provider_budget_caps_total_stage_and_restores_request_deadline() -> None:
     with DeadlineClient(deadline=time.monotonic() + 2) as client:
+        request_deadline = client.deadline
         with pytest.raises(httpx.ReadTimeout):
             with client.budget(0.01):
                 time.sleep(0.03)
                 client.remaining()
-        assert client.remaining() > 1
+        assert client.deadline == request_deadline
 
 
 def test_non_chat_client_does_not_retry() -> None:

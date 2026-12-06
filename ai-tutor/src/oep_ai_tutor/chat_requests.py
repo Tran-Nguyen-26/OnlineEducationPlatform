@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 import psycopg
 
 from oep_ai_tutor.conversations import own_conversation
+from oep_ai_tutor.chat_display import message_view
 from oep_ai_tutor.errors import AiTutorError
 from oep_ai_tutor.retrieval import current_evidence
 from oep_ai_tutor.security import StudentAssertion
@@ -179,7 +180,7 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
             row = cited[chunk_id]
             citation = {"chunk_id": chunk_id, "content_id": row["content_id"],
                         "lesson_id": row["lesson_id"], "source_title": row["source_title"],
-                        "excerpt": row["chunk_text"][:1000],
+                        "excerpt": "" if answer_status == "RETRIEVED" else row["chunk_text"][:1000],
                         "version_number": row["version_number"],
                         "page_number": row["page_number"], "heading": row["heading"],
                         "json_path": row["json_path"]}
@@ -205,7 +206,7 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
         )
         return {"conversation_id": conversation_id,
                 "user_message": {**user_message, "citations": []},
-                "assistant_message": {**assistant_message, "citations": citations}}
+                "assistant_message": message_view(assistant_message, citations)}
 
 
 def replay_chat_request(connection: psycopg.Connection, identity: StudentAssertion,
@@ -244,7 +245,7 @@ def replay_chat_request(connection: psycopg.Connection, identity: StudentAsserti
             raise AiTutorError("AI_INDEX_NOT_READY", 409, "Cited source is no longer available")
     return {"conversation_id": conversation_id,
             "user_message": {**user, "citations": []},
-            "assistant_message": {**assistant, "citations": citations}}
+            "assistant_message": message_view(assistant, citations)}
 
 
 def fail_chat_request(connection: psycopg.Connection, identity: StudentAssertion,

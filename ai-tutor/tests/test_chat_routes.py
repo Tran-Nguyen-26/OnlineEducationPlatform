@@ -11,11 +11,13 @@ import jwt
 import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+from psycopg.rows import dict_row
 import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from oep_ai_tutor import chat_requests, chat_routes, chat_stream
+from oep_ai_tutor.chat_display import RETRIEVAL_ONLY_NOTICE
 from oep_ai_tutor.app import create_app
 from oep_ai_tutor.generation import GenerationProviderError, GenerationResult
 from oep_ai_tutor.migrate import migrate
@@ -121,7 +123,7 @@ def chat_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         dsn = make_conninfo(base, dbname=name)
-        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7]
+        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8]
         yield dsn
     finally:
         with psycopg.connect(base, autocommit=True) as admin:
@@ -219,8 +221,31 @@ def test_grounded_turn_replay_abstention_and_revocation(
         assert fallback.status_code == 201
         assert fallback.json()["assistant_message"]["answer_status"] == "RETRIEVED"
         assert fallback.json()["assistant_message"]["citations"][0]["chunk_id"] == str(chunk)
+        assert fallback.json()["assistant_message"]["content"] == RETRIEVAL_ONLY_NOTICE
+        assert fallback.json()["assistant_message"]["citations"][0]["excerpt"] == ""
         assert client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
                            json=body).json() == fallback.json()
+        fallback_id = fallback.json()["assistant_message"]["id"]
+        with psycopg.connect(chat_dsn) as connection:
+            connection.execute("UPDATE ai_tutor.ai_messages SET content = 'legacy injected text' "
+                               "WHERE id = %s", (fallback_id,))
+            connection.execute("UPDATE ai_tutor.ai_message_citations "
+                               "SET excerpt = 'legacy injected excerpt' WHERE message_id = %s",
+                               (fallback_id,))
+        legacy_replay = client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
+                                    json=body).json()["assistant_message"]
+        assert legacy_replay["content"] == RETRIEVAL_ONLY_NOTICE
+        assert legacy_replay["citations"][0]["excerpt"] == ""
+        history_path = f"/internal/v1/ai/courses/{course}/conversations/{conversation}/messages"
+        saved = client.get(history_path, headers=_headers(user, course, (lesson,), uuid4()))
+        assert saved.status_code == 200
+        legacy_saved = next(item for item in saved.json()["items"] if item["id"] == fallback_id)
+        assert legacy_saved["content"] == RETRIEVAL_ONLY_NOTICE
+        assert legacy_saved["citations"][0]["excerpt"] == ""
+        with psycopg.connect(chat_dsn, row_factory=dict_row) as connection:
+            context = chat_routes._history(connection, conversation)
+        assert "legacy injected text" not in [item.content for item in context]
+        assert RETRIEVAL_ONLY_NOTICE in [item.content for item in context]
         monkeypatch.setattr(chat_routes, "generation_provider_from_env", lambda _: FakeGeneration())
         with psycopg.connect(chat_dsn) as connection:
             connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 1")
@@ -375,6 +400,8 @@ def test_sse_turn_replay_and_terminal_error(chat_dsn: str,
         assert fallback.status_code == 200
         assert "event: final" in fallback.text and "RETRIEVED" in fallback.text
         assert "event: delta" not in fallback.text and "event: error" not in fallback.text
+        assert "The source states the answer." not in fallback.text
+        assert '"excerpt":""' in fallback.text
 
         class FailingGeneration:
             def stream(self, instructions, messages):

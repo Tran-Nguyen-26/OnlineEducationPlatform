@@ -60,6 +60,8 @@ Khi **Admin** xác nhận tải video lên (`complete-upload` — chỉ Admin c�
 Phát: `GET /api/lesson-contents/{id}/view-url` trả thêm `hlsUrl`. Trình phát (hls.js) lấy playlist từ API (cần token, cùng quy tắc truy cập như file gốc); mỗi segment trong playlist là URL ký sẵn tới S3/MinIO (TTL 600s) nên video không đi qua server ứng dụng. Video chưa chuyển mã xong hoặc lỗi vẫn phát file gốc. Nâng cấp bảo mật HLS tại Edge CDN (cùng Dynamic Watermark) đang nghiên cứu 2 phương án `[TBD]` trong [BRD v1.4 §3.1 #4 & §7.2](../docs/BRD_Project8_OEP.md): **PA-A** (AWS CloudFront OAC + Signed Cookies) vs. **PA-B** (Hybrid AWS Compute + Cloudflare R2 \$0 Egress + Worker HMAC).
 Tài nguyên: worker cần ~1,5 GB RAM (Fargate: 1 vCPU / 2 GB), image worker ~1,2 GB do có ffmpeg.
 
+Tệp VTT tùy chọn của bài học được tải qua `GET /api/lesson-contents/{id}/subtitle.vtt` với JWT và cùng quy tắc xem nội dung. M2 kiểm tra giới hạn 5 MiB và header WebVTT rồi trả `text/vtt`; trình phát dùng object URL cục bộ để gắn phụ đề, tránh gửi JWT cho object storage.
+
 ## 3. AWS target
 
 Terraform for both options lives in `../infra/aws/` (`ec2-demo`, `ecs-managed`; see its README for commands, cost and limits). The options below describe what those stacks create. *(Lưu ý BRD v1.4 `[KẾ HOẠCH BỔ SUNG - MVP]`: cần bổ sung `ai-tutor` + `ai-postgres` vào `docker-compose.prod.yml`, Terraform & CI/CD, cùng Scheduled Pre-warming 15 phút trước ca thi và Observability AWS.)*

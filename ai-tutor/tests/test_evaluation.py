@@ -55,7 +55,7 @@ def test_rank_and_summary_do_not_claim_unreviewed_groundedness():
     ])
     assert report["recall_at_5"] == .5
     assert report["mrr_at_5"] == .25
-    assert report["groundedness"] is None
+    assert "groundedness" not in report
     assert report["answered_with_gold_citation"] == 1
     assert percentile([], .95) is None
 

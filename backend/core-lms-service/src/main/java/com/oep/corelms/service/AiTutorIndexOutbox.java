@@ -65,7 +65,8 @@ public class AiTutorIndexOutbox {
 
     static boolean eligibleType(LessonContent content) {
         if (content.getContentType() == ContentType.TEXT) return true;
-        if (content.getContentType() != ContentType.PDF && content.getContentType() != ContentType.FILE) return false;
+        if (content.getContentType() != ContentType.PDF && content.getContentType() != ContentType.FILE
+                && content.getContentType() != ContentType.DOCUMENT) return false;
         try {
             return AiTutorLearningFilePolicy.maximumBytes(
                     content.getContentType(), content.getFileName(), content.getMimeType()) > 0;

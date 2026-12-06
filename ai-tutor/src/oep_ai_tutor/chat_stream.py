@@ -19,7 +19,7 @@ from oep_ai_tutor.chat_requests import (
     ChatReplay, claim_chat_request, fail_chat_request, finish_chat_request,
     normalized_payload_hash, replay_chat_request,
 )
-from oep_ai_tutor.chat_db import connect_chat
+from oep_ai_tutor.chat_db import connect_chat, release_chat_deadline
 from oep_ai_tutor.chat_routes import (
     ABSTENTION, CHAT_DEADLINE_SECONDS, INSTRUCTIONS, MIN_COSINE_SIMILARITY,
     SendTurn, _check_saved_citations, _check_sources, _cited_chunks, _history,
@@ -84,7 +84,7 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
             raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503,
                                "AI Tutor is unavailable") from exc
         try:
-            with connect_chat(dsn) as connection:
+            with connect_chat(dsn, deadline=client.deadline) as connection:
                 own_conversation(connection, conversation_id, identity)
                 if not has_ready_source(connection, course_id=identity.course_id,
                                         space_key=space_key, dimension=embedding.dimension):
@@ -205,15 +205,17 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                                     else "generation", exc.category, exc.upstream_status)
                     else:
                         LOG.warning("Chat stream failed after start type=%s", type(exc).__name__)
+                    release_chat_deadline(connection)
                     fail_chat_request(connection, identity, conversation_id, claim,
                                       retryable=True)
                     released = True
                     yield _safe_error(exc, identity.request_id)
                 finally:
                     if not completed and not released:
+                        release_chat_deadline(connection)
                         fail_chat_request(connection, identity, conversation_id, claim,
                                           retryable=True)
-        except psycopg.Error as exc:
+        except (psycopg.Error, httpx.TimeoutException) as exc:
             raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503,
                                "AI Tutor is unavailable") from exc
 
