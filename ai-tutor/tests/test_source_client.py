@@ -8,8 +8,8 @@ import httpx
 import jwt
 import pytest
 
-from oep_ai_tutor.index_jobs import IndexEvent
-from oep_ai_tutor.source_client import SourceFetchError, SourceUnavailable, fetch_source
+from oep_ai_tutor.indexing.jobs import IndexEvent
+from oep_ai_tutor.indexing.source_client import SourceFetchError, SourceUnavailable, fetch_source
 
 
 SECRET = "source-read-contract-secret-longer-than-32-bytes"
@@ -56,6 +56,17 @@ def test_file_source_requires_exact_identity_and_private_read_grant() -> None:
     with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=body))) as client:
         source = fetch_source(event, base_url="http://m2.internal", secret=SECRET, client=client)
     assert source.file_size == 123 and source.download_url == body["download_url"]
+
+    for kind, fname, mime in (
+        ("PDF", "lecture.pdf", "application/pdf"),
+        ("DOCUMENT", "notes.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        ("VIDEO", "captions.vtt", "text/vtt"),
+    ):
+        valid_body = {**body, "content_type": kind, "file_name": fname, "mime_type": mime}
+        with httpx.Client(transport=httpx.MockTransport(
+                lambda _, payload=valid_body: httpx.Response(200, json=payload))) as client:
+            fetched = fetch_source(event, base_url="http://m2.internal", secret=SECRET, client=client)
+        assert fetched.content_type == kind and fetched.file_name == fname
 
     for invalid in ({**body, "course_id": str(uuid4())},
                     {**body, "version_number": 2},

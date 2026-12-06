@@ -43,6 +43,25 @@ public class CourseInviteCode extends BaseEntity {
     @Column(name = "used_count", nullable = false)
     private int usedCount = 0;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "code_type", nullable = false, length = 20)
+    private InviteCodeType codeType = InviteCodeType.ENROLLMENT;
+
+    @Column(name = "extension_days", nullable = true)
+    private Integer extensionDays;
+
+    @Column(name = "batch_id", nullable = true)
+    private UUID batchId;
+
+    @Column(name = "revoked_at", nullable = true)
+    private Instant revokedAt;
+
+    @Column(name = "revoked_reason", nullable = true, length = 255)
+    private String revokedReason;
+
+    @Column(name = "reissued_from_id", nullable = true)
+    private UUID reissuedFromId;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "created_by", nullable = true)
     private User createdBy;

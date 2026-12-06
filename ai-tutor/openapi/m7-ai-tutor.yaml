@@ -66,6 +66,80 @@ tags:
   - name: AI Tutor Admin Operations
     description: M2 Admin-only processing status and on-demand missing-event recovery.
 paths:
+  /admin/ai/chat-quota:
+    get:
+      tags: [AI Tutor Admin Operations]
+      operationId: getAiTutorChatQuota
+      summary: Read the global daily question limit
+      description: ADMIN only. Applies per learner across courses in a rolling 24-hour window.
+      responses:
+        '200':
+          description: Current limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatQuota' }
+    put:
+      tags: [AI Tutor Admin Operations]
+      operationId: updateAiTutorChatQuota
+      summary: Change the global daily question limit
+      description: ADMIN only. New idempotency keys use the updated limit; existing keys retain replay/retry behavior.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [daily_questions]
+              additionalProperties: false
+              properties:
+                daily_questions: { type: integer, minimum: 1, maximum: 1000 }
+      responses:
+        '200':
+          description: Updated limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatQuota' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /internal/v1/ai/config/chat-quota:
+    get:
+      tags: [AI Tutor Admin Operations]
+      operationId: getInternalAiTutorChatQuota
+      summary: Read quota from M7 (internal only)
+      servers: [{ url: 'http://ai-tutor:8000' }]
+      security: [{ serviceAuth: [] }]
+      x-internal-only: true
+      description: Requires an `ai:config` service assertion; `ai:index` and student scopes are rejected.
+      responses:
+        '200':
+          description: Current limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatQuota' }
+    put:
+      tags: [AI Tutor Admin Operations]
+      operationId: updateInternalAiTutorChatQuota
+      summary: Update quota in M7 (internal only)
+      servers: [{ url: 'http://ai-tutor:8000' }]
+      security: [{ serviceAuth: [] }]
+      x-internal-only: true
+      description: Requires an `ai:config` service assertion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [daily_questions]
+              additionalProperties: false
+              properties:
+                daily_questions: { type: integer, minimum: 1, maximum: 1000 }
+      responses:
+        '200':
+          description: Updated limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatQuota' }
   /courses/{courseId}/ai/status:
     get:
       tags: [AI Tutor Status]
@@ -295,6 +369,8 @@ paths:
         request completion are committed atomically. Authorization is checked
         before replaying a cached response. An ambiguous provider timeout may
         cause a repeated provider charge, but must not create a second committed turn.
+        New questions are limited to 20 per Student across courses in a rolling
+        24-hour window; same-key retry/replay does not consume another slot.
         Spring derives readable_lesson_ids from its live M2 lesson-access policy
         and adds them only to the private send-message body. A SHA-256 digest of
         the canonical list is signed in the service assertion; Python verifies
@@ -366,6 +442,7 @@ paths:
         Only final carries a committed ChatTurnResponse and validated citations.
         After a disconnect, retry POST with the same key; no Last-Event-ID resume.
         See docs/sse-contract.md for disconnect and replay rules.
+        The same 20-new-question rolling-24-hour limit applies to this route.
       x-implementation-status: implemented
       parameters:
         - $ref: '#/components/parameters/CourseId'
@@ -682,7 +759,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Dedicated HS256 internal JWT. Student assertions require iss=oep-core-lms, aud=m7-ai-tutor, scope=ai:student, UUID subject/course/request/jti and a lifetime of at most 60 seconds. Indexing assertions use the same issuer/audience and lifetime, sub=oep-core-lms, scope=ai:index, UUID request_id/jti, and no student/course entitlement. Both scopes have Java issuers and Python verifiers.
+      description: Dedicated HS256 internal JWT. Student assertions require iss=oep-core-lms, aud=m7-ai-tutor, scope=ai:student, UUID subject/course/request/jti and a lifetime of at most 60 seconds. Indexing and configuration assertions use the same issuer/audience and lifetime, sub=oep-core-lms, distinct scopes ai:index and ai:config, UUID request_id/jti, and no student/course entitlement. Java issues and Python verifies all scopes.
   parameters:
     CourseId:
       name: courseId
@@ -722,6 +799,12 @@ components:
       schema: { $ref: '#/components/schemas/Uuid' }
       example: 99999999-9999-4999-8999-999999999999
   schemas:
+    ChatQuota:
+      type: object
+      required: [daily_questions, updated_at]
+      properties:
+        daily_questions: { type: integer, minimum: 1, maximum: 1000 }
+        updated_at: { type: string, format: date-time }
     Uuid:
       type: string
       format: uuid
@@ -778,7 +861,7 @@ components:
         pagination: { $ref: '#/components/schemas/PageInfo' }
     AnswerStatus:
       type: string
-      enum: [ANSWERED, ABSTAINED]
+      enum: [ANSWERED, ABSTAINED, RETRIEVED]
     MessageRole:
       type: string
       enum: [USER, ASSISTANT]
@@ -795,7 +878,10 @@ components:
         lesson_id: { $ref: '#/components/schemas/Uuid' }
         chunk_id: { $ref: '#/components/schemas/Uuid' }
         source_title: { type: string, minLength: 1, maxLength: 255 }
-        excerpt: { type: string, minLength: 1, maxLength: 1000 }
+        excerpt:
+          type: string
+          maxLength: 1000
+          description: Empty for RETRIEVED fallback turns; source text stays in the protected document.
         version_number: { type: integer, minimum: 1 }
         page_number: { type: integer, minimum: 1, nullable: true }
         heading: { type: string, maxLength: 255, nullable: true }
@@ -805,8 +891,9 @@ components:
       additionalProperties: false
       description: |
         USER messages omit answer_status and must have empty citations.
-        ASSISTANT messages require answer_status; ANSWERED must have at least
-        one verified citation, ABSTAINED must have zero citations. Enforce this
+        ASSISTANT messages require answer_status; ANSWERED and RETRIEVED must have
+        at least one verified citation, ABSTAINED must have zero citations. RETRIEVED
+        is a source-only fallback when generation fails before a streamed delta. Enforce this
         conditional rule in application validation (OpenAPI 3.0 schema is broad).
       required: [id, conversation_id, role, content, citations, created_at]
       properties:
@@ -915,6 +1002,8 @@ components:
             request_id: { type: string }
             details: { type: object, additionalProperties: true }
   responses:
+    BadRequest:
+      description: Invalid Admin quota value or payload.
     Unauthorized:
       description: Missing/invalid end-user or internal service bearer token.
       content:

@@ -14,6 +14,7 @@ import com.oep.coremodel.enums.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Getter
@@ -53,6 +54,9 @@ public class Course extends BaseEntity {
     @Column(name = "end_at", nullable = true)
     private Instant endAt;
 
+    @Column(name = "access_period_days", nullable = true)
+    private Integer accessPeriodDays;
+
     /** Share of the final grade coming from quizzes (assignments get the remainder). */
     @Column(name = "quiz_weight_percent", nullable = false, columnDefinition = "integer not null default 50")
     private int quizWeightPercent = 50;
@@ -70,7 +74,7 @@ public class Course extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "learning_mode", nullable = false, length = 40)
-    private LearningMode learningMode = LearningMode.FREE_NAVIGATION;
+    private LearningMode learningMode = LearningMode.SEQUENTIAL;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "created_by", nullable = false)
@@ -90,5 +94,16 @@ public class Course extends BaseEntity {
         if (startAt != null && now.isBefore(startAt)) return com.oep.coremodel.enums.CoursePhase.UPCOMING;
         if (endAt != null && now.isAfter(endAt)) return com.oep.coremodel.enums.CoursePhase.ENDED;
         return com.oep.coremodel.enums.CoursePhase.ONGOING;
+    }
+
+    /** Returns min(endAt, activeAt + accessPeriodDays) if both non-null, else whichever is non-null. */
+    public Instant computeAccessExpiresAt(Instant activeAt) {
+        Instant periodExpiry = (activeAt != null && accessPeriodDays != null)
+                ? activeAt.plus(accessPeriodDays, ChronoUnit.DAYS)
+                : null;
+        if (endAt != null && periodExpiry != null) {
+            return endAt.isBefore(periodExpiry) ? endAt : periodExpiry;
+        }
+        return endAt != null ? endAt : periodExpiry;
     }
 }

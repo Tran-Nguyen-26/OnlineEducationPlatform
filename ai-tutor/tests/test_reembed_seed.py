@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 import pytest
 
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.reembed_seed import seed
+from oep_ai_tutor.operations.reembed_seed import seed
 
 
 @pytest.mark.integration
@@ -23,7 +23,7 @@ def test_reembedding_seed_is_idempotent_and_space_scoped() -> None:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     dsn = make_conninfo(base, dbname=name)
     try:
-        assert migrate(dsn) == [1, 2, 3]
+        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8]
         content, course, lesson = uuid4(), uuid4(), uuid4()
         with psycopg.connect(dsn, autocommit=True) as connection:
             connection.execute(

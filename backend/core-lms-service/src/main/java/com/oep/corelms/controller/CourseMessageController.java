@@ -35,7 +35,7 @@ public class CourseMessageController {
     public MessageResponse post(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                  @Valid @RequestBody PostMessageRequest request) {
         return messageService.post(courseId, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("role"),
-                request.content(), request.lessonId());
+                request.content(), request.lessonId(), request.videoTimestampSeconds());
     }
 
     public record AttachmentRequest(String fileName, String mimeType, long fileSize) {}

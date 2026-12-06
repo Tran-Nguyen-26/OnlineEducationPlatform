@@ -1,8 +1,10 @@
 # P5 AI Engineering — AI Tutor evidence report
 
-**Review draft, 1 December 2026.** Scope: document-grounded Q&A for authorized
+**Updated 3 December 2026.** Scope: document-grounded Q&A for authorized
 students in OnlineEducationPlatform. The report covers the local demo and
-repeatable evaluations. It is not a production SLA or a completed team review.
+repeatable evaluations. It is not a production SLA. The owner confirmed that
+the two-member review was completed; reviewer identities and individual
+findings were not provided for this report.
 The four sections fit within the 15-page limit in the A4 PDF review copy.
 Pagination in any different submission format should be checked again.
 
@@ -38,9 +40,9 @@ replay. See the [SSE contract](docs/sse-contract.md).
 
 ## 2. Answer quality and evaluation
 
-The 31-page source PDF PoC has ten owner-approved labels. The broader draft
-has 40 approved in-scope questions plus 40 draft out-of-scope, injection and
-cross-course cases. Additional answer-sufficient pages were reviewed against
+The 31-page source PDF PoC has ten owner-approved labels. The broader 80-case
+set has 40 in-scope questions and 40 out-of-scope, injection and cross-course
+cases, all approved by the owner. Additional answer-sufficient pages were reviewed against
 indexed text by the implementing agent, without independent owner approval.
 Recall@5 counts a case with accepted evidence in the top five; MRR@5 accounts
 for its first accepted rank. Groundedness requires every substantive answer
@@ -51,7 +53,7 @@ claim to be supported by the cited full chunk, not just a short excerpt.
 | Owner-approved PDF PoC | 10 | 0.800 | 0.720 | 6/10 | Full-source agent review |
 | Reviewed in-scope subset | 40 | 0.925 | 0.7404 | 37/40 | No separate holdout or independent review |
 | First out-of-scope chat pass | 15 | — | — | 14/15 abstained | One provider 503 counted as failure |
-| Draft user-prompt injection | 10 | — | — | 10/10 abstained | Synthetic prompts only |
+| User-prompt injection | 10 | — | — | 10/10 abstained | Synthetic prompts only |
 
 The 40-case set meets the numeric 0.85 Recall@5, 0.70 MRR and 90%
 groundedness thresholds **on this inspected set**. Retrieval still misses
@@ -93,7 +95,7 @@ with terminal generation errors; safe logs also identified Groq 429. HTTP 200
 on an SSE connection is not an answer success unless a `final` arrives. See
 [chat load](evaluation/CHAT_LOAD_20.md) and [SSE timing](evaluation/SSE_LATENCY.md).
 
-M7 enforces a durable rolling limit of 30 new questions per Student per hour;
+M7 enforces a durable rolling limit of 20 new questions per Student per 24 hours;
 same-key retries do not consume another allowance. A public 20-client test of
 an already saturated Student returned 20/20 `AI_RATE_LIMITED` 429. A 100-send
 public attempt from an unenrolled Student into another Student's conversation
@@ -127,15 +129,13 @@ and calculator accept verified model prices as inputs; no unverified currency
 figure or 20% saving is claimed. The provider account's 429 responses also
 prevent a reliable scale or cost projection from these short runs.
 
-Before final submission, complete an independent holdout and have two team
-members review answer support, labels and this report. Measure real 50-page
+Before final submission, complete an independent holdout. The owner approved
+all 80 question/outcome labels and confirmed the two-member report review on
+3 December 2026; the separate 18 equivalent evidence pages await owner review.
+Measure real 50-page
 upload-to-ready timing, stable first-delta and completed-answer latency under
 adequate provider capacity, production token and embedding usage, and an
-account-specific price. Decide conversation/source retention and backup-purge
-periods, then implement and test purge and model migration. Record reviewer
-names, dates and findings below only after actual review:
-
-| Reviewer | Date | Findings and disposition |
-|---|---|---|
-| Pending team reviewer 1 | — | — |
-| Pending team reviewer 2 | — | — |
+account-specific price. The approved conversation policy expires open chats
+after 30 inactive days, purges deleted chats after 7 days and limits backup
+age to 14 days. The database worker has passed disposable PostgreSQL tests;
+production scheduling and backup lifecycle verification remain open.

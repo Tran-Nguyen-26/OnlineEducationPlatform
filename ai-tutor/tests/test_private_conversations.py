@@ -27,6 +27,13 @@ def headers(user_id: UUID, course_id: UUID, request_id: UUID) -> dict[str, str]:
     return {"Authorization": f"Bearer {assertion}", "X-Request-Id": str(request_id)}
 
 
+def fresh(auth: dict[str, str]) -> dict[str, str]:
+    claims = jwt.decode(auth["Authorization"].split()[1], SECRET,
+                        algorithms=["HS256"], audience="m7-ai-tutor", issuer="oep-core-lms")
+    claims["jti"] = str(uuid4())
+    return {**auth, "Authorization": "Bearer " + jwt.encode(claims, SECRET, algorithm="HS256")}
+
+
 @pytest.mark.integration
 def test_private_conversations_enforce_owner_course_delete_and_message_scope(
     monkeypatch: pytest.MonkeyPatch,
@@ -46,35 +53,35 @@ def test_private_conversations_enforce_owner_course_delete_and_message_scope(
 
     with TestClient(create_app()) as client:
         assert client.post(path, json={"title": "Hidden"}).status_code == 401
-        assert client.post(path, headers=owner_headers,
+        assert client.post(path, headers=fresh(owner_headers),
                            json={"title": "Hidden", "user_id": str(stranger)}).status_code == 422
-        first = client.post(path, headers=owner_headers, json={"title": "First"})
-        second = client.post(path, headers=owner_headers, json={})
+        first = client.post(path, headers=fresh(owner_headers), json={"title": "First"})
+        second = client.post(path, headers=fresh(owner_headers), json={})
         assert first.status_code == 201
         assert second.status_code == 201
         first_id = UUID(first.json()["id"])
         assert first.json()["course_id"] == str(course_id)
         assert second.json()["title"] == "New chat"
 
-        page = client.get(path + "?page=1&page_size=1", headers=owner_headers)
+        page = client.get(path + "?page=1&page_size=1", headers=fresh(owner_headers))
         assert page.status_code == 200
         assert page.json()["pagination"] == {
             "page": 1, "page_size": 1, "total": 2, "has_next": True,
         }
-        assert client.get(path, headers=stranger_headers).json()["pagination"]["total"] == 0
+        assert client.get(path, headers=fresh(stranger_headers)).json()["pagination"]["total"] == 0
 
         item_path = path + f"/{first_id}"
         messages_path = item_path + "/messages"
         for method, target in ((client.get, item_path), (client.delete, item_path),
                                (client.get, messages_path)):
-            response = method(target, headers=stranger_headers)
+            response = method(target, headers=fresh(stranger_headers))
             assert response.status_code == 404
             assert response.json()["error"]["code"] == "AI_CONVERSATION_NOT_FOUND"
             assert response.json()["error"]["request_id"] == str(request_id)
         wrong_course_path = f"/internal/v1/ai/courses/{other_course}/conversations/{first_id}"
         assert client.get(wrong_course_path, headers=headers(owner, other_course, request_id)).status_code == 404
 
-        assert client.get(messages_path, headers=owner_headers).json()["items"] == []
+        assert client.get(messages_path, headers=fresh(owner_headers)).json()["items"] == []
         user_message_id, answer_id = uuid4(), uuid4()
         with psycopg.connect(dsn) as connection:
             connection.execute(
@@ -94,17 +101,17 @@ def test_private_conversations_enforce_owner_course_delete_and_message_scope(
                 "version_number, ordinal) VALUES (%s, %s, %s, %s, %s, 'Lesson', 'Evidence', 1, 0)",
                 (uuid4(), answer_id, uuid4(), uuid4(), uuid4()),
             )
-        messages = client.get(messages_path, headers=owner_headers).json()["items"]
+        messages = client.get(messages_path, headers=fresh(owner_headers)).json()["items"]
         assert [item["role"] for item in messages] == ["USER", "ASSISTANT"]
         assert "answer_status" not in messages[0]
         assert messages[0]["citations"] == []
         assert messages[1]["answer_status"] == "ANSWERED"
         assert messages[1]["citations"][0]["excerpt"] == "Evidence"
 
-        assert client.delete(item_path, headers=owner_headers).status_code == 204
-        assert client.get(item_path, headers=owner_headers).status_code == 404
-        assert client.get(messages_path, headers=owner_headers).status_code == 404
-        assert client.get(path, headers=owner_headers).json()["pagination"]["total"] == 1
+        assert client.delete(item_path, headers=fresh(owner_headers)).status_code == 204
+        assert client.get(item_path, headers=fresh(owner_headers)).status_code == 404
+        assert client.get(messages_path, headers=fresh(owner_headers)).status_code == 404
+        assert client.get(path, headers=fresh(owner_headers)).json()["pagination"]["total"] == 1
 
 
 def test_private_conversations_fail_closed_without_database(monkeypatch: pytest.MonkeyPatch) -> None:

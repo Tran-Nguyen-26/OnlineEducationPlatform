@@ -2,6 +2,7 @@ package com.oep.corelms.controller;
 
 import com.oep.corelms.dto.student.CertificateResponse;
 import com.oep.corelms.dto.student.EnrollRequest;
+import com.oep.corelms.dto.student.ExtendEnrollmentRequest;
 import com.oep.corelms.dto.student.MyEnrollmentResponse;
 import com.oep.corelms.dto.student.MyProgressResponse;
 import com.oep.corelms.service.CertificateService;
@@ -53,6 +54,12 @@ public class EnrollmentController {
     @PostMapping("/{enrollmentId}/withdraw")
     public MyEnrollmentResponse withdraw(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID enrollmentId) {
         return enrollmentService.withdraw(enrollmentId, UUID.fromString(jwt.getSubject()));
+    }
+
+    @PostMapping("/{enrollmentId}/extend")
+    public MyEnrollmentResponse extend(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID enrollmentId,
+                                       @Valid @RequestBody ExtendEnrollmentRequest request) {
+        return enrollmentService.extend(enrollmentId, UUID.fromString(jwt.getSubject()), request.code());
     }
 
     @GetMapping("/{enrollmentId}/certificate")

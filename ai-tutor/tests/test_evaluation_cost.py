@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from oep_ai_tutor.evaluation_cost import summarize
+from oep_ai_tutor.evaluation.cost import summarize
 
 
 def test_cost_forecast_excludes_failed_call_and_uses_supplied_prices() -> None:

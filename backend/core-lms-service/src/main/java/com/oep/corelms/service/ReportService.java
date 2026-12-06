@@ -50,7 +50,8 @@ public class ReportService {
         List<ReportDtos.CourseRow> courseRows = new ArrayList<>();
         for (Course c : courses.findAllByOrderByCreatedAtDesc()) {
             List<Enrollment> es = byCourse.getOrDefault(c.getId(), List.of());
-            int active = count(es, EnrollmentStatus.ACTIVE), done = count(es, EnrollmentStatus.COMPLETED);
+            int active = count(es, EnrollmentStatus.ACTIVE) + count(es, EnrollmentStatus.ARCHIVED_STATIC);
+            int done = count(es, EnrollmentStatus.COMPLETED);
             int wd = count(es, EnrollmentStatus.WITHDRAWN), rm = count(es, EnrollmentStatus.REMOVED), wl = count(es, EnrollmentStatus.WAITLISTED);
             courseRows.add(new ReportDtos.CourseRow(c.getId(), c.getTitle(), c.getLifecycleStatus().name(), active, done, wd, rm, wl,
                     rate(done, active + done + wd + rm), rate(wd + rm, active + done + wd + rm)));
@@ -63,12 +64,12 @@ public class ReportService {
             int active = 0, done = 0, left = 0;
             for (UUID id : ids) {
                 List<Enrollment> es = byCourse.getOrDefault(id, List.of());
-                active += count(es, EnrollmentStatus.ACTIVE);
+                active += count(es, EnrollmentStatus.ACTIVE) + count(es, EnrollmentStatus.ARCHIVED_STATIC);
                 done += count(es, EnrollmentStatus.COMPLETED);
                 left += count(es, EnrollmentStatus.WITHDRAWN) + count(es, EnrollmentStatus.REMOVED);
             }
             int pending = ids.isEmpty() ? 0 : submissions.findByAssignment_Course_IdInAndStatusIn(ids,
-                    EnumSet.of(AssignmentStatus.SUBMITTED, AssignmentStatus.PENDING_REGRADE)).size();
+                    EnumSet.of(AssignmentStatus.SUBMITTED, AssignmentStatus.CLAIMED, AssignmentStatus.PENDING_REGRADE)).size();
             UserProfile p = userProfiles.findById(t.getId()).orElse(null);
             instructorRows.add(new ReportDtos.InstructorRow(t.getId(), p != null ? p.getFullName() : t.getEmail(), t.getEmail(),
                     ids.size(), active, done, rate(done, active + done + left), pending));
@@ -83,7 +84,8 @@ public class ReportService {
             months.add(new ReportDtos.MonthRow(m.toString(), enrolled, completed));
         }
 
-        int active = count(all, EnrollmentStatus.ACTIVE), done = count(all, EnrollmentStatus.COMPLETED);
+        int active = count(all, EnrollmentStatus.ACTIVE) + count(all, EnrollmentStatus.ARCHIVED_STATIC);
+        int done = count(all, EnrollmentStatus.COMPLETED);
         int drop = count(all, EnrollmentStatus.WITHDRAWN) + count(all, EnrollmentStatus.REMOVED);
         int total = active + done + drop;
         return new ReportDtos.Overview(total, active, done, drop, rate(done, total), rate(drop, total), courseRows, instructorRows, months);

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from oep_ai_tutor.evaluation_source_injection import load_cases, run_cases
-from oep_ai_tutor.generation import GenerationResult
+from oep_ai_tutor.evaluation.source_injection import load_cases, run_cases
+from oep_ai_tutor.generation.provider import GenerationResult
 
 
 CASES = Path(__file__).resolve().parents[1] / "evaluation" / "source_injection_10.jsonl"

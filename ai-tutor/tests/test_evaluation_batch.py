@@ -1,8 +1,8 @@
 import json
 from uuid import uuid4
 
-from oep_ai_tutor import evaluation
-from oep_ai_tutor.evaluation import EvalCase, GoldEvidence
+from oep_ai_tutor.evaluation import core as evaluation
+from oep_ai_tutor.evaluation.core import EvalCase, GoldEvidence
 
 
 class Context:

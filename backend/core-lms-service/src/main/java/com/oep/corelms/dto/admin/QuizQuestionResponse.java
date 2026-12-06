@@ -2,6 +2,7 @@ package com.oep.corelms.dto.admin;
 
 import com.oep.coremodel.entity.quiz.Question;
 import com.oep.coremodel.entity.quiz.QuizQuestion;
+import com.oep.coremodel.enums.BloomLevel;
 import com.oep.coremodel.enums.QuestionType;
 
 import java.math.BigDecimal;
@@ -15,11 +16,24 @@ public record QuizQuestionResponse(
         String keywordAnswer,
         int position,
         BigDecimal points,
-        List<OptionResponse> options) {
+        List<OptionResponse> options,
+        UUID learningOutcomeId,
+        String learningOutcomeCode,
+        BloomLevel bloomLevel) {
 
     public static QuizQuestionResponse from(QuizQuestion link, List<OptionResponse> options) {
         Question question = link.getQuestion();
-        return new QuizQuestionResponse(question.getId(), question.getQuestionType(), question.getQuestionText(),
-                question.getKeywordAnswer(), link.getPosition(), link.getPoints(), options);
+        var lo = question.getLearningOutcome();
+        return new QuizQuestionResponse(
+                question.getId(),
+                question.getQuestionType(),
+                question.getQuestionText(),
+                question.getKeywordAnswer(),
+                link.getPosition(),
+                link.getPoints(),
+                options,
+                lo == null ? null : lo.getId(),
+                lo == null ? null : lo.getCode(),
+                question.getBloomLevel());
     }
 }

@@ -7,12 +7,12 @@ import time
 import httpx
 import pytest
 
-from oep_ai_tutor.provider_http import DeadlineClient, provider_post
+from oep_ai_tutor.generation.http import DeadlineClient, provider_post
 
 
 def test_transient_failure_retries_once_within_deadline(monkeypatch) -> None:
     calls = 0
-    monkeypatch.setattr("oep_ai_tutor.provider_http.time.sleep", lambda _: None)
+    monkeypatch.setattr("oep_ai_tutor.generation.http.time.sleep", lambda _: None)
 
     def respond(request):
         nonlocal calls
@@ -29,7 +29,7 @@ def test_transient_failure_retries_once_within_deadline(monkeypatch) -> None:
 
 def test_rate_limit_does_not_retry(monkeypatch) -> None:
     calls = 0
-    monkeypatch.setattr("oep_ai_tutor.provider_http.time.sleep", lambda _: None)
+    monkeypatch.setattr("oep_ai_tutor.generation.http.time.sleep", lambda _: None)
 
     def respond(request):
         nonlocal calls
@@ -53,6 +53,16 @@ def test_expired_deadline_prevents_network_call() -> None:
         with pytest.raises(httpx.TimeoutException):
             with client.stream("POST", "https://example.test/generation"):
                 pytest.fail("Stream opened after deadline")
+
+
+def test_provider_budget_caps_total_stage_and_restores_request_deadline() -> None:
+    with DeadlineClient(deadline=time.monotonic() + 2) as client:
+        request_deadline = client.deadline
+        with pytest.raises(httpx.ReadTimeout):
+            with client.budget(0.01):
+                time.sleep(0.03)
+                client.remaining()
+        assert client.deadline == request_deadline
 
 
 def test_non_chat_client_does_not_retry() -> None:

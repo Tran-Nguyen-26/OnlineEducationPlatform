@@ -30,7 +30,7 @@ the local stack, set `AI_TUTOR_SMOKE_EMAIL` and `AI_TUTOR_SMOKE_PASSWORD`, and
 run from `ai-tutor/`:
 
 ```powershell
-python -m oep_ai_tutor.evaluation_sse_latency --count 10 --pause 2
+python -m oep_ai_tutor.evaluation.sse_latency --count 10 --pause 2
 ```
 
 The report separates `final` from terminal `error`; only completed turns enter

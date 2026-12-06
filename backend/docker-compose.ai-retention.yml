@@ -1,0 +1,33 @@
+# Local retention/backup profile. Set OEP_AI_BACKUP_DIR to an E: folder before use.
+services:
+  ai-backup:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      PGHOST: ai-postgres
+      PGUSER: oep_ai
+      PGPASSWORD: oep_ai_local
+      PGDATABASE: oep_ai
+    volumes:
+      - ${OEP_AI_BACKUP_DIR:?Set OEP_AI_BACKUP_DIR to an E drive folder}:/backups
+      - ./docker/ai-tutor-backup.sh:/usr/local/bin/ai-tutor-backup.sh:ro
+    entrypoint: ["sh", "/usr/local/bin/ai-tutor-backup.sh"]
+    restart: unless-stopped
+    depends_on:
+      ai-postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -maxdepth 1 -type f -name 'oep_ai_*.dump' -mmin -1440 | grep -q ."]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  ai-retention:
+    image: oep/ai-tutor:local
+    build: {context: ../ai-tutor}
+    env_file: ../ai-tutor/.env.local
+    environment:
+      AI_TUTOR_DATABASE_URL: postgresql://oep_ai:oep_ai_local@ai-postgres:5432/oep_ai
+    command: ["python", "-m", "oep_ai_tutor.operations.retention_worker", "--apply"]
+    restart: unless-stopped
+    depends_on:
+      ai-migrate: {condition: service_completed_successfully}
+      ai-backup: {condition: service_healthy}

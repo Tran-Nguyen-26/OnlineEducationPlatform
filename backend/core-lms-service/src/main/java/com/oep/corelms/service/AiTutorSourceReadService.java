@@ -61,6 +61,41 @@ public class AiTutorSourceReadService {
                     content.getContentType(), title, content.getTextContent(),
                     null, null, null, null);
         }
+        if (content.getContentType() == ContentType.VIDEO) {
+            String vttKey = content.getVttStorageKey();
+            if (vttKey == null || vttKey.isBlank()) throw notFound();
+            Long vttSize = null;
+            try {
+                StorageService.StoredObjectInfo info = storage.inspectObject(vttKey);
+                if (info != null) {
+                    vttSize = info.sizeBytes();
+                }
+            } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException e) {
+                throw notFound();
+            } catch (RuntimeException e) {
+                throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
+                        "AI source storage is unavailable");
+            }
+            if (vttSize == null) {
+                vttSize = storage.objectSize(vttKey);
+            }
+            if (vttSize == null || vttSize <= 0 || vttSize > AiTutorLearningFilePolicy.SUBTITLE_MAX_BYTES) {
+                throw notFound();
+            }
+            String vttFileName = (content.getVttFileName() != null && !content.getVttFileName().isBlank())
+                    ? content.getVttFileName()
+                    : "subtitles.vtt";
+            String downloadUrl;
+            try {
+                downloadUrl = storage.presignView(vttKey);
+            } catch (RuntimeException e) {
+                throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
+                        "AI source storage is unavailable");
+            }
+            return new Source(contentId, courseId, lessonId, versionNumber,
+                    content.getContentType(), title, null,
+                    vttFileName, "text/vtt", vttSize, downloadUrl);
+        }
         if (content.getObjectKey() == null || content.getObjectKey().isBlank()
                 || content.getFileSize() == null || content.getFileSize() <= 0) throw notFound();
         long maximumBytes = AiTutorLearningFilePolicy.maximumBytes(

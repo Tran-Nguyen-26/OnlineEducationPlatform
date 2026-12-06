@@ -24,7 +24,7 @@ it has not had an independent reviewer or a separate holdout.
 The review treats each factual claim separately from expected-fact coverage.
 An answer can be grounded while omitting a requested detail. The two answer
 metrics above come from explicit verdicts in the ignored packet, scored with
-`oep_ai_tutor.evaluation_grounding --score`; they are not inferred from citation
+`oep_ai_tutor.evaluation.grounding --score`; they are not inferred from citation
 overlap. This run used the local 92-chunk course, not a 20,000-chunk load test.
 The p95 timings include the resource-constrained local full stack and do not
 establish the N1 latency targets.

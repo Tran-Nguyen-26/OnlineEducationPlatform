@@ -2,6 +2,7 @@ package com.oep.corelms.controller;
 
 import com.oep.corelms.dto.admin.CreateModuleRequest;
 import com.oep.corelms.dto.admin.ModuleResponse;
+import com.oep.corelms.dto.admin.ReorderRequest;
 import com.oep.corelms.dto.admin.UpdateModuleRequest;
 import com.oep.corelms.service.AdminModuleService;
 import com.oep.corelms.service.AuditLogService;
@@ -36,6 +37,16 @@ public class AdminModuleController {
     @GetMapping("/api/admin/courses/{courseId}/modules")
     public List<ModuleResponse> list(@PathVariable UUID courseId) {
         return moduleService.list(courseId);
+    }
+
+    @PatchMapping("/api/admin/courses/{courseId}/modules/reorder")
+    @org.springframework.transaction.annotation.Transactional
+    public List<ModuleResponse> reorder(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
+                                        @Valid @RequestBody ReorderRequest request) {
+        List<ModuleResponse> response = moduleService.reorder(courseId, request.orderedIds());
+        auditLogService.record(UUID.fromString(jwt.getSubject()), "REORDER_MODULES", "COURSE", courseId,
+                Map.of("count", response.size()));
+        return response;
     }
 
     @PatchMapping("/api/admin/modules/{moduleId}")

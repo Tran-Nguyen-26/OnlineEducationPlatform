@@ -60,6 +60,18 @@ public class AdminModuleService {
         modules.deleteById(moduleId);
     }
 
+    @Transactional
+    public List<ModuleResponse> reorder(UUID courseId, List<UUID> orderedIds) {
+        if (!courses.existsById(courseId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Course not found");
+        }
+        List<CourseModule> existing = modules.findByCourse_IdOrderByPositionAsc(courseId);
+        ReorderHelper.applyOrder(existing, orderedIds, CourseModule::getId, CourseModule::setPosition,
+                "Chương không thuộc khóa học này");
+        modules.saveAllAndFlush(existing);
+        return modules.findByCourse_IdOrderByPositionAsc(courseId).stream().map(ModuleResponse::from).toList();
+    }
+
     private CourseModule findOrThrow(UUID moduleId) {
         return modules.findById(moduleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Module not found"));

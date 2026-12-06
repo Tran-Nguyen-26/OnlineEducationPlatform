@@ -7,7 +7,7 @@ import json
 import httpx
 import pytest
 
-from oep_ai_tutor.generation import (
+from oep_ai_tutor.generation.provider import (
     GenerationMessage,
     GenerationProviderError,
     GeminiGenerationProvider,
@@ -21,12 +21,12 @@ def _client(handler):
     return httpx.Client(transport=httpx.MockTransport(handler), timeout=2)
 
 
-@pytest.mark.parametrize("provider_type,endpoint,role", [
-    (GroqGenerationProvider, "https://api.groq.com/openai/v1/chat/completions", "system"),
-    (OpenAIGenerationProvider, "https://api.openai.com/v1/chat/completions", "developer"),
+@pytest.mark.parametrize("provider_type,endpoint,role,session_field", [
+    (GroqGenerationProvider, "https://api.groq.com/openai/v1/chat/completions", "system", "user"),
+    (OpenAIGenerationProvider, "https://api.openai.com/v1/chat/completions", "developer", "safety_identifier"),
 ])
 def test_chat_completion_adapters_keep_instructions_separate_and_normalize_usage(
-    provider_type, endpoint, role,
+    provider_type, endpoint, role, session_field,
 ) -> None:
     calls = []
 
@@ -40,6 +40,7 @@ def test_chat_completion_adapters_keep_instructions_separate_and_normalize_usage
 
     with _client(respond) as client:
         provider = provider_type("model-id", "secret", client, 128)
+        provider.session_hash = "anonymous-session"
         result = provider.generate("Follow course evidence only", [
             GenerationMessage("user", "Earlier question"),
             GenerationMessage("assistant", "Earlier answer"),
@@ -52,6 +53,7 @@ def test_chat_completion_adapters_keep_instructions_separate_and_normalize_usage
         "user", "assistant", "user"]
     assert calls[0]["max_completion_tokens"] == 128
     assert calls[0]["stream"] is False
+    assert calls[0][session_field] == "anonymous-session"
 
 
 def test_gemini_maps_history_and_usage() -> None:
@@ -129,8 +131,9 @@ def test_generation_classifies_timeout() -> None:
     assert "private request detail" not in str(error.value)
 
 
-@pytest.mark.parametrize("provider_type", [GroqGenerationProvider, OpenAIGenerationProvider])
-def test_chat_completion_stream_requires_stop_and_done(provider_type) -> None:
+@pytest.mark.parametrize("provider_type,session_field", [
+    (GroqGenerationProvider, "user"), (OpenAIGenerationProvider, "safety_identifier")])
+def test_chat_completion_stream_requires_stop_and_done(provider_type, session_field) -> None:
     events = (
         'data: {"choices":[{"delta":{"content":"Hello "},"finish_reason":null}]}\n\n'
         'data: {"choices":[{"delta":{"content":"world"},"finish_reason":null}]}\n\n'
@@ -139,14 +142,33 @@ def test_chat_completion_stream_requires_stop_and_done(provider_type) -> None:
     )
 
     def respond(request):
-        assert json.loads(request.content)["stream"] is True
+        body = json.loads(request.content)
+        assert body["stream"] is True
+        assert body[session_field] == "anonymous-session"
+        assert body.get("stream_options") == ({"include_usage": True} if provider_type is OpenAIGenerationProvider else None)
         return httpx.Response(200, headers={"content-type": "text/event-stream"},
                               text=events)
 
     with _client(respond) as client:
         provider = provider_type("model", "secret", client)
+        provider.session_hash = "anonymous-session"
         assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == [
             "Hello ", "world"]
+        assert provider.stream_usage is None
+
+
+@pytest.mark.parametrize("provider_type", [GroqGenerationProvider, OpenAIGenerationProvider])
+def test_chat_completion_stream_captures_final_usage(provider_type) -> None:
+    events = (
+        'data: {"choices":[{"delta":{"content":"Answer"},"finish_reason":null}]}\n\n'
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
+        'data: {"choices":[],"usage":{"prompt_tokens":24,"completion_tokens":5}}\n\n'
+        'data: [DONE]\n\n'
+    )
+    with _client(lambda request: httpx.Response(200, text=events)) as client:
+        provider = provider_type("model", "secret", client)
+        assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == ["Answer"]
+        assert provider.stream_usage == (24, 5)
 
 
 def test_stream_rejects_truncated_output_and_safe_rate_limit() -> None:
@@ -168,6 +190,7 @@ def test_gemini_stream_yields_parts_and_requires_stop() -> None:
     events = (
         'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\n'
         'data: {"candidates":[{"content":{"parts":[{"text":"world"}]},"finishReason":"STOP"}]}\n\n'
+        'data: {"usageMetadata":{"promptTokenCount":18,"candidatesTokenCount":3}}\n\n'
     )
 
     def respond(request):
@@ -179,6 +202,7 @@ def test_gemini_stream_yields_parts_and_requires_stop() -> None:
         provider = GeminiGenerationProvider("gemini-2.5-flash", "secret", client)
         assert list(provider.stream("Rules", [GenerationMessage("user", "Question")])) == [
             "Hello ", "world"]
+        assert provider.stream_usage == (18, 3)
 
 
 def test_prompt_validation_and_provider_selection(monkeypatch) -> None:

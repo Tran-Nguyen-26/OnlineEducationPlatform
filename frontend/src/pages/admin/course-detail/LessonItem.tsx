@@ -1,24 +1,38 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
+  Eye,
   File as FileIcon,
   FileText,
+  GripVertical,
+  History,
   Link2,
   ListChecks,
-  History,
   Pencil,
   Plus,
   Presentation,
+  RefreshCw,
   Trash2,
   Type,
   Upload,
   Video,
+  X,
 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
+import {
+  MULTIPART_THRESHOLD_BYTES,
+  uploadMultipartWithProgress,
+  uploadWithProgress,
+  type UploadProgressInfo,
+} from '../../../lib/uploadWithProgress'
 import type {
   ContentType,
+  LearningOutcomeResponse,
   LessonCompletionRuleResponse,
   LessonContentResponse,
   LessonResponse,
@@ -28,28 +42,55 @@ import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
 import { ContentHistoryModal } from './ContentHistoryModal'
+import { ContentPreviewModal } from './ContentPreviewModal'
 import { Badge } from '../../../components/Badge'
 
 const FILE_BASED_TYPES: ContentType[] = ['VIDEO', 'PDF', 'SLIDE', 'DOCUMENT', 'FILE']
 const PDF_MAX_BYTES = 20 * 1024 * 1024
 const MARKDOWN_JSON_MAX_BYTES = 5 * 1024 * 1024
+const SUBTITLE_MAX_BYTES = 5 * 1024 * 1024
 const VIDEO_MP4_MAX_BYTES = 2 * 1024 * 1024 * 1024
 const DOCX_MAX_BYTES = 20 * 1024 * 1024
+const GENERAL_FILE_MAX_BYTES = 20 * 1024 * 1024
 
-function aiUploadError(contentType: ContentType, file: File): string | null {
-  const extension = file.name.toLowerCase().split('.').pop()
-  if (contentType === 'VIDEO' && extension === 'mp4' && file.size > VIDEO_MP4_MAX_BYTES) {
-    return 'Video MP4 tối đa 2 GiB.'
+const FILE_ACCEPT: Record<ContentType, string> = {
+  TEXT: '',
+  LINK: '',
+  VIDEO: '.mp4,video/mp4',
+  PDF: '.pdf,application/pdf',
+  DOCUMENT: '.docx,.doc,.pdf',
+  SLIDE: '.pdf,.ppt,.pptx',
+  FILE: '.md,.json,.txt,.pdf,.docx,.csv,.xlsx,.png,.jpg,.jpeg',
+}
+
+function validateUploadError(contentType: ContentType, file: File): string | null {
+  const extension = file.name.toLowerCase().split('.').pop() ?? ''
+  if (contentType === 'VIDEO') {
+    if (extension !== 'mp4') return 'Video chỉ hỗ trợ định dạng .mp4.'
+    if (file.size > VIDEO_MP4_MAX_BYTES) return 'Video MP4 tối đa 2 GiB.'
   }
   if (contentType === 'PDF') {
     if (extension !== 'pdf') return 'Tài liệu PDF cần tệp .pdf.'
     if (file.size > PDF_MAX_BYTES) return 'Tài liệu PDF tối đa 20 MiB.'
   }
-  if (extension === 'docx' && file.size > DOCX_MAX_BYTES) {
-    return 'Tài liệu DOCX tối đa 20 MiB.'
+  if (contentType === 'DOCUMENT') {
+    if (!['docx', 'doc', 'pdf'].includes(extension)) return 'Tài liệu chỉ hỗ trợ .docx, .doc hoặc .pdf.'
+    if (file.size > DOCX_MAX_BYTES) return 'Tài liệu DOCX/PDF tối đa 20 MiB.'
   }
-  if (contentType === 'FILE' && (extension === 'md' || extension === 'json') && file.size > MARKDOWN_JSON_MAX_BYTES) {
-    return 'Tệp Markdown/JSON tối đa 5 MiB.'
+  if (contentType === 'SLIDE') {
+    if (!['pdf', 'ppt', 'pptx'].includes(extension)) return 'Slide chỉ hỗ trợ .pdf, .ppt hoặc .pptx.'
+    if (file.size > PDF_MAX_BYTES) return 'Tệp Slide tối đa 20 MiB.'
+  }
+  if (contentType === 'FILE') {
+    if (extension === 'vtt' && file.size > MARKDOWN_JSON_MAX_BYTES) {
+      return 'Phụ đề VTT tối đa 5 MiB.'
+    }
+    if ((extension === 'md' || extension === 'json') && file.size > MARKDOWN_JSON_MAX_BYTES) {
+      return 'Tệp Markdown/JSON tối đa 5 MiB.'
+    }
+    if (file.size > GENERAL_FILE_MAX_BYTES) {
+      return 'Tệp đính kèm tối đa 20 MiB.'
+    }
   }
   return null
 }
@@ -57,9 +98,16 @@ function aiUploadError(contentType: ContentType, file: File): string | null {
 function uploadMimeType(contentType: ContentType, file: File): string {
   const extension = file.name.toLowerCase().split('.').pop()
   if (contentType === 'PDF' && extension === 'pdf') return 'application/pdf'
+  if (contentType === 'VIDEO' && extension === 'mp4') return 'video/mp4'
   if (contentType === 'FILE' && extension === 'md') return 'text/markdown'
   if (contentType === 'FILE' && extension === 'json') return 'application/json'
+  if ((contentType === 'FILE' || contentType === 'DOCUMENT') && extension === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  if (contentType === 'FILE' && extension === 'vtt') return 'text/vtt'
   return file.type || 'application/octet-stream'
+}
+
+function formatMb(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1)
 }
 
 const TYPE_LABEL: Record<ContentType, string> = {
@@ -82,55 +130,186 @@ const TYPE_ICON: Record<ContentType, typeof Type> = {
   FILE: FileIcon,
 }
 
-export function LessonItem({ lesson }: { lesson: LessonResponse }) {
-  const [expanded, setExpanded] = useState(false)
+interface ActiveUploadState extends UploadProgressInfo {
+  controller: AbortController
+  label: string
+}
+
+export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; courseId: string }) {
+  const [expanded, setExpanded] = useState(true)
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
 
   const contentsQuery = useQuery({
     queryKey: ['lessons', lesson.id, 'contents'],
     queryFn: () => apiClient.get<LessonContentResponse[]>(`/api/admin/lessons/${lesson.id}/contents`).then((r) => r.data),
     enabled: expanded,
+    refetchInterval: (query) => {
+      const items = query.state.data
+      if (!items) return false
+      const hasTranscoding = items.some(
+        (c) => c.contentType === 'VIDEO' && (c.transcodeStatus === 'PENDING' || c.transcodeStatus === 'PROCESSING'),
+      )
+      return hasTranscoding ? 4000 : false
+    },
   })
 
-  const invalidateContents = () => queryClient.invalidateQueries({ queryKey: ['lessons', lesson.id, 'contents'] })
+  const outcomesQuery = useQuery({
+    queryKey: ['courses', courseId, 'learning-outcomes'],
+    queryFn: () =>
+      apiClient.get<LearningOutcomeResponse[]>(`/api/admin/courses/${courseId}/learning-outcomes`).then((r) => r.data),
+  })
 
-  const [uploadingIds, setUploadingIds] = useState<Set<string>>(new Set())
+  const orderedContents = useMemo(
+    () => [...(contentsQuery.data ?? [])].sort((a, b) => a.position - b.position),
+    [contentsQuery.data],
+  )
+
+  const invalidateContents = () => {
+    queryClient.invalidateQueries({ queryKey: ['lessons', lesson.id, 'contents'] })
+    queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'publish-validation'] })
+  }
+
+  const [uploads, setUploads] = useState<Record<string, ActiveUploadState>>({})
   const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({})
   const [historyFor, setHistoryFor] = useState<LessonContentResponse | null>(null)
+  const [previewFor, setPreviewFor] = useState<LessonContentResponse | null>(null)
+  const [draggedContentId, setDraggedContentId] = useState<string | null>(null)
+
+  function clearUploadState(contentId: string) {
+    setUploads((prev) => {
+      const next = { ...prev }
+      delete next[contentId]
+      return next
+    })
+  }
 
   async function uploadFile(content: LessonContentResponse, file: File) {
-    const validationError = aiUploadError(content.contentType, file)
+    const validationError = validateUploadError(content.contentType, file)
     if (validationError) {
       setUploadErrors((prev) => ({ ...prev, [content.id]: validationError }))
       return
     }
-    setUploadingIds((prev) => new Set(prev).add(content.id))
+    const controller = new AbortController()
     setUploadErrors((prev) => ({ ...prev, [content.id]: '' }))
+    setUploads((prev) => ({
+      ...prev,
+      [content.id]: { percent: 0, loaded: 0, total: file.size, controller, label: file.name },
+    }))
     try {
       const mimeType = uploadMimeType(content.contentType, file)
-      const { data } = await apiClient.post<UploadUrlResponse>(`/api/admin/lesson-contents/${content.id}/upload-url`, {
-        fileName: file.name,
-        mimeType,
-        fileSize: file.size,
-      })
-      const putResponse = await fetch(data.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': mimeType },
-        body: file,
-      })
-      if (!putResponse.ok) {
-        throw new Error(`Tải file lên thất bại (HTTP ${putResponse.status})`)
+      if (file.size > MULTIPART_THRESHOLD_BYTES) {
+        await uploadMultipartWithProgress({
+          contentId: content.id,
+          file,
+          mimeType,
+          signal: controller.signal,
+          onProgress: (info) => {
+            setUploads((prev) => {
+              const cur = prev[content.id]
+              if (!cur) return prev
+              return { ...prev, [content.id]: { ...cur, ...info } }
+            })
+          },
+        })
+      } else {
+        const { data } = await apiClient.post<UploadUrlResponse>(`/api/admin/lesson-contents/${content.id}/upload-url`, {
+          fileName: file.name,
+          mimeType,
+          fileSize: file.size,
+        })
+        await uploadWithProgress(
+          data.uploadUrl,
+          file,
+          mimeType,
+          (info) => {
+            setUploads((prev) => {
+              const cur = prev[content.id]
+              if (!cur) return prev
+              return { ...prev, [content.id]: { ...cur, ...info } }
+            })
+          },
+          controller.signal,
+        )
+        await apiClient.post(`/api/admin/lesson-contents/${content.id}/complete-upload`, { fileSize: file.size })
       }
-      await apiClient.post(`/api/admin/lesson-contents/${content.id}/complete-upload`, { fileSize: file.size })
       invalidateContents()
     } catch (err) {
-      setUploadErrors((prev) => ({ ...prev, [content.id]: getApiErrorMessage(err) }))
+      if (err instanceof Error && err.name === 'AbortError') {
+        setUploadErrors((prev) => ({ ...prev, [content.id]: 'Đã hủy tải lên.' }))
+      } else {
+        setUploadErrors((prev) => ({
+          ...prev,
+          [content.id]: err instanceof Error && !('isAxiosError' in err) ? err.message : getApiErrorMessage(err),
+        }))
+      }
     } finally {
-      setUploadingIds((prev) => {
-        const next = new Set(prev)
-        next.delete(content.id)
-        return next
+      clearUploadState(content.id)
+    }
+  }
+
+  async function uploadSubtitle(content: LessonContentResponse, subFile: File) {
+    const ext = subFile.name.toLowerCase().split('.').pop()
+    if (ext !== 'vtt' && ext !== 'srt') {
+      setUploadErrors((prev) => ({ ...prev, [content.id]: 'Phụ đề chỉ hỗ trợ tệp .vtt hoặc .srt.' }))
+      return
+    }
+    if (subFile.size > SUBTITLE_MAX_BYTES) {
+      setUploadErrors((prev) => ({ ...prev, [content.id]: 'Phụ đề tối đa 5 MiB.' }))
+      return
+    }
+    const controller = new AbortController()
+    setUploadErrors((prev) => ({ ...prev, [content.id]: '' }))
+    setUploads((prev) => ({
+      ...prev,
+      [content.id]: { percent: 0, loaded: 0, total: subFile.size, controller, label: `Phụ đề: ${subFile.name}` },
+    }))
+    try {
+      const mimeType = ext === 'vtt' ? 'text/vtt' : 'text/plain'
+      const { data } = await apiClient.post<UploadUrlResponse>(`/api/admin/lesson-contents/${content.id}/subtitle/upload-url`, {
+        fileName: subFile.name,
+        mimeType,
+        fileSize: subFile.size,
       })
+      await uploadWithProgress(
+        data.uploadUrl,
+        subFile,
+        mimeType,
+        (info) => {
+          setUploads((prev) => {
+            const cur = prev[content.id]
+            if (!cur) return prev
+            return { ...prev, [content.id]: { ...cur, ...info } }
+          })
+        },
+        controller.signal,
+      )
+      await apiClient.post(`/api/admin/lesson-contents/${content.id}/subtitle/complete-upload`, {
+        objectKey: data.objectKey,
+        fileName: subFile.name,
+        fileSize: subFile.size,
+      })
+      invalidateContents()
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        setUploadErrors((prev) => ({ ...prev, [content.id]: 'Đã hủy tải phụ đề.' }))
+      } else {
+        setUploadErrors((prev) => ({
+          ...prev,
+          [content.id]: err instanceof Error && !('isAxiosError' in err) ? err.message : getApiErrorMessage(err),
+        }))
+      }
+    } finally {
+      clearUploadState(content.id)
+    }
+  }
+
+  async function deleteSubtitle(contentId: string) {
+    try {
+      await apiClient.delete(`/api/admin/lesson-contents/${contentId}/subtitle`)
+      invalidateContents()
+    } catch (err) {
+      setUploadErrors((prev) => ({ ...prev, [contentId]: getApiErrorMessage(err) }))
     }
   }
 
@@ -140,6 +319,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
   const [title, setTitle] = useState('')
   const [textContent, setTextContent] = useState('')
   const [externalUrl, setExternalUrl] = useState('')
+  const [learningOutcomeId, setLearningOutcomeId] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -150,6 +330,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
     setTitle('')
     setTextContent('')
     setExternalUrl('')
+    setLearningOutcomeId('')
     setFile(null)
     setFormError(null)
   }
@@ -160,11 +341,12 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
     setTitle(content.title ?? '')
     setTextContent(content.textContent ?? '')
     setExternalUrl(content.externalUrl ?? '')
+    setLearningOutcomeId(content.learningOutcomeId ?? '')
     setFile(null)
     setFormError(null)
   }
 
-  const nextPosition = contentsQuery.data?.length ?? 0
+  const nextPosition = orderedContents.length
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -174,6 +356,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
         position: nextPosition,
         textContent: contentType === 'TEXT' ? textContent : null,
         externalUrl: contentType === 'LINK' ? externalUrl : null,
+        learningOutcomeId: learningOutcomeId || null,
       }),
     onSuccess: (res) => {
       invalidateContents()
@@ -192,6 +375,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
         position: content.position,
         textContent: content.contentType === 'TEXT' ? textContent : null,
         externalUrl: content.contentType === 'LINK' ? externalUrl : null,
+        learningOutcomeId: learningOutcomeId || null,
       }),
     onSuccess: () => {
       invalidateContents()
@@ -206,10 +390,41 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
     onError: (err) => window.alert(getApiErrorMessage(err)),
   })
 
+  const reorderMutation = useMutation({
+    mutationFn: (orderedIds: string[]) =>
+      apiClient.patch(`/api/admin/lessons/${lesson.id}/contents/reorder`, { orderedIds }),
+    onSuccess: invalidateContents,
+    onError: (err) => window.alert(getApiErrorMessage(err)),
+  })
+
+  function moveContent(index: number, delta: -1 | 1) {
+    const nextIndex = index + delta
+    if (nextIndex < 0 || nextIndex >= orderedContents.length) return
+    const next = [...orderedContents]
+    const [moved] = next.splice(index, 1)
+    next.splice(nextIndex, 0, moved)
+    reorderMutation.mutate(next.map((c) => c.id))
+  }
+
+  function handleContentDrop(targetId: string) {
+    if (!draggedContentId || draggedContentId === targetId) {
+      setDraggedContentId(null)
+      return
+    }
+    const fromIdx = orderedContents.findIndex((c) => c.id === draggedContentId)
+    const toIdx = orderedContents.findIndex((c) => c.id === targetId)
+    setDraggedContentId(null)
+    if (fromIdx < 0 || toIdx < 0) return
+    const next = [...orderedContents]
+    const [moved] = next.splice(fromIdx, 1)
+    next.splice(toIdx, 0, moved)
+    reorderMutation.mutate(next.map((c) => c.id))
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (editing === 'new' && file) {
-      const validationError = aiUploadError(contentType, file)
+      const validationError = validateUploadError(contentType, file)
       if (validationError) {
         setFormError(validationError)
         return
@@ -227,6 +442,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
   const [minVideoPercentage, setMinVideoPercentage] = useState(80)
   const [requireQuiz, setRequireQuiz] = useState(false)
   const [requireAssignment, setRequireAssignment] = useState(false)
+  const [requireDocRead, setRequireDocRead] = useState(false)
   const [ruleError, setRuleError] = useState<string | null>(null)
 
   const ruleQuery = useQuery({
@@ -241,6 +457,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
       setMinVideoPercentage(ruleQuery.data.minVideoPercentage)
       setRequireQuiz(ruleQuery.data.requireQuiz)
       setRequireAssignment(ruleQuery.data.requireAssignment)
+      setRequireDocRead(ruleQuery.data.requireDocRead ?? false)
     }
   }, [ruleQuery.data])
 
@@ -251,6 +468,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
         minVideoPercentage,
         requireQuiz,
         requireAssignment,
+        requireDocRead,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['lessons', lesson.id, 'completion-rule'] })
@@ -270,39 +488,83 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
 
   return (
     <div className="border-t border-slate-200">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <button
           onClick={() => setExpanded((v) => !v)}
           className="flex flex-1 items-center gap-2 px-3 py-2 text-left text-xs text-slate-500 hover:bg-slate-100"
         >
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          Nội dung ({contentsQuery.data?.length ?? '...'})
+          Nội dung ({orderedContents.length})
         </button>
-        <button
-          onClick={() => {
-            setRuleError(null)
-            setRuleOpen(true)
-          }}
-          className="flex items-center gap-1 px-3 py-2 text-xs text-slate-400 hover:text-slate-700"
-        >
-          <ListChecks size={12} /> Điều kiện hoàn thành
-        </button>
+        <div className="flex items-center gap-1 pr-2">
+          <button
+            type="button"
+            onClick={() => navigate(`?tab=quizzes&lessonId=${lesson.id}`)}
+            className="rounded border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+            title="Tạo quiz gắn với bài học này"
+          >
+            + Quiz
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate(`?tab=assignments&lessonId=${lesson.id}`)}
+            className="rounded border border-emerald-200 bg-emerald-50/70 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+            title="Tạo bài tập gắn với bài học này"
+          >
+            + Bài tập
+          </button>
+          <button
+            onClick={() => {
+              setRuleError(null)
+              setRuleOpen(true)
+            }}
+            className="flex items-center gap-1 px-2 py-2 text-xs text-slate-400 hover:text-slate-700"
+          >
+            <ListChecks size={12} /> Điều kiện hoàn thành
+          </button>
+        </div>
       </div>
 
       {expanded && (
         <div className="space-y-1.5 px-3 pb-2">
-          {contentsQuery.data?.map((content) => {
+          {orderedContents.map((content, idx) => {
             const Icon = TYPE_ICON[content.contentType]
             const isFileBased = FILE_BASED_TYPES.includes(content.contentType)
-            const isUploading = uploadingIds.has(content.id)
+            const activeUpload = uploads[content.id]
+            const isUploading = Boolean(activeUpload)
             const uploadError = uploadErrors[content.id]
+            const canPreview = !isFileBased || content.uploadStatus === 'AVAILABLE'
             return (
-              <div key={content.id} className="rounded border border-slate-200 bg-white px-3 py-2 text-sm">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-slate-700">
+              <div
+                key={content.id}
+                draggable
+                onDragStart={(e) => {
+                  e.stopPropagation()
+                  setDraggedContentId(content.id)
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.stopPropagation()
+                  handleContentDrop(content.id)
+                }}
+                onDragEnd={() => setDraggedContentId(null)}
+                className={`rounded border bg-white px-3 py-2 text-sm transition ${
+                  draggedContentId === content.id ? 'border-indigo-400 opacity-70' : 'border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-slate-700">
+                    <span className="cursor-grab text-slate-300 hover:text-slate-500" title="Kéo để sắp xếp">
+                      <GripVertical size={13} />
+                    </span>
                     <Icon size={14} className="text-slate-400" />
                     <span className="font-medium">{content.title || `(${TYPE_LABEL[content.contentType]})`}</span>
                     <span className="text-xs text-slate-400">{TYPE_LABEL[content.contentType]}</span>
+                    {content.learningOutcomeCode && (
+                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
+                        {content.learningOutcomeCode}
+                      </span>
+                    )}
                     {isFileBased && <Badge status={content.uploadStatus} />}
                     {content.contentType === 'VIDEO' && content.transcodeStatus && (
                       <span
@@ -322,6 +584,34 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
                     )}
                   </div>
                   <div className="flex items-center gap-1">
+                    {canPreview && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewFor(content)}
+                        className="inline-flex items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
+                        title="Xem trước"
+                      >
+                        <Eye size={12} /> Xem trước
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={idx === 0 || reorderMutation.isPending}
+                      onClick={() => moveContent(idx, -1)}
+                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      aria-label="Chuyển nội dung lên"
+                    >
+                      <ArrowUp size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === orderedContents.length - 1 || reorderMutation.isPending}
+                      onClick={() => moveContent(idx, 1)}
+                      className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                      aria-label="Chuyển nội dung xuống"
+                    >
+                      <ArrowDown size={12} />
+                    </button>
                     <button onClick={() => setHistoryFor(content)} className="p-1 text-slate-400 hover:text-slate-700" aria-label="Lịch sử" title="Lịch sử chỉnh sửa">
                       <History size={13} />
                     </button>
@@ -345,9 +635,58 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
                 )}
 
                 {isFileBased && content.uploadStatus === 'AVAILABLE' && (
-                  <p className="mt-1 text-xs text-slate-400">
-                    {content.fileName} · {content.fileSize ? `${Math.round(content.fileSize / 1024)} KB` : ''}
-                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                    <span className="text-slate-400">
+                      {content.fileName} · {content.fileSize ? `${Math.round(content.fileSize / 1024)} KB` : ''}
+                    </span>
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-indigo-200 bg-indigo-50/70 px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100">
+                      <RefreshCw size={11} /> Thay file
+                      <input
+                        type="file"
+                        accept={FILE_ACCEPT[content.contentType]}
+                        className="hidden"
+                        disabled={isUploading}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0]
+                          if (f) uploadFile(content, f)
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {content.contentType === 'VIDEO' && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    {content.vttFileName ? (
+                      <>
+                        <span>Phụ đề: <strong className="text-slate-700">{content.vttFileName}</strong></span>
+                        <button
+                          type="button"
+                          onClick={() => deleteSubtitle(content.id)}
+                          className="text-red-600 hover:underline"
+                        >
+                          Xóa phụ đề
+                        </button>
+                      </>
+                    ) : (
+                      <span>Chưa có phụ đề</span>
+                    )}
+                    <label className="cursor-pointer text-indigo-600 hover:underline">
+                      {content.vttFileName ? 'Thay phụ đề (.vtt/.srt)' : '+ Tải phụ đề (.vtt/.srt ≤ 5MB)'}
+                      <input
+                        type="file"
+                        accept=".vtt,.srt"
+                        className="hidden"
+                        disabled={isUploading}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0]
+                          if (f) uploadSubtitle(content, f)
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                  </div>
                 )}
 
                 {isFileBased && content.uploadStatus !== 'AVAILABLE' && (
@@ -357,17 +696,49 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
                       {isUploading ? 'Đang tải lên...' : 'Chọn & tải file lên'}
                       <input
                         type="file"
+                        accept={FILE_ACCEPT[content.contentType]}
                         className="hidden"
                         disabled={isUploading}
                         onChange={(e) => {
                           const f = e.target.files?.[0]
                           if (f) uploadFile(content, f)
+                          e.target.value = ''
                         }}
                       />
                     </label>
-                    {uploadError && <span className="text-xs text-red-600">{uploadError}</span>}
                   </div>
                 )}
+
+                {activeUpload && (
+                  <div className="mt-2 rounded border border-indigo-100 bg-indigo-50/50 p-2">
+                    <div className="mb-1 flex items-center justify-between text-xs text-slate-700">
+                      <span className="truncate font-medium">{activeUpload.label}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span>
+                          {formatMb(activeUpload.loaded)} / {formatMb(activeUpload.total)} MB ({activeUpload.percent}%)
+                          {activeUpload.totalParts && activeUpload.totalParts > 1
+                            ? ` · Phần ${activeUpload.completedParts ?? 0}/${activeUpload.totalParts}`
+                            : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => activeUpload.controller.abort()}
+                          className="inline-flex items-center gap-0.5 text-rose-600 hover:underline"
+                        >
+                          <X size={12} /> Hủy
+                        </button>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full bg-indigo-600 transition-all duration-150"
+                        style={{ width: `${activeUpload.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {uploadError && <p className="mt-1 text-xs text-red-600">{uploadError}</p>}
               </div>
             )
           })}
@@ -385,7 +756,10 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
               <label className="mb-1 block text-sm font-medium text-slate-700">Loại nội dung</label>
               <select
                 value={contentType}
-                onChange={(e) => setContentType(e.target.value as ContentType)}
+                onChange={(e) => {
+                  setContentType(e.target.value as ContentType)
+                  setFile(null)
+                }}
                 className="mb-4 h-10 w-full rounded-md border border-slate-300 px-3 text-sm"
               >
                 {Object.entries(TYPE_LABEL).map(([value, label]) => (
@@ -399,6 +773,20 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
 
           <label className="mb-1 block text-sm font-medium text-slate-700">Tiêu đề (tùy chọn)</label>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} className="mb-4" />
+
+          <label className="mb-1 block text-sm font-medium text-slate-700">Gắn chuẩn đầu ra (LO, tùy chọn)</label>
+          <select
+            value={learningOutcomeId}
+            onChange={(e) => setLearningOutcomeId(e.target.value)}
+            className="mb-4 h-10 w-full rounded-md border border-slate-300 px-3 text-sm"
+          >
+            <option value="">— Không gắn chuẩn đầu ra —</option>
+            {outcomesQuery.data?.map((lo) => (
+              <option key={lo.id} value={lo.id}>
+                {lo.code} — {lo.title}
+              </option>
+            ))}
+          </select>
 
           {contentType === 'TEXT' && (
             <>
@@ -437,11 +825,12 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
               <input
                 ref={fileInputRef}
                 type="file"
+                accept={FILE_ACCEPT[contentType]}
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 className="mb-4 block w-full text-sm"
               />
               <p className="mb-4 text-xs text-slate-400">
-                Sau khi lưu, file sẽ được tải thẳng lên kho lưu trữ (PDF tối đa 20 MiB, Markdown/JSON tối đa 5 MiB).
+                Video MP4 tối đa 2 GiB · PDF/DOCX/Slide tối đa 20 MiB · Markdown/JSON tối đa 5 MiB.
               </p>
             </>
           )}
@@ -494,9 +883,13 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
               <input type="checkbox" checked={requireQuiz} onChange={(e) => setRequireQuiz(e.target.checked)} />
               Bắt buộc đã làm quiz gắn với bài học này
             </label>
-            <label className="mb-4 flex items-center gap-2 text-sm text-slate-700">
+            <label className="mb-3 flex items-center gap-2 text-sm text-slate-700">
               <input type="checkbox" checked={requireAssignment} onChange={(e) => setRequireAssignment(e.target.checked)} />
               Bắt buộc đã nộp bài tập gắn với bài học này
+            </label>
+            <label className="mb-4 flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={requireDocRead} onChange={(e) => setRequireDocRead(e.target.checked)} />
+              Bắt buộc học sinh xác nhận đã đọc tài liệu
             </label>
 
             <p className="mb-4 text-xs text-slate-400">
@@ -526,6 +919,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
         )}
       </Modal>
       {historyFor && <ContentHistoryModal contentId={historyFor.id} title={historyFor.title || 'Nội dung'} onClose={() => setHistoryFor(null)} />}
+      {previewFor && <ContentPreviewModal content={previewFor} onClose={() => setPreviewFor(null)} />}
     </div>
   )
 }

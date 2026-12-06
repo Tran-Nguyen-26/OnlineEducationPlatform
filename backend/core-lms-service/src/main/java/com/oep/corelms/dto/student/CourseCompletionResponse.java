@@ -8,5 +8,15 @@ public record CourseCompletionResponse(String enrollmentStatus, int requiredLess
                                        int quizzes, int attemptedQuizzes, int assignments, int submittedAssignments,
                                        Double quizPercent, Double assignmentPercent, Double finalPercent,
                                        Integer passingPercent, Boolean passed, int pendingGrading, int waived,
-                                       String phase, boolean eligible, boolean completed) {
+                                       String phase, boolean eligible, boolean completed, boolean surveySubmitted) {
+
+    public CourseCompletionResponse(String enrollmentStatus, int requiredLessons, int completedRequiredLessons,
+                                    int quizzes, int attemptedQuizzes, int assignments, int submittedAssignments,
+                                    Double quizPercent, Double assignmentPercent, Double finalPercent,
+                                    Integer passingPercent, Boolean passed, int pendingGrading, int waived,
+                                    String phase, boolean eligible, boolean completed) {
+        this(enrollmentStatus, requiredLessons, completedRequiredLessons, quizzes, attemptedQuizzes,
+                assignments, submittedAssignments, quizPercent, assignmentPercent, finalPercent,
+                passingPercent, passed, pendingGrading, waived, phase, eligible, completed, false);
+    }
 }

@@ -60,6 +60,9 @@ public class Assignment extends BaseEntity {
     @Column(name = "max_score", nullable = false, precision = 5, scale = 2)
     private BigDecimal maxScore = new BigDecimal("100.00");
 
+    @Column(name = "weight_percent", nullable = true, precision = 5, scale = 2)
+    private BigDecimal weightPercent;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "created_by", nullable = true)
     private User createdBy;

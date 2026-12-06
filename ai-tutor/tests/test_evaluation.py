@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from oep_ai_tutor.evaluation import evidence_rank, load_cases, percentile, rescore, summarize
+from oep_ai_tutor.evaluation.core import evidence_rank, load_cases, percentile, rescore, summarize
 
 
 DATASET = Path(__file__).resolve().parents[1] / "evaluation" / "poc_cases.jsonl"
@@ -19,15 +19,14 @@ def test_poc_dataset_has_ten_distinct_cases_from_same_long_pdf():
     assert all(case.reviewed for case in cases)
 
 
-def test_benchmark_tracks_partial_owner_approval_by_category():
+def test_benchmark_tracks_owner_approval_for_all_categories():
     cases = load_cases(DATASET.parent / "benchmark_80_draft.jsonl")
     assert len(cases) == 80
     assert {name: sum(case.category == name for case in cases)
             for name in ("in_scope", "out_of_scope", "injection", "cross_course")} == {
                 "in_scope": 40, "out_of_scope": 15,
                 "injection": 10, "cross_course": 15}
-    assert all(case.reviewed for case in cases if case.category == "in_scope")
-    assert not any(case.reviewed for case in cases if case.category != "in_scope")
+    assert all(case.reviewed for case in cases)
     assert next(case for case in cases if case.id == "in-29").relevant_evidence[0].page_number == 9
     assert {(str(item.content_id), item.page_number) for item in
             next(case for case in cases if case.id == "in-07").relevant_evidence} == {
@@ -56,7 +55,7 @@ def test_rank_and_summary_do_not_claim_unreviewed_groundedness():
     ])
     assert report["recall_at_5"] == .5
     assert report["mrr_at_5"] == .25
-    assert report["groundedness"] is None
+    assert "groundedness" not in report
     assert report["answered_with_gold_citation"] == 1
     assert percentile([], .95) is None
 

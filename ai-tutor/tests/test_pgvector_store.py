@@ -13,8 +13,8 @@ from psycopg.conninfo import make_conninfo
 import pytest
 
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.pgvector_store import PgvectorStore
-from oep_ai_tutor.vector_store import VectorRecord, vector_store_from_env
+from oep_ai_tutor.search.pgvector_store import PgvectorStore
+from oep_ai_tutor.search.vector_store import VectorRecord, vector_store_from_env
 
 
 class FakePinecone:
@@ -89,7 +89,7 @@ def vector_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         isolated_dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(isolated_dsn) == [1, 2, 3]
+        assert migrate(isolated_dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
         yield isolated_dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:

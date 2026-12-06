@@ -7,3 +7,7 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["api-gateway:9090", "core-lms-service:9090", "assessment-service:9090", "worker-service:9090"]
+  - job_name: oep-ai-tutor
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ai-tutor-api:8000"]

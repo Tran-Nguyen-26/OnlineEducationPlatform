@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
+from zipfile import ZipFile
 from datetime import datetime, timezone
 from hashlib import sha256
 import os
@@ -21,16 +22,16 @@ from fastapi.testclient import TestClient
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from oep_ai_tutor.index_jobs import IndexEvent, enqueue_index_event
-from oep_ai_tutor.embeddings import EmbeddingProviderError
-from oep_ai_tutor import chat_routes
+from oep_ai_tutor.indexing.jobs import IndexEvent, enqueue_index_event
+from oep_ai_tutor.search.embeddings import EmbeddingProviderError
+from oep_ai_tutor.chat import routes as chat_routes
 from oep_ai_tutor.app import create_app
-from oep_ai_tutor.generation import GenerationResult
-from oep_ai_tutor.index_worker import IndexWorker, claim_next_job, download_source
+from oep_ai_tutor.generation.provider import GenerationResult
+from oep_ai_tutor.indexing.worker import IndexWorker, claim_next_job, download_source
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.pgvector_store import PgvectorStore
-from oep_ai_tutor.retrieval import retrieve
-from oep_ai_tutor.source_client import SourceFetchError, SourceSnapshot
+from oep_ai_tutor.search.pgvector_store import PgvectorStore
+from oep_ai_tutor.search.retrieval import retrieve
+from oep_ai_tutor.indexing.source_client import SourceFetchError, SourceSnapshot
 
 
 SECRET = "worker-test-service-secret-longer-than-32-bytes"
@@ -62,6 +63,13 @@ def pdf_bytes() -> bytes:
     return output.getvalue()
 
 
+def docx_bytes() -> bytes:
+    output = BytesIO()
+    with ZipFile(output, "w") as archive:
+        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>DOCX evidence</w:t></w:r></w:p></w:body></w:document>')
+    return output.getvalue()
+
+
 @pytest.fixture(scope="module")
 def worker_dsn():
     base_dsn = os.environ.get("AI_TUTOR_TEST_DATABASE_URL")
@@ -72,7 +80,7 @@ def worker_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(dsn) == [1, 2, 3]
+        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
         yield dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:
@@ -154,8 +162,16 @@ def test_parallel_claims_never_exceed_three_live_jobs(worker_dsn: str) -> None:
      (None, "Heading", None)),
     ("FILE", b'{"topic":"JSON evidence"}', "unit.json", "application/json",
      (None, None, "$/topic")),
+    ("FILE", docx_bytes(), "unit.docx",
+     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+     (None, "DOCX evidence", None)),
+    ("DOCUMENT", docx_bytes(), "unit.docx",
+     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+     (None, "DOCX evidence", None)),
+    ("FILE", b"WEBVTT\n\n00:01:30.000 --> 00:01:32.000\nVTT evidence\n",
+     "unit.vtt", "text/vtt", (None, "00:01:30.000", None)),
 ])
-def test_worker_indexes_four_formats_with_provenance(
+def test_worker_indexes_supported_formats_with_provenance(
     worker_dsn: str, kind: str, payload: str | bytes, name: str | None,
     mime: str | None, location: tuple,
 ) -> None:
@@ -562,6 +578,10 @@ def test_student_can_answer_from_each_indexed_format_with_citation(
     with TestClient(create_app()) as client:
         for event, (_, _, _, _, keyword, page, heading, json_path) in zip(events, sources):
             model.keyword = keyword
+            claims = jwt.decode(token, SECRET, algorithms=["HS256"],
+                                audience="m7-ai-tutor", issuer="oep-core-lms")
+            claims["jti"] = str(uuid4())
+            token = jwt.encode(claims, SECRET, algorithm="HS256")
             response = client.post(
                 path,
                 headers={"Authorization": "Bearer " + token,

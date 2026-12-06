@@ -9,9 +9,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from oep_ai_tutor.app import create_app
-from oep_ai_tutor.chat_routes import SendTurn, _cited_chunks, _looks_like_refusal
-from oep_ai_tutor.parsing import chunk_passages, parse_json
-from oep_ai_tutor.retrieval import Evidence
+from oep_ai_tutor.chat.routes import SendTurn, _cited_chunks, _looks_like_refusal
+from oep_ai_tutor.indexing.parsing import chunk_passages, parse_json
+from oep_ai_tutor.search.retrieval import Evidence
 from oep_ai_tutor.security import AUDIENCE, ISSUER, STUDENT_SCOPE, AssertionVerifier
 
 
