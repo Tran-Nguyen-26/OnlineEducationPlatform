@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [dev, dev-2, "build/**", main]
+    branches: [dev, dev-2, "build/**", "feat/**", main]
   pull_request:
 
 concurrency:
@@ -13,6 +13,46 @@ permissions:
   contents: read
 
 jobs:
+  ai-tutor:
+    name: AI Tutor tests (pgvector and RabbitMQ)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: oep_ai_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d oep_ai_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      rabbitmq:
+        image: rabbitmq:3.13-management
+        env:
+          RABBITMQ_DEFAULT_USER: oep_test
+          RABBITMQ_DEFAULT_PASS: oep_test_ci
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    defaults:
+      run:
+        working-directory: ai-tutor
+    env:
+      AI_TUTOR_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/oep_ai_ci
+      AI_TUTOR_TEST_RABBITMQ_URL: amqp://oep_test:oep_test_ci@127.0.0.1:5672/%2F
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.11.28"
+          python-version: "3.12"
+      - name: Sync locked Python dependencies
+        run: uv sync --locked --all-groups
+      - name: Run full M7 suite against disposable services
+        run: uv run --locked pytest -q
+
   backend:
     name: Backend build and tests
     runs-on: ubuntu-latest
@@ -50,7 +90,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
       - run: npm run build
 
   images:
@@ -66,13 +108,14 @@ jobs:
           - { name: worker-service, context: backend, args: "MODULE=worker-service\nINSTALL_FFMPEG=true" }
           - { name: api-gateway, context: backend, args: "MODULE=api-gateway" }
           - { name: frontend, context: frontend, args: "VITE_API_BASE_URL=" }
+          - { name: ai-tutor, context: ai-tutor, args: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
-          file: ${{ matrix.context == 'backend' && 'backend/Dockerfile' || 'frontend/Dockerfile' }}
+          file: ${{ matrix.context }}/Dockerfile
           build-args: ${{ matrix.args }}
           push: false
           tags: oep/${{ matrix.name }}:ci
@@ -88,8 +131,16 @@ jobs:
         working-directory: backend
         run: |
           scripts/gen-secrets.sh
+          # docker-compose.yml reads ../ai-tutor/.env.local (env_file), so it must exist before any compose command
+          cp ../ai-tutor/.env.example ../ai-tutor/.env.local
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.demo.yml config -q
           docker compose -f docker-compose.prod.yml --env-file .env.prod config -q
           AWS_REGION=ap-southeast-1 docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml --env-file .env.prod config -q
+          docker compose config -q
+      - name: Prometheus scrape and alert rules are valid
+        working-directory: backend
+        run: docker run --rm --entrypoint promtool -v "$PWD/monitoring:/etc/prometheus:ro" prom/prometheus:v2.54.1 check config /etc/prometheus/prometheus.yml
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"

@@ -84,6 +84,10 @@ public class AdminQuizQuestionService {
 
     @Transactional
     public void removeQuestion(UUID quizId, UUID questionId) {
+        Quiz quiz = quizService.findOrThrow(quizId);
+        if (quiz.isLocked()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Quiz is locked");
+        }
         QuizQuestion link = quizQuestions.findByQuiz_IdAndQuestion_Id(quizId, questionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Question not found in this quiz"));
         // Unlink only: the question stays in the course bank (it may be reused, and past attempts reference it).
@@ -173,11 +177,16 @@ public class AdminQuizQuestionService {
 
     private void validate(AddQuestionRequest request) {
         if (CHOICE_TYPES.contains(request.questionType())) {
-            if (request.options() == null || request.options().isEmpty()) {
-                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "options are required for this question type");
+            if (request.options() == null || request.options().size() < 2) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "at least 2 options are required for this question type");
             }
-            if (request.options().stream().noneMatch(OptionInput::correct)) {
+            long correctCount = request.options().stream().filter(OptionInput::correct).count();
+            if (correctCount == 0) {
                 throw new BusinessException(ErrorCode.VALIDATION_FAILED, "at least one option must be marked correct");
+            }
+            if ((request.questionType() == QuestionType.SINGLE_CHOICE || request.questionType() == QuestionType.TRUE_FALSE)
+                    && correctCount > 1) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "SINGLE_CHOICE and TRUE_FALSE allow exactly one correct option");
             }
         } else if (request.questionType() == QuestionType.KEYWORD_FILL
                 && (request.keywordAnswer() == null || request.keywordAnswer().isBlank())) {

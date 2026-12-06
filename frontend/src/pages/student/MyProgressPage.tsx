@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { GraduationCap } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
 import type { MyProgressResponse } from '../../types/api'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { ProgressRing } from '../../components/ui/ProgressRing'
+import { coverFor } from '../../lib/cover'
 
 export function MyProgressPage() {
   const navigate = useNavigate()
@@ -34,33 +36,34 @@ export function MyProgressPage() {
     : Math.round((items.reduce((sum, i) => sum + i.percent, 0) / items.length) * 10) / 10
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="mb-1 text-3xl font-extrabold tracking-tight text-slate-900">Khóa học của tôi</h1>
-      <p className="mb-6 text-sm text-slate-500">Tổng hợp tiến độ học tập trên tất cả khóa học đã ghi danh.</p>
+    <div className="mx-auto max-w-[1320px]">
+      <p className="mb-1 text-xs font-bold tracking-[0.12em] text-indigo-700 uppercase">Lộ trình của bạn</p>
+      <h1 className="text-3xl font-extrabold tracking-tight text-slate-950">Khóa học của tôi</h1>
+      <p className="mb-6 mt-2 text-sm text-slate-600">Theo dõi tiến độ, trạng thái ghi danh và học phí của các khóa học.</p>
 
-      {progressQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
+      {progressQuery.isLoading && <div className="mb-5 animate-pulse rounded-2xl bg-white p-5 text-sm text-slate-500">Đang tải tiến độ học tập…</div>}
+      {progressQuery.isError && <p role="alert" className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{getApiErrorMessage(progressQuery.error)}</p>}
 
       {items.length > 0 && (
-        <div className="mb-6 rounded-2xl bg-brand-gradient p-5 text-white shadow-depth [&_.text-slate-900]:text-white">
+        <div className="mb-6 rounded-2xl border border-indigo-100 bg-white p-5 shadow-[0_4px_18px_rgb(73_56_161/0.05)]">
           <div className="mb-1 flex items-center justify-between text-sm">
-            <span className="font-medium text-slate-900">Tiến độ trung bình</span>
-            <span className="font-semibold text-slate-900">{overallPercent}%</span>
+            <span className="font-semibold text-slate-700">Tiến độ trung bình</span>
+            <span className="font-bold text-indigo-800">{overallPercent}%</span>
           </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-white/25">
-            <div className="h-full rounded-full bg-white transition-all duration-700" style={{ width: `${overallPercent}%` }} />
+          <div className="h-2.5 overflow-hidden rounded-full bg-indigo-100">
+            <div className="h-full rounded-full bg-indigo-700 transition-all duration-700" style={{ width: `${overallPercent}%` }} />
           </div>
         </div>
       )}
 
-      <div className="space-y-3">
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {items.map((item) => (
-          <div key={item.enrollmentId} className="surface surface-hover p-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="text-xs font-medium uppercase tracking-wide text-slate-400">{item.subjectName}</div>
-                <h2 className="mt-1 text-lg font-semibold text-slate-900">{item.courseTitle}</h2>
-              </div>
-              <div className="flex items-center gap-2">
+          <div key={item.enrollmentId} className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-[0_4px_18px_rgb(73_56_161/0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgb(73_56_161/0.1)]">
+            <div className={`relative h-32 overflow-hidden bg-gradient-to-br ${coverFor(item.subjectName)}`}><div className="absolute inset-0 opacity-45 [background:radial-gradient(circle_at_78%_20%,white,transparent_48%)]" /><div className="absolute -right-5 -bottom-16 h-44 w-44 rounded-full border border-white/25" /><div className="absolute -right-1 -bottom-12 h-32 w-32 rounded-full border border-white/20" /><span className="absolute top-3 left-4 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-800">{item.subjectName}</span><GraduationCap className="absolute right-6 bottom-4 text-white/75" size={38} strokeWidth={1.5} />{item.status === 'COMPLETED' && <span className="absolute right-3 top-3 rounded-full bg-emerald-800 px-2.5 py-1 text-[10px] font-bold text-white">ĐÃ HOÀN THÀNH</span>}{item.status === 'WAITLISTED' && <span className="absolute right-3 top-3 rounded-full bg-blue-900/90 px-2.5 py-1 text-[10px] font-bold text-white">DANH SÁCH CHỜ</span>}</div>
+            <div className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="min-w-0 flex-1 text-lg font-bold leading-snug text-slate-950">{item.courseTitle}</h2>
+                <div className="flex flex-wrap items-center gap-1.5">
                 {item.paymentStatus !== 'NOT_APPLICABLE' && <Badge status={item.paymentStatus} />}
                 <Badge status={item.status} />
               </div>
@@ -71,8 +74,8 @@ export function MyProgressPage() {
               </p>
             )}
 
-            <div className="mt-4 flex items-center gap-4">
-              <ProgressRing value={item.percent} size={64} stroke={7} />
+            <div className="mt-4 flex items-center gap-3 rounded-xl bg-[#f4f3ff] p-3.5">
+              <ProgressRing value={item.percent} size={58} stroke={7} />
               <div className="min-w-0 flex-1">
                 <div className="mb-1.5 text-sm text-slate-600">{item.completedLessons}/{item.totalLessons} bài học đã hoàn thành</div>
                 <div className="h-2 overflow-hidden rounded-full bg-slate-100">
@@ -85,7 +88,7 @@ export function MyProgressPage() {
               <p className="mt-2 text-xs text-blue-600">Khóa đã đầy — bạn đang ở danh sách chờ, sẽ tự động vào học khi có chỗ trống.</p>
             )}
 
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               {(item.status === 'ACTIVE' || item.status === 'COMPLETED') && (
                 <Button variant="secondary" size="sm" onClick={() => navigate(`/student/courses/${item.courseId}`)}>
                   Tiếp tục học
@@ -110,10 +113,11 @@ export function MyProgressPage() {
                 </Button>
               )}
             </div>
+            </div>
           </div>
         ))}
-        {!progressQuery.isLoading && items.length === 0 && (
-          <p className="text-slate-400">Chưa ghi danh khóa học nào.</p>
+        {!progressQuery.isLoading && !progressQuery.isError && items.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-indigo-200 bg-white px-5 py-10 text-center md:col-span-2 xl:col-span-3"><p className="text-sm text-slate-600">Chưa ghi danh khóa học nào.</p><Button variant="secondary" className="mt-3" onClick={() => navigate('/student/explore')}>Khám phá khóa học</Button></div>
         )}
       </div>
 

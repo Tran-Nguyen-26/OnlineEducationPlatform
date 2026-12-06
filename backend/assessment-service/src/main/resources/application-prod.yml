@@ -17,6 +17,12 @@ oep:
     region: ${AWS_REGION:us-east-1}
 
 spring:
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
   rabbitmq:
     ssl:
       enabled: ${RABBIT_SSL:false}   # Amazon MQ requires TLS (port 5671)

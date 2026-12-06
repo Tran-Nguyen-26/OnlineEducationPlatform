@@ -8,10 +8,10 @@ groups:
         labels: {severity: page}
         annotations: {summary: "5xx ratio above the 0.5% SLO for 5 minutes"}
       - alert: SlowRequests
-        expr: histogram_quantile(0.95, sum by (le, application) (rate(http_server_requests_seconds_bucket[5m]))) > 0.5
+        expr: histogram_quantile(0.95, sum by (le, application) (rate(http_server_requests_seconds_bucket[5m]))) > 0.3
         for: 10m
         labels: {severity: ticket}
-        annotations: {summary: "p95 latency above 500 ms on {{ $labels.application }}"}
+        annotations: {summary: "p95 latency above 300 ms on {{ $labels.application }}"}
       - alert: ServiceDown
         expr: up{job="oep"} == 0
         for: 1m
@@ -27,3 +27,23 @@ groups:
         for: 1m
         labels: {severity: ticket}
         annotations: {summary: "Outbox events gave up after retries - see Admin > Vận hành"}
+      - alert: AiTutorUnavailable
+        expr: up{job="oep-ai-tutor"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: "AI Tutor metrics or a required dependency is unavailable"}
+      - alert: AiTutorIndexQueueBacklog
+        expr: oep_ai_rabbit_pending > 100
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "AI Tutor has more than 100 pending index events"}
+      - alert: AiTutorIndexDeadLetter
+        expr: oep_ai_rabbit_dead_letter > 0
+        for: 1m
+        labels: {severity: ticket}
+        annotations: {summary: "AI Tutor index dead-letter queue needs investigation"}
+      - alert: AiTutorChatFailures
+        expr: oep_ai_recent_chat_requests{status="FAILED_RETRYABLE"} > 10
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "More than 10 AI Tutor chat requests failed in the last hour"}

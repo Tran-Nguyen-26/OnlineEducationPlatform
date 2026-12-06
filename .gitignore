@@ -1,2 +1,9 @@
 .idea/
 *.iml
+ai-tutor/evaluation/runs/
+
+.agents/
+graphify-out/
+openspec/
+frontend/coverage/
+frontend/.openapi-mock-combined.yaml

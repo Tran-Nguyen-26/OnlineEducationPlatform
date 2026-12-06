@@ -41,22 +41,19 @@ public class CourseCompletionService {
     private final CertificateService certificateService;
     private final WaitlistService waitlistService;
 
-    /** Viewing the status also finalises the course when every condition is met (BRD: completion is automatic, no manual click). */
-    @Transactional
+    /** Read-only status evaluation (GET must not mutate DB state — GAP-13). */
+    @Transactional(readOnly = true)
     public CourseCompletionResponse status(UUID courseId, UUID studentId) {
         Enrollment e = requireEnrollment(courseId, studentId);
-        CourseCompletionResponse check = evaluate(courseId, e);
-        if (check.eligible() && e.getStatus() == EnrollmentStatus.ACTIVE) {
-            return finalizeCompletion(courseId, e);
-        }
-        return check;
+        return evaluate(courseId, e);
     }
 
-    /** Called after progress changes; never throws, does nothing unless the enrollment is ACTIVE and fully eligible. */
+    /** Called after progress changes; never throws, does nothing unless the enrollment is ACTIVE, course ONGOING, and fully eligible. */
     @Transactional
     public void tryAutoComplete(UUID courseId, UUID studentId) {
         enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE)
+                .filter(e -> e.getCourse().currentPhase() == com.oep.coremodel.enums.CoursePhase.ONGOING)
                 .filter(e -> evaluate(courseId, e).eligible())
                 .ifPresent(e -> finalizeCompletion(courseId, e));
     }
@@ -78,6 +75,9 @@ public class CourseCompletionService {
         }
         if (e.getStatus() != EnrollmentStatus.ACTIVE) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
+        }
+        if (e.getCourse().currentPhase() != com.oep.coremodel.enums.CoursePhase.ONGOING) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Course is not currently ongoing");
         }
         CourseCompletionResponse check = evaluate(courseId, e);
         if (!check.eligible()) {

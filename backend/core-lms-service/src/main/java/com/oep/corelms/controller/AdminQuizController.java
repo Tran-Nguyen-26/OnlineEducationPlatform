@@ -25,6 +25,7 @@ public class AdminQuizController {
     private final AuditLogService auditLogService;
 
     @PostMapping("/api/admin/courses/{courseId}/quizzes")
+    @org.springframework.transaction.annotation.Transactional
     public QuizResponse create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                 @Valid @RequestBody CreateQuizRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -39,6 +40,7 @@ public class AdminQuizController {
     }
 
     @PatchMapping("/api/admin/quizzes/{quizId}")
+    @org.springframework.transaction.annotation.Transactional
     public QuizResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID quizId,
                                 @Valid @RequestBody UpdateQuizRequest request) {
         QuizResponse response = quizService.update(quizId, request);
@@ -47,6 +49,7 @@ public class AdminQuizController {
     }
 
     @PatchMapping("/api/admin/quizzes/{quizId}/lock")
+    @org.springframework.transaction.annotation.Transactional
     public QuizResponse setLocked(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID quizId,
                                    @Valid @RequestBody UpdateQuizLockRequest request) {
         QuizResponse response = quizService.setLocked(quizId, request.locked());
@@ -56,6 +59,7 @@ public class AdminQuizController {
     }
 
     @DeleteMapping("/api/admin/quizzes/{quizId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID quizId) {
         quizService.delete(quizId);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "DELETE_QUIZ", "QUIZ", quizId, null);

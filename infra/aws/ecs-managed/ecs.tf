@@ -9,7 +9,7 @@ locals {
   base_env = {
     SPRING_PROFILES_ACTIVE = "prod"
     AWS_REGION             = var.region
-    TRACE_SAMPLE_RATE      = "0.1"
+    TRACE_SAMPLE_RATE      = "0.0"
   }
   db_env = {
     DB_URL          = local.rds_url
@@ -303,7 +303,7 @@ resource "aws_lb" "web" {
   load_balancer_type = "application"
   subnets            = aws_subnet.public[*].id
   security_groups    = [aws_security_group.alb.id]
-  idle_timeout       = 60
+  idle_timeout       = 120
 }
 
 resource "aws_lb_target_group" "web" {

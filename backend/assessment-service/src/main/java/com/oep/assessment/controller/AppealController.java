@@ -4,6 +4,7 @@ import com.oep.assessment.dto.AppealDtos;
 import com.oep.assessment.service.AppealService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -32,12 +33,13 @@ public class AppealController {
 
     /** Appeals for the instructor's assigned courses (or all, for admin). */
     @GetMapping
+    @PreAuthorize("hasAnyRole('INSTRUCTOR','ADMIN')")
     public List<AppealDtos.AppealResponse> forStaff(@AuthenticationPrincipal Jwt jwt) {
         return service.forStaff(uid(jwt), jwt.getClaimAsString("role"));
     }
 
     @PostMapping("/{id}/resolve")
-    public AppealDtos.AppealResponse resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AppealDtos.ResolveRequest req) {
+    public AppealDtos.AppealResponse resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody AppealDtos.ResolveRequest req) {
         return service.resolve(id, uid(jwt), jwt.getClaimAsString("role"), req);
     }
 }

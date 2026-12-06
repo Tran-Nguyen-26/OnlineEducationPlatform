@@ -6,6 +6,7 @@ import com.oep.assessment.dto.TeacherAssignmentResponse;
 import com.oep.assessment.service.TeacherGradingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,8 +35,9 @@ public class TeacherGradingController {
     }
 
     @PostMapping("/api/submissions/{submissionId}/grade")
+    @PreAuthorize("hasRole('INSTRUCTOR')")
     public SubmissionForGradingResponse grade(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID submissionId,
                                                @Valid @RequestBody GradeSubmissionRequest request) {
-        return gradingService.grade(submissionId, UUID.fromString(jwt.getSubject()), request);
+        return gradingService.grade(submissionId, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("role"), request);
     }
 }

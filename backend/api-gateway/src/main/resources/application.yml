@@ -51,6 +51,10 @@ spring:
                 redis-rate-limiter.replenishRate: ${AUTH_RATE_REPLENISH:5}
                 redis-rate-limiter.burstCapacity: ${AUTH_RATE_BURST:60}
                 key-resolver: "#{@ipKeyResolver}"
+            - name: CircuitBreaker
+              args:
+                name: coreLms
+                statusCodes: 502,503,504
         - id: quiz-write             # exam peaks: protect the write path per student
           uri: ${ASSESSMENT_URL:http://localhost:8082}
           predicates:
@@ -76,6 +80,10 @@ spring:
                 redis-rate-limiter.replenishRate: 2
                 redis-rate-limiter.burstCapacity: 10
                 key-resolver: "#{@routeUserKeyResolver}"
+            - name: CircuitBreaker
+              args:
+                name: assessment
+                statusCodes: 502,503,504
         - id: upload-urls-core
           uri: ${CORE_LMS_URL:http://localhost:8081}
           predicates:
@@ -86,6 +94,23 @@ spring:
                 redis-rate-limiter.replenishRate: 2
                 redis-rate-limiter.burstCapacity: 10
                 key-resolver: "#{@routeUserKeyResolver}"
+        - id: ai-tutor-stream
+          uri: ${CORE_LMS_URL:http://localhost:8081}
+          predicates:
+            - Method=POST
+            - Path=/api/courses/*/ai/conversations/*/messages/stream
+          metadata:
+            response-timeout: 100000
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                key-resolver: "#{@routeUserKeyResolver}"
+            - name: CircuitBreaker
+              args:
+                name: coreLms
+                statusCodes: 502,503,504
         - id: ai-tutor-send
           uri: ${CORE_LMS_URL:http://localhost:8081}
           predicates:
@@ -99,6 +124,24 @@ spring:
                 redis-rate-limiter.replenishRate: 20
                 redis-rate-limiter.burstCapacity: 40
                 key-resolver: "#{@routeUserKeyResolver}"
+            - name: CircuitBreaker
+              args:
+                name: aiTutor
+                statusCodes: 502,503,504
+        - id: ai-tutor-other         # isolated from coreLms CB so AI outage never trips login/courses (AI-03)
+          uri: ${CORE_LMS_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/courses/*/ai/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 20
+                redis-rate-limiter.burstCapacity: 40
+                key-resolver: "#{@routeUserKeyResolver}"
+            - name: CircuitBreaker
+              args:
+                name: aiTutor
+                statusCodes: 502,503,504
         # --- generic routes: retry idempotent reads with backoff, circuit-break the whole upstream ---------------
         - id: core-lms
           uri: ${CORE_LMS_URL:http://localhost:8081}

@@ -26,10 +26,10 @@ public class QuizResult extends BaseEntity {
     @JoinColumn(name = "attempt_id", nullable = false, unique = true)
     private QuizAttempt attempt;
 
-    @Column(name = "auto_score", nullable = false, precision = 5, scale = 2)
+    @Column(name = "auto_score", nullable = false, precision = 8, scale = 2)
     private BigDecimal autoScore;
 
-    @Column(name = "final_score", nullable = false, precision = 5, scale = 2)
+    @Column(name = "final_score", nullable = false, precision = 8, scale = 2)
     private BigDecimal finalScore;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)

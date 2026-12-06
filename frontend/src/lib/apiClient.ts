@@ -17,11 +17,26 @@ export const apiClient = axios.create({ baseURL: API_BASE_URL })
 const MUTATING = new Set(['post', 'put', 'patch'])
 const NO_KEY = ['/api/auth/'] // credentials flows are never replayed
 
+export function uuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 apiClient.interceptors.request.use((config) => {
+  if (!config.headers['X-Correlation-Id']) {
+    config.headers['X-Correlation-Id'] = uuidV4()
+  }
   // One Idempotency-Key per logical request: set once, so every automatic retry of this request reuses it and the
   // gateway executes the action at most once (a double click / flaky network cannot create duplicates).
   if (MUTATING.has((config.method ?? '').toLowerCase()) && !config.headers['Idempotency-Key'] && !NO_KEY.some((p) => config.url?.includes(p))) {
-    config.headers['Idempotency-Key'] = crypto.randomUUID()
+    config.headers['Idempotency-Key'] = uuidV4()
   }
   const token = tokenStore.getAccessToken()
   if (token) {
@@ -45,7 +60,7 @@ function isTransient(error: AxiosError): boolean {
 
 let refreshPromise: Promise<string | null> | null = null
 
-async function refreshAccessToken(): Promise<string | null> {
+export async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = tokenStore.getRefreshToken()
   if (!refreshToken) return null
   try {
@@ -78,7 +93,7 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 401 && original && !original._retried && !isRefreshCall) {
+    if (error.response?.status === 401 && original && !original._retried && !isRefreshCall && !original.url?.includes('/api/auth/')) {
       original._retried = true
       refreshPromise ??= refreshAccessToken().finally(() => {
         refreshPromise = null

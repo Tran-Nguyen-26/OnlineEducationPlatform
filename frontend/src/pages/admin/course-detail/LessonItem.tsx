@@ -33,12 +33,20 @@ import { Badge } from '../../../components/Badge'
 const FILE_BASED_TYPES: ContentType[] = ['VIDEO', 'PDF', 'SLIDE', 'DOCUMENT', 'FILE']
 const PDF_MAX_BYTES = 20 * 1024 * 1024
 const MARKDOWN_JSON_MAX_BYTES = 5 * 1024 * 1024
+const VIDEO_MP4_MAX_BYTES = 2 * 1024 * 1024 * 1024
+const DOCX_MAX_BYTES = 20 * 1024 * 1024
 
 function aiUploadError(contentType: ContentType, file: File): string | null {
   const extension = file.name.toLowerCase().split('.').pop()
+  if (contentType === 'VIDEO' && extension === 'mp4' && file.size > VIDEO_MP4_MAX_BYTES) {
+    return 'Video MP4 tối đa 2 GiB.'
+  }
   if (contentType === 'PDF') {
     if (extension !== 'pdf') return 'Tài liệu PDF cần tệp .pdf.'
     if (file.size > PDF_MAX_BYTES) return 'Tài liệu PDF tối đa 20 MiB.'
+  }
+  if (extension === 'docx' && file.size > DOCX_MAX_BYTES) {
+    return 'Tài liệu DOCX tối đa 20 MiB.'
   }
   if (contentType === 'FILE' && (extension === 'md' || extension === 'json') && file.size > MARKDOWN_JSON_MAX_BYTES) {
     return 'Tệp Markdown/JSON tối đa 5 MiB.'
@@ -432,7 +440,9 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 className="mb-4 block w-full text-sm"
               />
-              <p className="mb-4 text-xs text-slate-400">Sau khi lưu, file sẽ được tải thẳng lên kho lưu trữ (có thể mất vài giây).</p>
+              <p className="mb-4 text-xs text-slate-400">
+                Sau khi lưu, file sẽ được tải thẳng lên kho lưu trữ (PDF tối đa 20 MiB, Markdown/JSON tối đa 5 MiB).
+              </p>
             </>
           )}
 
@@ -469,7 +479,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
             />
 
             <label className="mb-1 block text-sm font-medium text-slate-700">
-              % video tối thiểu đã xem <span className="text-xs text-slate-400">(chưa áp dụng được — xem ghi chú bên dưới)</span>
+              % video tối thiểu đã xem
             </label>
             <Input
               type="number"
@@ -478,7 +488,6 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
               value={minVideoPercentage}
               onChange={(e) => setMinVideoPercentage(Number(e.target.value))}
               className="mb-4"
-              disabled
             />
 
             <label className="mb-3 flex items-center gap-2 text-sm text-slate-700">
@@ -491,8 +500,7 @@ export function LessonItem({ lesson }: { lesson: LessonResponse }) {
             </label>
 
             <p className="mb-4 text-xs text-slate-400">
-              Ghi chú: % video chưa enforce được vì trình xem nội dung hiện mở file ở tab mới, chưa có player theo dõi
-              tiến độ xem — xem chi tiết trong GAPS.md.
+              Áp dụng cho video HLS/MP4/YouTube gắn trong bài học; học sinh cần xem đạt ngưỡng % mới có thể hoàn thành.
             </p>
 
             {ruleError && <p className="mb-4 text-sm text-red-600">{ruleError}</p>}

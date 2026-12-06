@@ -33,10 +33,14 @@ jobs:
       - name: Retag and roll
         run: |
           set -euo pipefail
+          if [[ ! "${{ inputs.tag }}" =~ ^[a-fA-F0-9]{7,40}$ ]]; then
+            echo "Invalid commit SHA tag: ${{ inputs.tag }}" >&2
+            exit 1
+          fi
           services=(core-lms-service assessment-service worker-service api-gateway frontend)
           for s in "${services[@]}"; do
             manifest=$(aws ecr batch-get-image --repository-name "oep/$s" --image-ids imageTag=${{ inputs.tag }} --query 'images[0].imageManifest' --output text)
-            aws ecr put-image --repository-name "oep/$s" --image-tag latest --image-manifest "$manifest" >/dev/null || true
+            aws ecr put-image --repository-name "oep/$s" --image-tag latest --image-manifest "$manifest" >/dev/null
             aws ecs update-service --cluster "$CLUSTER" --service "$s" --force-new-deployment >/dev/null
           done
           aws ecs wait services-stable --cluster "$CLUSTER" --services "${services[@]}"

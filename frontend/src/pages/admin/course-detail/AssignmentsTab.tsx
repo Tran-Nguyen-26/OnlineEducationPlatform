@@ -2,14 +2,16 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { AssignmentResponse } from '../../../types/api'
+import type { AssignmentResponse, CourseContentResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
 
 function toDatetimeLocal(iso: string | null): string {
   if (!iso) return ''
-  return new Date(iso).toISOString().slice(0, 16)
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 export function AssignmentsTab({ courseId }: { courseId: string }) {
@@ -20,7 +22,14 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   })
 
   const [editing, setEditing] = useState<AssignmentResponse | 'new' | null>(null)
+  const contentQuery = useQuery({
+    enabled: editing !== null,
+    queryKey: ['courses', courseId, 'content-outline'],
+    queryFn: () => apiClient.get<CourseContentResponse>(`/api/courses/${courseId}/content`).then((r) => r.data),
+  })
+  const lessons = (contentQuery.data?.modules ?? []).flatMap((m) => m.lessons.map((l) => ({ id: l.id, label: `${m.title} › ${l.title}` })))
   const [title, setTitle] = useState('')
+  const [lessonId, setLessonId] = useState('')
   const [instructions, setInstructions] = useState('')
   const [deadline, setDeadline] = useState('')
   const [maxScore, setMaxScore] = useState('100')
@@ -34,6 +43,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   function openCreate() {
     setEditing('new')
     setTitle('')
+    setLessonId('')
     setInstructions('')
     setDeadline('')
     setMaxScore('100')
@@ -47,6 +57,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
   function openEdit(assignment: AssignmentResponse) {
     setEditing(assignment)
     setTitle(assignment.title)
+    setLessonId(assignment.lessonId ?? '')
     setInstructions(assignment.instructions ?? '')
     setDeadline(toDatetimeLocal(assignment.deadline))
     setMaxScore(String(assignment.maxScore))
@@ -60,6 +71,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
 
   const payload = () => ({
     title,
+    lessonId: lessonId || null,
     instructions: instructions || null,
     deadline: deadline ? new Date(deadline).toISOString() : null,
     maxSubmissions: Number(maxSubmissions) || 1,
@@ -104,40 +116,46 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-slate-500">Bài tập học sinh nộp (văn bản và/hoặc file), giáo viên chấm điểm.</p>
-        <Button size="sm" onClick={openCreate}>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm leading-6 text-slate-600">Bài tập học sinh nộp (văn bản và/hoặc file), giáo viên chấm điểm.</p>
+        <Button size="sm" onClick={openCreate} className="self-start sm:shrink-0">
           <Plus size={16} /> Tạo bài tập
         </Button>
       </div>
 
-      {assignmentsQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
+      {assignmentsQuery.isLoading && <p role="status" className="surface p-6 text-sm text-slate-600">Đang tải bài tập...</p>}
+      {assignmentsQuery.isError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+          Không thể tải bài tập: {getApiErrorMessage(assignmentsQuery.error)}
+          <Button type="button" variant="secondary" size="sm" className="mt-3 flex" onClick={() => void assignmentsQuery.refetch()}>Thử lại</Button>
+        </div>
+      )}
       {assignmentsQuery.data?.length === 0 && (
-        <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-400">
+        <p className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
           Chưa có bài tập nào.
         </p>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-3">
         {assignmentsQuery.data?.map((assignment) => (
-          <div key={assignment.id} className="rounded-lg border border-slate-200 bg-white px-4 py-3">
-            <div className="flex items-start justify-between">
-              <div>
+          <div key={assignment.id} className="surface px-4 py-4 sm:px-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
                 <div className="font-medium text-slate-900">{assignment.title}</div>
-                {assignment.instructions && <p className="mt-1 text-sm text-slate-500">{assignment.instructions}</p>}
-                <p className="mt-1 text-xs text-slate-400">
+                {assignment.instructions && <p className="mt-1 text-sm text-slate-600">{assignment.instructions}</p>}
+                <p className="mt-2 text-xs leading-5 text-slate-600">
                   Điểm tối đa: {assignment.maxScore} · Nộp tối đa {assignment.maxSubmissions} lần
                   {assignment.deadline && ` · Hạn: ${new Date(assignment.deadline).toLocaleString('vi-VN')}`}
                 </p>
               </div>
-              <div className="flex items-center gap-1">
-                <button onClick={() => openEdit(assignment)} className="p-1 text-slate-400 hover:text-slate-700" aria-label="Sửa">
+              <div className="flex shrink-0 items-center gap-1">
+                <button onClick={() => openEdit(assignment)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500" aria-label={`Sửa bài tập ${assignment.title}`}>
                   <Pencil size={16} />
                 </button>
                 <button
                   onClick={() => deleteMutation.mutate(assignment.id)}
-                  className="p-1 text-slate-400 hover:text-red-600"
-                  aria-label="Xóa"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+                  aria-label={`Xóa bài tập ${assignment.title}`}
                 >
                   <Trash2 size={16} />
                 </button>
@@ -151,6 +169,18 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
         <form onSubmit={handleSubmit}>
           <label className="mb-1 block text-sm font-medium text-slate-700">Tên bài tập</label>
           <Input required value={title} onChange={(e) => setTitle(e.target.value)} className="mb-4" />
+
+          <label className="mb-1 block text-sm font-medium text-slate-700">Gắn với bài học (tùy chọn)</label>
+          <select
+            value={lessonId}
+            onChange={(e) => setLessonId(e.target.value)}
+            className="mb-4 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm"
+          >
+            <option value="">— Không gắn bài học cụ thể —</option>
+            {lessons.map((l) => (
+              <option key={l.id} value={l.id}>{l.label}</option>
+            ))}
+          </select>
 
           <label className="mb-1 block text-sm font-medium text-slate-700">Hướng dẫn</label>
           <textarea

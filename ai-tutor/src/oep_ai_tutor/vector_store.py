@@ -45,7 +45,10 @@ def vector_store_from_env(*, client: httpx.Client | None = None,
     kind = settings.get("VECTOR_STORE", "pgvector").lower()
     if kind == "pgvector":
         from oep_ai_tutor.pgvector_store import PgvectorStore
-        return PgvectorStore(dsn)
+        return PgvectorStore(
+            dsn, search_mode=settings.get("AI_TUTOR_PGVECTOR_SEARCH_MODE", "exact").lower(),
+            deadline=getattr(client, "deadline", None),
+        )
     if kind == "pinecone":
         from oep_ai_tutor.pinecone_store import PineconeStore
         dimension = int(settings.get("AI_TUTOR_EMBEDDING_DIMENSION", "1024"))

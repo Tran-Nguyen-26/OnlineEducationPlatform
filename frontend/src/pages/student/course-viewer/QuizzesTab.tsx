@@ -47,8 +47,8 @@ export function QuizRow({ courseId, quiz }: { courseId: string; quiz: StudentQui
           <button onClick={() => setShowHistory((v) => !v)} className="text-xs text-slate-500 hover:underline">
             Lịch sử
           </button>
-          <Button size="sm" disabled={!quiz.canAttempt || startMutation.isPending} onClick={() => startMutation.mutate()}>
-            {quiz.locked ? 'Đã khóa' : quiz.canAttempt ? 'Làm bài' : 'Hết lượt'}
+          <Button size="sm" disabled={(!quiz.canAttempt && !quiz.hasInProgress) || startMutation.isPending} onClick={() => startMutation.mutate()}>
+            {quiz.locked ? 'Đã khóa' : quiz.hasInProgress ? 'Tiếp tục làm bài' : quiz.canAttempt ? 'Làm bài' : 'Hết lượt'}
           </Button>
         </div>
       </div>

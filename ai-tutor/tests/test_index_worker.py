@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -25,7 +26,7 @@ from oep_ai_tutor.embeddings import EmbeddingProviderError
 from oep_ai_tutor import chat_routes
 from oep_ai_tutor.app import create_app
 from oep_ai_tutor.generation import GenerationResult
-from oep_ai_tutor.index_worker import IndexWorker, download_source
+from oep_ai_tutor.index_worker import IndexWorker, claim_next_job, download_source
 from oep_ai_tutor.migrate import migrate
 from oep_ai_tutor.pgvector_store import PgvectorStore
 from oep_ai_tutor.retrieval import retrieve
@@ -106,6 +107,46 @@ def _worker(dsn: str, event: IndexEvent, *, kind: str, payload: str | bytes,
 
 
 @pytest.mark.integration
+def test_parallel_claims_never_exceed_three_live_jobs(worker_dsn: str) -> None:
+    events = [IndexEvent(uuid4(), uuid4(), uuid4(), uuid4(), 1, "UPSERT")
+              for _ in range(5)]
+    with psycopg.connect(worker_dsn, autocommit=True) as connection:
+        for event in events:
+            enqueue_index_event(connection, event)
+
+    def claim():
+        with psycopg.connect(worker_dsn, autocommit=True,
+                             row_factory=dict_row) as connection:
+            return claim_next_job(connection)
+
+    try:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            claimed = list(pool.map(lambda _: claim(), range(5)))
+        claimed = [row for row in claimed if row is not None]
+        assert 1 <= len(claimed) <= 3
+        while len(claimed) < 3:
+            claimed.append(claim())
+        assert len(claimed) == 3
+        assert {row["event_id"] for row in claimed}.issubset(
+            {event.event_id for event in events})
+        assert claim() is None
+        with psycopg.connect(worker_dsn, autocommit=True) as connection:
+            connection.execute(
+                "UPDATE ai_tutor.ai_index_jobs SET updated_at = "
+                "now() - interval '16 minutes' WHERE event_id = %s",
+                (claimed[0]["event_id"],))
+        reclaimed = claim()
+        assert reclaimed is not None
+        assert reclaimed["event_id"] == claimed[0]["event_id"]
+        assert reclaimed["attempt_count"] == 2
+    finally:
+        with psycopg.connect(worker_dsn, autocommit=True) as connection:
+            connection.execute(
+                "DELETE FROM ai_tutor.ai_index_jobs WHERE event_id = ANY(%s)",
+                ([event.event_id for event in events],))
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("kind,payload,name,mime,location", [
     ("TEXT", "Text evidence", None, None, (None, None, None)),
     ("PDF", pdf_bytes(), "unit.pdf", "application/pdf", (1, None, None)),
@@ -176,7 +217,7 @@ def test_last_retry_fails_permanently_and_releases_processing_revision(worker_ds
     event = IndexEvent(uuid4(), uuid4(), uuid4(), uuid4(), 1, "UPSERT")
     with psycopg.connect(worker_dsn, autocommit=True) as connection:
         job, _ = enqueue_index_event(connection, event)
-        connection.execute("UPDATE ai_tutor.ai_index_jobs SET attempt_count = 2 WHERE id = %s",
+        connection.execute("UPDATE ai_tutor.ai_index_jobs SET attempt_count = 3 WHERE id = %s",
                            (job["id"],))
     worker = _worker(worker_dsn, event, kind="TEXT", payload="evidence", source_status=503)
     try:
@@ -187,8 +228,72 @@ def test_last_retry_fails_permanently_and_releases_processing_revision(worker_ds
                 "WHERE id = %s", (job["id"],),
             ).fetchone()
         assert (row["status"], row["error_code"], row["attempt_count"]) == (
-            "FAILED", "INDEX_FAILED", 3)
+            "FAILED", "INDEX_FAILED", 4)
         assert not worker.run_once()
+    finally:
+        worker.client.close()
+
+
+@pytest.mark.integration
+def test_embedding_retry_backoff_and_permanent_rejection(worker_dsn: str) -> None:
+    event = IndexEvent(uuid4(), uuid4(), uuid4(), uuid4(), 1, "UPSERT")
+    with psycopg.connect(worker_dsn, autocommit=True, row_factory=dict_row) as connection:
+        job, _ = enqueue_index_event(connection, event)
+    worker = _worker(worker_dsn, event, kind="TEXT", payload="evidence")
+
+    class TransientEmbedding(FakeEmbedding):
+        def embed_passages(self, passages: list[str]) -> list[list[float]]:
+            raise EmbeddingProviderError("provider unavailable", category="rate_limited",
+                                         upstream_status=429)
+
+    worker.embedding = TransientEmbedding()
+    try:
+        for attempt, delay in ((1, 15), (2, 30), (3, 60)):
+            assert worker.run_once()
+            with psycopg.connect(worker_dsn, autocommit=True, row_factory=dict_row) as connection:
+                row = connection.execute(
+                    "SELECT status, error_code, attempt_count FROM ai_tutor.ai_index_jobs "
+                    "WHERE id = %s", (job["id"],)).fetchone()
+                assert (row["status"], row["error_code"], row["attempt_count"]) == (
+                    "FAILED", "RETRYABLE", attempt)
+                connection.execute(
+                    "UPDATE ai_tutor.ai_index_jobs SET updated_at = "
+                    "now() - make_interval(secs => %s) WHERE id = %s",
+                    (delay - 2, job["id"]))
+                assert claim_next_job(connection) is None
+                connection.execute(
+                    "UPDATE ai_tutor.ai_index_jobs SET updated_at = "
+                    "now() - make_interval(secs => %s) WHERE id = %s",
+                    (delay + 2, job["id"]))
+        assert worker.run_once()
+        with psycopg.connect(worker_dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                "SELECT status, error_code, attempt_count FROM ai_tutor.ai_index_jobs "
+                "WHERE id = %s", (job["id"],)).fetchone()
+        assert (row["status"], row["error_code"], row["attempt_count"]) == (
+            "FAILED", "INDEX_FAILED", 4)
+    finally:
+        worker.client.close()
+
+    rejected = IndexEvent(uuid4(), uuid4(), uuid4(), uuid4(), 1, "UPSERT")
+    with psycopg.connect(worker_dsn, autocommit=True) as connection:
+        rejected_job, _ = enqueue_index_event(connection, rejected)
+    worker = _worker(worker_dsn, rejected, kind="TEXT", payload="evidence")
+
+    class RejectedEmbedding(FakeEmbedding):
+        def embed_passages(self, passages: list[str]) -> list[list[float]]:
+            raise EmbeddingProviderError("bad credentials", category="authentication",
+                                         upstream_status=401)
+
+    worker.embedding = RejectedEmbedding()
+    try:
+        assert worker.run_once()
+        with psycopg.connect(worker_dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                "SELECT status, error_code, attempt_count FROM ai_tutor.ai_index_jobs "
+                "WHERE id = %s", (rejected_job["id"],)).fetchone()
+        assert (row["status"], row["error_code"], row["attempt_count"]) == (
+            "FAILED", "INDEX_FAILED", 1)
     finally:
         worker.client.close()
 
@@ -198,13 +303,13 @@ def test_new_event_retries_failed_revision_after_provider_recovers(worker_dsn: s
     first = IndexEvent(uuid4(), uuid4(), uuid4(), uuid4(), 1, "UPSERT")
     with psycopg.connect(worker_dsn, autocommit=True) as connection:
         job, _ = enqueue_index_event(connection, first)
-        connection.execute("UPDATE ai_tutor.ai_index_jobs SET attempt_count = 2 WHERE id = %s",
+        connection.execute("UPDATE ai_tutor.ai_index_jobs SET attempt_count = 3 WHERE id = %s",
                            (job["id"],))
     worker = _worker(worker_dsn, first, kind="TEXT", payload="recovered evidence")
 
     class FailingEmbedding(FakeEmbedding):
         def embed_passages(self, passages: list[str]) -> list[list[float]]:
-            raise EmbeddingProviderError("provider unavailable")
+            raise EmbeddingProviderError("provider unavailable", category="network")
 
     worker.embedding = FailingEmbedding()
     try:

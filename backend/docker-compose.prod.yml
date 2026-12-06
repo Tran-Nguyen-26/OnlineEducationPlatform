@@ -88,7 +88,7 @@ services:
       MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY}
     volumes: [miniodata:/data]
-    ports: ["9000:9000", "127.0.0.1:9001:9001"]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     mem_limit: 384m
 
   core-lms-service:
@@ -134,6 +134,8 @@ services:
       <<: [*db, *rabbit, *storage, *tracing]
       SPRING_PROFILES_ACTIVE: prod
       JWK_SET_URI: http://core-lms-service:8081/.well-known/jwks.json
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       DB_REPLICA_URL: jdbc:postgresql://postgres:5432/${DB_NAME}
       DB_REPLICA_USER: ${DB_USER}
       DB_REPLICA_PASSWORD: ${DB_PASSWORD}
@@ -149,6 +151,8 @@ services:
     environment:
       <<: [*db, *rabbit, *storage, *tracing]
       SPRING_PROFILES_ACTIVE: prod
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=40 -XX:+ExitOnOutOfMemoryError -Dsun.net.inetaddr.ttl=10
     healthcheck: *healthcheck-java
 

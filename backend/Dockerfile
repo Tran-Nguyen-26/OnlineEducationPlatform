@@ -15,16 +15,21 @@ COPY worker-service/pom.xml worker-service/pom.xml
 COPY core-model/src core-model/src
 COPY ${MODULE}/src ${MODULE}/src
 # BuildKit cache keeps the ~/.m2 repository between builds
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -q -pl ${MODULE} -am package -DskipTests \
+RUN --mount=type=cache,target=/root/.m2,sharing=locked \
+    mvn -B -q -Dmaven.wagon.http.retryHandler.count=5 -pl ${MODULE} -am package -DskipTests \
  && cp ${MODULE}/target/${MODULE}-*.jar /app.jar
 
 FROM eclipse-temurin:${JAVA_VERSION}-jre AS runtime
 ARG MODULE
 # worker-service transcodes videos to HLS and needs ffmpeg; the other services stay lean
 ARG INSTALL_FFMPEG=false
-RUN if [ "$INSTALL_FFMPEG" = "true" ]; then apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*; fi
-RUN useradd --system --uid 10001 --create-home oep
+RUN if [ "$INSTALL_FFMPEG" = "true" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
+RUN useradd --system --uid 10001 --create-home oep \
+ && mkdir -p /var/lib/oep/jwt \
+ && chown -R oep:oep /var/lib/oep
 WORKDIR /app
 COPY --from=build /app.jar /app/app.jar
 USER oep

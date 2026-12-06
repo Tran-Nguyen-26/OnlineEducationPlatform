@@ -1,0 +1,124 @@
+name: Deploy to EC2 (demo)
+
+# Manual release of the single-instance demo (infra/aws/ec2-demo).
+#   1. refuses a commit whose CI is not green (unless you tick "skip_ci_check"),
+#   2. waits for approval if the GitHub environment "production" has required reviewers,
+#   3. signs in to AWS with OIDC (no stored keys) and runs backend/scripts/ec2-deploy.sh on the instance through SSM:
+#      database backup -> new code -> rebuild -> health check -> automatic rollback of the code if unhealthy,
+#   4. smoke-tests the public URL.
+# One-time setup: see infra/aws/README.md ("Deploy workflow").
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to deploy
+        default: build/deploy-prep
+        required: true
+      skip_ci_check:
+        description: Deploy even if CI is not green for that commit (emergencies only)
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write   # OIDC token for AWS
+  contents: read
+  actions: read     # read the CI result of the commit
+
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.ref }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      # The deploy script comes from the branch this workflow runs from (so it exists whatever you deploy) ...
+      - uses: actions/checkout@v4
+
+      # ... and the commit to deploy is whatever <ref> points to right now.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          path: target
+
+      - name: Resolve the commit
+        id: commit
+        run: echo "sha=$(git -C target rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: CI must be green for this commit
+        if: ${{ !inputs.skip_ci_check }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          result=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=${SHA}&per_page=50" \
+            --jq '[.workflow_runs[] | select(.name=="CI" and .status=="completed")] | sort_by(.created_at) | last | .conclusion // "none"')
+          echo "CI result for ${SHA}: ${result}"
+          if [ "$result" != "success" ]; then
+            echo "::error::CI is '${result}' for ${SHA}. Fix it, or re-run with skip_ci_check for an emergency."
+            exit 1
+          fi
+
+      # Temporary: prints what GitHub will present to AWS (public claims only, no token and no secret value).
+      - name: Diagnose the OIDC identity
+        env:
+          ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+        run: |
+          echo "AWS_ROLE_ARN secret: length=${#ROLE_ARN}, prefix=${ROLE_ARN:0:25}, ends-with-role-name=$([[ "$ROLE_ARN" == *:role/oep-demo-github-deploy ]] && echo yes || echo NO), has-whitespace=$([[ "$ROLE_ARN" =~ [[:space:]] ]] && echo YES || echo no)"
+          token=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -r .value)
+          echo "$token" | cut -d. -f2 | tr '_-' '/+' | awk '{ while (length($0) % 4) $0 = $0 "="; print }' | base64 -d | jq '{iss, aud, sub, repository, ref, environment, job_workflow_ref}'
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run the deploy script on the instance (SSM)
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          : "${INSTANCE_ID:?set the repository variable EC2_INSTANCE_ID (terraform output instance_id)}"
+          script=$(base64 -w0 backend/scripts/ec2-deploy.sh)
+          cmd_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "deploy ${SHA:0:7} from GitHub Actions run ${{ github.run_id }}" \
+            --timeout-seconds 900 \
+            --parameters "$(jq -nc --arg s "$script" --arg sha "$SHA" \
+               '{commands: [("echo " + $s + " | base64 -d > /root/ec2-deploy.sh && bash /root/ec2-deploy.sh " + $sha)], executionTimeout: ["2400"]}')" \
+            --query Command.CommandId --output text)
+          echo "SSM command: $cmd_id"
+          status=InProgress
+          for _ in $(seq 1 270); do
+            status=$(aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Success|Failed|Cancelled|TimedOut) break ;; esac
+            sleep 10
+          done
+          echo "::group::Output from the instance (tail)"
+          aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text | tail -n 60
+          aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+            --query StandardErrorContent --output text | tail -n 20
+          echo "::endgroup::"
+          [ "$status" = "Success" ] || { echo "::error::Deploy finished with status $status (see the output above; the script rolls the code back when the new version is unhealthy)"; exit 1; }
+
+      - name: Smoke test the public URL
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+        run: |
+          : "${PUBLIC_URL:?set the repository variable PUBLIC_URL (terraform output url)}"
+          for path in / /actuator/health /api/public/overview; do
+            code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "${PUBLIC_URL%/}${path}")
+            echo "${path} -> ${code}"
+            [ "$code" = "200" ] || { echo "::error::${path} returned ${code}"; exit 1; }
+          done

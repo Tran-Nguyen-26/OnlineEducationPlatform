@@ -58,18 +58,32 @@ public class AdminOpsController {
         return Map.of("requeued", n);
     }
 
-    /** Moves up to {@code max} dead-lettered notifications back to the exchange for another delivery attempt. */
+    /** Moves up to {@code max} dead-lettered notifications back to the exchange with manual ack after broker confirm. */
     @PostMapping("/dlq/replay")
     public Map<String, Object> replay(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "100") int max) {
-        int replayed = 0;
-        for (int i = 0; i < Math.min(max, 1000); i++) {
-            Message m = rabbit.receive(MessagingConstants.QUEUE_NOTIFICATION_DLQ, 200);
-            if (m == null) break;
-            m.getMessageProperties().getHeaders().remove("x-death");
-            rabbit.send(MessagingConstants.EXCHANGE, MessagingConstants.RK_NOTIFICATION, m);
-            replayed++;
-        }
-        auditLogService.record(UUID.fromString(jwt.getSubject()), "OPS_REPLAY_DLQ", "QUEUE", UUID.randomUUID(), Map.of("messages", String.valueOf(replayed)));
+        int limit = Math.max(1, Math.min(max, 1000));
+        int replayed = rabbit.execute(channel -> {
+            int count = 0;
+            for (int i = 0; i < limit; i++) {
+                com.rabbitmq.client.GetResponse resp = channel.basicGet(MessagingConstants.QUEUE_NOTIFICATION_DLQ, false);
+                if (resp == null) break;
+                try {
+                    var props = new com.rabbitmq.client.AMQP.BasicProperties.Builder()
+                            .contentType(resp.getProps().getContentType())
+                            .deliveryMode(2)
+                            .messageId(resp.getProps().getMessageId())
+                            .build();
+                    channel.basicPublish(MessagingConstants.EXCHANGE, MessagingConstants.RK_NOTIFICATION, true, props, resp.getBody());
+                    channel.basicAck(resp.getEnvelope().getDeliveryTag(), false);
+                    count++;
+                } catch (Exception ex) {
+                    channel.basicNack(resp.getEnvelope().getDeliveryTag(), false, true);
+                    break;
+                }
+            }
+            return count;
+        });
+        auditLogService.recordIndependent(UUID.fromString(jwt.getSubject()), "OPS_REPLAY_DLQ", "QUEUE", UUID.randomUUID(), Map.of("messages", String.valueOf(replayed)));
         return Map.of("replayed", replayed);
     }
 

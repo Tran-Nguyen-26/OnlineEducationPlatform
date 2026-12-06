@@ -13,6 +13,7 @@ public record StartAttemptResponse(
         int attemptNumber,
         Instant startedAt,
         Integer timeLimitSeconds,
+        long remainingSeconds,
         List<QuestionForAttempt> questions) {
 
     public record QuestionForAttempt(

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Paperclip, Send, X } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../lib/apiClient'
@@ -9,16 +9,24 @@ export function CourseQaTab({
   courseId,
   lessonId,
   compact,
+  readOnly,
 }: {
   courseId: string
   lessonId?: string
   compact?: boolean
+  readOnly?: boolean
 }) {
   const queryClient = useQueryClient()
   const [content, setContent] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const queryKey = ['course-messages', courseId, lessonId ?? 'general']
+
+  useEffect(() => {
+    setContent('')
+    setFiles([])
+    setError(null)
+  }, [courseId, lessonId])
 
   const messagesQuery = useQuery({
     queryKey,
@@ -98,21 +106,27 @@ export function CourseQaTab({
           ))}
         </div>
       )}
-      <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-slate-200 p-3">
-        <label className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100" title="Đính kèm file (tối đa 3 file, 10MB mỗi file)">
-          <Paperclip size={16} />
-          <input type="file" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles((fs) => [...fs, ...picked].slice(0, 3)); e.target.value = '' }} />
-        </label>
-        <input
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder="Nhập câu hỏi hoặc câu trả lời..."
-          className="h-10 flex-1 rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-slate-500"
-        />
-        <Button type="submit" size="sm" disabled={sendMutation.isPending || !content.trim()}>
-          <Send size={14} />
-        </Button>
-      </form>
+      {readOnly ? (
+        <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
+          Khóa học đã kết thúc — chế độ chỉ đọc.
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-slate-200 p-3">
+          <label className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100" title="Đính kèm file (tối đa 3 file, 10MB mỗi file)">
+            <Paperclip size={16} />
+            <input type="file" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles((fs) => [...fs, ...picked].slice(0, 3)); e.target.value = '' }} />
+          </label>
+          <input
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="Nhập câu hỏi hoặc câu trả lời..."
+            className="h-10 flex-1 rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-slate-500"
+          />
+          <Button type="submit" size="sm" disabled={sendMutation.isPending || !content.trim()}>
+            <Send size={14} />
+          </Button>
+        </form>
+      )}
       {error && <p className="px-3 pb-2 text-xs text-red-600">{error}</p>}
     </div>
   )

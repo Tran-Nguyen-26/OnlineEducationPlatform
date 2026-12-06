@@ -23,7 +23,7 @@ function timeAgo(iso: string): string {
   return `${Math.floor(hours / 24)} ngày trước`
 }
 
-export function NotificationBell({ tone = 'light' }: { tone?: 'light' | 'dark' } = {}) {
+export function NotificationBell({ tone = 'light', align = 'left' }: { tone?: 'light' | 'dark'; align?: 'left' | 'right' } = {}) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -74,7 +74,7 @@ export function NotificationBell({ tone = 'light' }: { tone?: 'light' | 'dark' }
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-full z-20 mt-2 w-80 rounded-2xl border border-slate-200 bg-white shadow-depth">
+          <div className={cn('absolute top-full z-20 mt-2 w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white shadow-depth', align === 'right' ? 'right-0 max-sm:fixed max-sm:top-[4.5rem] max-sm:right-3' : 'left-0')}>
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
               <span className="text-sm font-semibold text-slate-900">Thông báo</span>
               {unreadCount > 0 && (
