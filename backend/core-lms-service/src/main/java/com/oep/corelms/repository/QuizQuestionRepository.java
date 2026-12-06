@@ -14,4 +14,7 @@ public interface QuizQuestionRepository extends JpaRepository<QuizQuestion, Quiz
     Optional<QuizQuestion> findByQuiz_IdAndQuestion_Id(UUID quizId, UUID questionId);
 
     long countByQuestion_Id(UUID questionId);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"quiz", "question", "question.learningOutcome"})
+    List<QuizQuestion> findByQuiz_Course_Id(UUID courseId);
 }

@@ -3,6 +3,8 @@ import { useAuth } from './auth/AuthContext'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { VerifyEmailPage } from './pages/VerifyEmailPage'
+import { DormantReactivatePage } from './pages/DormantReactivatePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { VerifyCertificatePage } from './pages/VerifyCertificatePage'
@@ -19,7 +21,9 @@ import { FinancePage } from './pages/admin/FinancePage'
 import { OpsPage } from './pages/admin/OpsPage'
 import { ReportsPage } from './pages/admin/ReportsPage'
 import { BroadcastPage } from './pages/admin/BroadcastPage'
+import { PrivacyRequestsPage } from './pages/admin/PrivacyRequestsPage'
 import { UserDetailPage } from './pages/admin/UserDetailPage'
+import { ContentFlagsPage } from './pages/admin/ContentFlagsPage'
 import { StudentLayout } from './layouts/StudentLayout'
 import { CourseOverviewPage } from './pages/student/CourseOverviewPage'
 import { CataloguePage } from './pages/student/CataloguePage'
@@ -62,6 +66,8 @@ function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/reactivate-account" element={<DormantReactivatePage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
@@ -76,9 +82,11 @@ function App() {
           <Route path="subjects" element={<SubjectsPage />} />
           <Route path="courses" element={<CoursesPage />} />
           <Route path="courses/:courseId" element={<CourseDetailPage />} />
+          <Route path="content-flags" element={<ContentFlagsPage />} />
           <Route path="teachers" element={<TeachersPage />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="users/:userId" element={<UserDetailPage />} />
+          <Route path="privacy-requests" element={<PrivacyRequestsPage />} />
           <Route path="finance" element={<FinancePage />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="ops" element={<OpsPage />} />

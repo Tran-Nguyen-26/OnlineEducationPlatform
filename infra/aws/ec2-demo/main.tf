@@ -30,6 +30,14 @@ resource "random_password" "db" {
   length  = 28
   special = false
 }
+resource "random_password" "ai_db" {
+  length  = 28
+  special = false
+}
+resource "random_password" "ai_jwt" {
+  length  = 40
+  special = false
+}
 resource "random_password" "redis" {
   length  = 28
   special = false
@@ -317,18 +325,23 @@ resource "aws_instance" "app" {
 
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    repo_url        = var.repo_url
-    repo_branch     = var.repo_branch
-    region          = var.region
-    bucket          = aws_s3_bucket.content.bucket
-    public_origin   = "https://${aws_cloudfront_distribution.site.domain_name}"
-    s3_origin       = "https://${aws_s3_bucket.content.bucket}.s3.${var.region}.amazonaws.com"
-    db_password     = random_password.db.result
-    redis_password  = random_password.redis.result
-    rabbit_password = random_password.rabbit.result
-    admin_password  = "Adm1n-${random_password.admin.result}"
-    core_profiles   = var.seed_demo_data ? "prod,demo" : "prod"
-    demo_password   = "Demo-${random_password.demo.result}"
+    repo_url            = var.repo_url
+    repo_branch         = var.repo_branch
+    region              = var.region
+    bucket              = aws_s3_bucket.content.bucket
+    public_origin       = "https://${aws_cloudfront_distribution.site.domain_name}"
+    s3_origin           = "https://${aws_s3_bucket.content.bucket}.s3.${var.region}.amazonaws.com"
+    db_password         = random_password.db.result
+    ai_db_password      = random_password.ai_db.result
+    ai_jwt_secret       = random_password.ai_jwt.result
+    redis_password      = random_password.redis.result
+    rabbit_password     = random_password.rabbit.result
+    admin_password      = "Adm1n-${random_password.admin.result}"
+    core_profiles       = var.seed_demo_data ? "prod,demo" : "prod"
+    demo_password       = "Demo-${random_password.demo.result}"
+    cdn_base_url        = "https://${aws_cloudfront_distribution.site.domain_name}"
+    cdn_key_pair_id     = aws_cloudfront_public_key.media.id
+    cdn_private_key_b64 = base64encode(tls_private_key.cdn.private_key_pem_pkcs8)
   })
 
   tags = { Name = "oep-${var.environment}" }

@@ -43,4 +43,10 @@ public class SubmissionFile extends BaseEntity {
 
     @Column(name = "uploaded_at", nullable = false)
     private Instant uploadedAt = Instant.now();
+
+    @Column(name = "extracted_word_count", nullable = true)
+    private Integer extractedWordCount;
+
+    @Column(name = "extracted_char_count", nullable = true)
+    private Integer extractedCharCount;
 }

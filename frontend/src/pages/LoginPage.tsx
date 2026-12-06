@@ -2,9 +2,10 @@ import { AuthShell } from '../components/AuthShell'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import { getApiErrorMessage } from '../lib/apiClient'
+import { getApiErrorCode, getApiErrorMessage } from '../lib/apiClient'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
+import { Modal } from '../components/ui/Modal'
 
 function homeFor(role: string) {
   if (role === 'ADMIN') return '/admin'
@@ -19,25 +20,39 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [errorCode, setErrorCode] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [handoverOpen, setHandoverOpen] = useState(false)
 
   if (user) {
     const redirectTo = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? homeFor(user.role)
     return <Navigate to={redirectTo} replace />
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault()
+  async function doLogin(confirmHandover: boolean) {
     setSubmitting(true)
     setError(null)
+    setErrorCode(null)
     try {
-      const me = await login(email, password)
+      const me = await login(email, password, confirmHandover)
+      setHandoverOpen(false)
       navigate(me.mustChangePassword ? '/change-password' : homeFor(me.role), { replace: true })
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      const code = getApiErrorCode(err)
+      setErrorCode(code)
+      if (code === 'EXAM_LOCKED_OTHER_DEVICE') {
+        setHandoverOpen(true)
+      } else {
+        setError(getApiErrorMessage(err))
+      }
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    void doLogin(false)
   }
 
   return (
@@ -63,7 +78,21 @@ export function LoginPage() {
           className="mb-4"
         />
 
-        {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+        {error && (
+          <div className="mb-4 text-sm text-red-600">
+            <p>{error}</p>
+            {errorCode === 'EMAIL_NOT_VERIFIED' && (
+              <Link to={`/verify-email?email=${encodeURIComponent(email.trim())}`} className="mt-1 inline-block font-medium text-indigo-600 hover:underline">
+                Đi tới trang xác thực OTP →
+              </Link>
+            )}
+            {errorCode === 'ACCOUNT_DORMANT' && (
+              <Link to={`/reactivate-account?email=${encodeURIComponent(email.trim())}`} className="mt-1 inline-block font-medium text-indigo-600 hover:underline">
+                Kích hoạt lại tài khoản qua OTP →
+              </Link>
+            )}
+          </div>
+        )}
 
         <Button type="submit" disabled={submitting} className="w-full">
           {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
@@ -76,6 +105,21 @@ export function LoginPage() {
           </Link>
         </p>
       </form>
+
+      <Modal title="Đang làm bài thi trên thiết bị khác" open={handoverOpen} onClose={() => setHandoverOpen(false)}>
+        <p className="mb-4 text-sm text-slate-600">
+          Tài khoản của bạn hiện đang có phiên làm bài kiểm tra giới hạn thời gian trên một thiết bị khác.
+          Nếu tiếp tục trên thiết bị này, phiên trên thiết bị cũ sẽ bị hủy và thao tác bàn giao sẽ được ghi nhật ký hệ thống.
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={() => setHandoverOpen(false)}>
+            Hủy bỏ
+          </Button>
+          <Button type="button" disabled={submitting} onClick={() => void doLogin(true)}>
+            {submitting ? 'Đang chuyển phiên...' : 'Hủy phiên cũ & tiếp tục'}
+          </Button>
+        </div>
+      </Modal>
     </AuthShell>
   )
 }

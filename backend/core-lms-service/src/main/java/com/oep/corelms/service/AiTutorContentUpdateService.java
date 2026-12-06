@@ -39,6 +39,9 @@ public class AiTutorContentUpdateService {
     private final TransactionTemplate tx;
     private final RestClient client;
 
+    @Autowired(required = false)
+    private AdminLearningOutcomeService learningOutcomeService;
+
     @Autowired
     public AiTutorContentUpdateService(LessonContentRepository contents,
                                        AdminLessonContentService contentService,
@@ -94,6 +97,10 @@ public class AiTutorContentUpdateService {
                 return new Prepared(null, LessonContentResponse.from(content));
             }
             validateText(content, request);
+            if (learningOutcomeService != null && request.learningOutcomeId() != null) {
+                learningOutcomeService.resolveForCourse(
+                        content.getLesson().getModule().getCourse().getId(), request.learningOutcomeId());
+            }
             if (!pending) {
                 content.setUploadStatus(UploadStatus.INVALIDATING);
                 contents.saveAndFlush(content);
@@ -130,6 +137,10 @@ public class AiTutorContentUpdateService {
             }
             content.setTitle(request.title());
             content.setPosition(request.position());
+            if (learningOutcomeService != null) {
+                content.setLearningOutcome(learningOutcomeService.resolveForCourse(
+                        scope.courseId(), request.learningOutcomeId()));
+            }
             if (content.getContentType() == ContentType.TEXT) content.setTextContent(request.textContent());
             if (content.getContentType() == ContentType.LINK) content.setExternalUrl(request.externalUrl());
             content.setUploadStatus(UploadStatus.AVAILABLE);

@@ -11,6 +11,7 @@ public record AdminUserResponse(
         String email,
         UserRole role,
         AccountStatus accountStatus,
+        boolean isRootAdmin,
         String fullName,
         Instant createdAt) {
 }

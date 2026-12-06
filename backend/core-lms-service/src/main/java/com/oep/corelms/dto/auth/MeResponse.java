@@ -8,5 +8,6 @@ public record MeResponse(
         String role,
         String fullName,
         boolean mustChangePassword,
-        String accountStatus) {
+        String accountStatus,
+        boolean isRootAdmin) {
 }

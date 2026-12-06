@@ -1,6 +1,8 @@
 package com.oep.assessment.controller;
 
+import com.oep.assessment.dto.ClaimSubmissionResponse;
 import com.oep.assessment.dto.GradeSubmissionRequest;
+import com.oep.assessment.dto.LockTokenRequest;
 import com.oep.assessment.dto.SubmissionForGradingResponse;
 import com.oep.assessment.dto.TeacherAssignmentResponse;
 import com.oep.assessment.service.TeacherGradingService;
@@ -32,6 +34,26 @@ public class TeacherGradingController {
     @GetMapping("/api/assignments/{assignmentId}/submissions")
     public List<SubmissionForGradingResponse> list(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID assignmentId) {
         return gradingService.listSubmissions(assignmentId, UUID.fromString(jwt.getSubject()));
+    }
+
+    @PostMapping("/api/submissions/{submissionId}/claim")
+    @PreAuthorize("hasRole('INSTRUCTOR')")
+    public ClaimSubmissionResponse claim(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID submissionId) {
+        return gradingService.claim(submissionId, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("role"));
+    }
+
+    @PostMapping("/api/submissions/{submissionId}/claim/heartbeat")
+    @PreAuthorize("hasRole('INSTRUCTOR')")
+    public ClaimSubmissionResponse heartbeat(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID submissionId,
+                                             @Valid @RequestBody LockTokenRequest request) {
+        return gradingService.heartbeat(submissionId, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("role"), request);
+    }
+
+    @PostMapping("/api/submissions/{submissionId}/claim/release")
+    @PreAuthorize("hasRole('INSTRUCTOR')")
+    public SubmissionForGradingResponse release(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID submissionId,
+                                                @RequestBody(required = false) LockTokenRequest request) {
+        return gradingService.release(submissionId, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("role"), request);
     }
 
     @PostMapping("/api/submissions/{submissionId}/grade")

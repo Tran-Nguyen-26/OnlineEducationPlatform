@@ -3,21 +3,26 @@ package com.oep.corelms.service;
 import com.oep.corelms.dto.admin.CreateQuizRequest;
 import com.oep.corelms.dto.admin.QuizResponse;
 import com.oep.corelms.dto.admin.UpdateQuizRequest;
+import com.oep.corelms.repository.CourseModuleRepository;
 import com.oep.corelms.repository.CourseRepository;
 import com.oep.corelms.repository.LessonRepository;
 import com.oep.corelms.repository.QuizQuestionRepository;
 import com.oep.corelms.repository.QuizRepository;
 import com.oep.corelms.repository.UserRepository;
 import com.oep.coremodel.entity.course.Course;
+import com.oep.coremodel.entity.course.CourseModule;
 import com.oep.coremodel.entity.course.Lesson;
 import com.oep.coremodel.entity.quiz.Quiz;
+import com.oep.coremodel.enums.QuizGradingPolicy;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
-import com.oep.coremodel.enums.QuizType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,6 +31,7 @@ import java.util.UUID;
 public class AdminQuizService {
 
     private final CourseRepository courses;
+    private final CourseModuleRepository modules;
     private final LessonRepository lessons;
     private final QuizRepository quizzes;
     private final QuizQuestionRepository quizQuestions;
@@ -40,10 +46,13 @@ public class AdminQuizService {
         quiz.setCourse(course);
         quiz.setQuizType(request.quizType() == null ? QuizType.LEGACY : request.quizType());
         quiz.setLesson(resolveLesson(courseId, request.lessonId()));
+        quiz.setModule(resolveModule(courseId, request.moduleId()));
         quiz.setCreatedBy(users.getReferenceById(adminId));
         applyFields(quiz, request.title(), request.description(), request.timeLimitSeconds(), request.deadline(),
                 request.maxAttempts(), request.gradingPolicy(), request.randomizeQuestions(), request.randomizeAnswers(),
-                request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount());
+                request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount(),
+                request.quizType() != null ? request.quizType() : QuizType.POST_TEST,
+                request.weightPercent(), request.startTime(), request.endTime());
         enforceAttemptPolicy(quiz, request.maxAttempts());
 
         return QuizResponse.from(quizzes.saveAndFlush(quiz), 0);
@@ -69,10 +78,14 @@ public class AdminQuizService {
         if (request.version() != null && !request.version().equals(quiz.getVersion())) {
             throw new BusinessException(ErrorCode.STALE_VERSION, "Quiz đã được người khác cập nhật. Hãy tải lại trang rồi sửa lại.");
         }
-        quiz.setLesson(resolveLesson(quiz.getCourse().getId(), request.lessonId()));
+        UUID courseId = quiz.getCourse().getId();
+        quiz.setLesson(resolveLesson(courseId, request.lessonId()));
+        quiz.setModule(resolveModule(courseId, request.moduleId()));
         applyFields(quiz, request.title(), request.description(), request.timeLimitSeconds(), request.deadline(),
                 request.maxAttempts(), request.gradingPolicy(), request.randomizeQuestions(), request.randomizeAnswers(),
-                request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount());
+                request.showScore(), request.showCorrectAnswers(), request.randomQuestionCount(),
+                request.quizType() != null ? request.quizType() : quiz.getQuizType(),
+                request.weightPercent(), request.startTime(), request.endTime());
         enforceAttemptPolicy(quiz, request.maxAttempts());
 
         int questionCount = quizQuestions.findByQuiz_IdOrderByPositionAsc(quizId).size();
@@ -111,6 +124,16 @@ public class AdminQuizService {
         return lesson;
     }
 
+    private CourseModule resolveModule(UUID courseId, UUID moduleId) {
+        if (moduleId == null) return null;
+        CourseModule module = modules.findById(moduleId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Module not found"));
+        if (!module.getCourse().getId().equals(courseId)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Module does not belong to this course");
+        }
+        return module;
+    }
+
     private static void enforceAttemptPolicy(Quiz quiz, Integer requestedMaxAttempts) {
         if (quiz.getQuizType() == QuizType.PRE_TEST || quiz.getQuizType() == QuizType.MASS_EXAM) {
             if (requestedMaxAttempts != null && requestedMaxAttempts != 1) {
@@ -122,19 +145,33 @@ public class AdminQuizService {
     }
 
     private void applyFields(Quiz quiz, String title, String description, Integer timeLimitSeconds,
-                              java.time.Instant deadline, Integer maxAttempts,
-                              com.oep.coremodel.enums.QuizGradingPolicy gradingPolicy, Boolean randomizeQuestions,
-                              Boolean randomizeAnswers, Boolean showScore, Boolean showCorrectAnswers, Integer randomQuestionCount) {
+                             Instant deadline, Integer maxAttempts,
+                             QuizGradingPolicy gradingPolicy, Boolean randomizeQuestions,
+                             Boolean randomizeAnswers, Boolean showScore, Boolean showCorrectAnswers,
+                             Integer randomQuestionCount, QuizType quizType,
+                             BigDecimal weightPercent, Instant startTime, Instant endTime) {
+        if (startTime != null && endTime != null && !startTime.isBefore(endTime)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "startTime must be before endTime");
+        }
         quiz.setTitle(title);
         quiz.setDescription(description);
         quiz.setTimeLimitSeconds(timeLimitSeconds);
         quiz.setDeadline(deadline);
-        if (maxAttempts != null) quiz.setMaxAttempts(maxAttempts);
+        quiz.setStartTime(startTime);
+        quiz.setEndTime(endTime);
         if (gradingPolicy != null) quiz.setGradingPolicy(gradingPolicy);
         if (randomizeQuestions != null) quiz.setRandomizeQuestions(randomizeQuestions);
         if (randomizeAnswers != null) quiz.setRandomizeAnswers(randomizeAnswers);
         if (showScore != null) quiz.setShowScore(showScore);
         if (showCorrectAnswers != null) quiz.setShowCorrectAnswers(showCorrectAnswers);
         quiz.setRandomQuestionCount(randomQuestionCount);
+        if (quizType != null) quiz.setQuizType(quizType);
+        QuizType effectiveType = quiz.getQuizType();
+        if (effectiveType == QuizType.PRE_TEST || effectiveType == QuizType.MASS_EXAM) {
+            quiz.setMaxAttempts(1);
+        } else if (maxAttempts != null) {
+            quiz.setMaxAttempts(maxAttempts);
+        }
+        quiz.setWeightPercent(weightPercent);
     }
 }

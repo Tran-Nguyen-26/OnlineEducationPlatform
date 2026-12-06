@@ -1,10 +1,11 @@
 package com.oep.assessment.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.oep.assessment.dto.AppealDtos;
 import com.oep.assessment.repository.AssignmentGradeRepository;
 import com.oep.assessment.repository.AssignmentSubmissionRepository;
 import com.oep.assessment.repository.CourseInstructorRepository;
-import com.oep.assessment.repository.CourseRepository;
 import com.oep.assessment.repository.EnrollmentRepository;
 import com.oep.assessment.repository.GradeAppealRepository;
 import com.oep.assessment.repository.QuizAnswerRepository;
@@ -25,19 +26,27 @@ import com.oep.coremodel.entity.quiz.Quiz;
 import com.oep.coremodel.entity.quiz.QuizAttempt;
 import com.oep.coremodel.entity.quiz.QuizQuestion;
 import com.oep.coremodel.entity.quiz.QuizResult;
+import com.oep.coremodel.enums.AccountStatus;
 import com.oep.coremodel.enums.AssignmentStatus;
 import com.oep.coremodel.enums.EnrollmentStatus;
 import com.oep.coremodel.enums.QuizAttemptStatus;
+import com.oep.coremodel.enums.UserRole;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Grade appeals (phúc khảo): a student contests a graded assignment or a quiz attempt; staff accept (optionally re-scoring) or reject. */
 @Service
@@ -46,6 +55,8 @@ public class AppealService {
 
     private static final String SUBMISSION = "ASSIGNMENT_SUBMISSION";
     private static final String ATTEMPT = "QUIZ_ATTEMPT";
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final BigDecimal HIGH_DELTA_THRESHOLD = BigDecimal.valueOf(15);
     /** BRD: an appeal must be filed within 7 days of the grade being published, once per item. */
     private static final java.time.Duration APPEAL_WINDOW = java.time.Duration.ofDays(7);
 
@@ -58,11 +69,14 @@ public class AppealService {
     private final QuizAnswerRepository quizAnswers;
     private final QuizResultRepository quizResults;
     private final QuizQuestionRepository quizQuestions;
-    private final CourseRepository courses;
     private final CourseInstructorRepository courseInstructors;
     private final UserRepository users;
     private final UserProfileRepository userProfiles;
     private final NotificationPublisher notifications;
+    private final ObjectMapper objectMapper;
+
+    @PersistenceContext
+    private EntityManager em;
 
     @Transactional
     public AppealDtos.AppealResponse create(UUID studentId, AppealDtos.CreateRequest req) {
@@ -115,31 +129,58 @@ public class AppealService {
 
         String realName = nameOf(enrollment.getStudent());
         String who = blind ? "Học viên ẩn danh #" + saved.getId().toString().substring(0, 4).toUpperCase() : realName;
-        for (CourseInstructor ci : courseInstructors.findByCourse_Id(ap.getCourseId())) {
-            notifications.send(ci.getInstructor().getId(), "APPEAL_CREATED", "Yêu cầu phúc khảo mới — " + enrollment.getCourse().getTitle(),
-                    who + " đề nghị xem lại điểm \"" + title + "\"", "appeal-new:" + saved.getId() + ":" + ci.getInstructor().getId(),
+        UUID subjectId = enrollment.getCourse().getSubject().getId();
+        UUID firstGrader = originalGraderOf(saved);
+
+        List<User> recipients = courseInstructors.findByCourse_Subject_Id(subjectId).stream()
+                .map(CourseInstructor::getInstructor)
+                .filter(u -> !u.getId().equals(firstGrader))
+                .filter(u -> u.getAccountStatus() == AccountStatus.ACTIVE)
+                .collect(Collectors.toMap(User::getId, u -> u, (x, y) -> x, LinkedHashMap::new))
+                .values().stream().toList();
+        if (recipients.isEmpty()) {
+            recipients = users.findByRole(UserRole.ADMIN).stream()
+                    .filter(u -> u.isRootAdmin() && u.getAccountStatus() == AccountStatus.ACTIVE)
+                    .toList();
+        }
+        for (User recipient : recipients) {
+            notifications.send(recipient.getId(), "APPEAL_CREATED",
+                    "Yêu cầu phúc khảo mới — " + enrollment.getCourse().getTitle(),
+                    who + " đề nghị xem lại điểm \"" + title + "\"",
+                    "appeal-new:" + saved.getId() + ":" + recipient.getId(),
                     ap.getCourseId());
         }
         audit.record(studentId, "APPEAL_CREATE", "APPEAL", saved.getId(), null);
-        return toResponse(saved, "STUDENT");
+        return toResponse(saved, "STUDENT", false, null, false);
     }
 
     @Transactional(readOnly = true)
     public List<AppealDtos.AppealResponse> mine(UUID studentId) {
         return appeals.findByEnrollment_Student_IdOrderByCreatedAtDesc(studentId).stream()
-                .map(a -> toResponse(a, "STUDENT")).toList();
+                .map(a -> toStudentOrHistoryResponse(a, "STUDENT", false))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<AppealDtos.AppealResponse> forStaff(UUID userId, String role) {
         if ("ADMIN".equals(role)) {
-            return appeals.findAllByOrderByCreatedAtDesc().stream().map(a -> toResponse(a, role)).toList();
+            User actor = users.findById(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+            boolean isRootAdmin = actor.isRootAdmin();
+            return appeals.findAllByOrderByCreatedAtDesc().stream()
+                    .map(a -> toStaffResponse(a, role, userId, isRootAdmin))
+                    .toList();
         }
-        List<UUID> courseIds = courseInstructors.findByInstructor_Id(userId).stream().map(ci -> ci.getCourse().getId()).toList();
-        if (courseIds.isEmpty()) {
+        List<UUID> subjectIds = courseInstructors.findByInstructor_Id(userId).stream()
+                .map(ci -> ci.getCourse().getSubject().getId())
+                .distinct()
+                .toList();
+        if (subjectIds.isEmpty()) {
             return List.of();
         }
-        return appeals.findByCourseIdInOrderByCreatedAtDesc(courseIds).stream().map(a -> toResponse(a, role)).toList();
+        return appeals.findBySubjectIdsOrderByCreatedAtDesc(subjectIds).stream()
+                .map(a -> toStaffResponse(a, role, userId, false))
+                .toList();
     }
 
     @Transactional
@@ -162,10 +203,15 @@ public class AppealService {
                         : "Bạn là giảng viên duy nhất của môn học này và là người chấm lần đầu — chỉ Quản trị viên mới được xử lý fallback");
             }
         } else if ("ADMIN".equals(role)) {
+            User actor = users.findById(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+            if (!actor.isRootAdmin()) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ Root Admin mới được xử lý phúc khảo ngoại lệ cuối cùng");
+            }
             allowed = !otherInstructorExists;
             adminFallback = allowed;
             if (!allowed) {
-                throw new BusinessException(ErrorCode.FORBIDDEN, "Môn học vẫn còn giảng viên độc lập khác — Admin không được xử lý phúc khảo");
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Môn học vẫn còn giảng viên độc lập khác — Root Admin không được xử lý phúc khảo");
             }
         } else {
             allowed = false;
@@ -192,22 +238,28 @@ public class AppealService {
         ap.setResolvedAt(Instant.now());
         appeals.save(ap);
 
-        var auditMeta = new java.util.LinkedHashMap<String, Object>();
+        var auditMeta = new LinkedHashMap<String, Object>();
         auditMeta.put("role", role);
         auditMeta.put("accepted", req.accepted());
         auditMeta.put("adminFallback", adminFallback);
+        if (adminFallback) {
+            auditMeta.put("severity", "HIGH");
+            auditMeta.put("rootAdminFallback", true);
+        }
         if (change != null) {
             auditMeta.put("oldScore", String.valueOf(change.oldScore()));
             auditMeta.put("newScore", String.valueOf(change.newScore()));
-            auditMeta.put("deltaPercent", String.valueOf(change.deltaPercent()));
+            auditMeta.put("deltaPercent", change.deltaPercent().toPlainString());
+            auditMeta.put("highDeltaAlert", change.highDelta());
         }
         audit.record(userId, adminFallback ? "APPEAL_RESOLVE_ADMIN_FALLBACK" : "APPEAL_RESOLVE", "APPEAL", ap.getId(), auditMeta);
 
-        if (change != null && change.deltaPercent() > 15.0) {
-            for (User admin : users.findByRole(com.oep.coremodel.enums.UserRole.ADMIN)) {
+        if (change != null && change.highDelta()) {
+            for (User admin : users.findByRole(UserRole.ADMIN)) {
                 notifications.send(admin.getId(), "APPEAL_HIGH_DELTA",
                         "Cảnh báo chênh lệch điểm phúc khảo > 15%",
-                        "Phúc khảo \"" + ap.getTargetTitle() + "\" thay đổi " + String.format("%.1f%%", change.deltaPercent())
+                        "Phúc khảo \"" + ap.getTargetTitle() + "\" thay đổi "
+                                + change.deltaPercent().setScale(1, RoundingMode.HALF_UP) + "%"
                                 + " (" + change.oldScore() + " → " + change.newScore() + ")",
                         "appeal-delta:" + ap.getId() + ":" + admin.getId(), ap.getCourseId());
             }
@@ -217,10 +269,15 @@ public class AppealService {
         notifications.send(ap.getEnrollment().getStudent().getId(), "APPEAL_RESOLVED", "Kết quả phúc khảo — " + ap.getTargetTitle(),
                 (req.accepted() ? "Được chấp nhận" : "Không được chấp nhận") + scoreNote + ". Phản hồi: " + ap.getResponse(),
                 "appeal-resolved:" + ap.getId(), ap.getCourseId());
-        return toResponse(ap, role);
+        return toResponse(
+                ap,
+                role,
+                false,
+                change != null ? change.deltaPercent() : null,
+                change != null && change.highDelta());
     }
 
-    private record ScoreChange(BigDecimal oldScore, BigDecimal newScore, double deltaPercent, String note) {}
+    private record ScoreChange(BigDecimal oldScore, BigDecimal newScore, BigDecimal deltaPercent, boolean highDelta, String note) {}
 
     private void requireWithinWindow(Instant publishedAt) {
         if (publishedAt != null && Instant.now().isAfter(publishedAt.plus(APPEAL_WINDOW))) {
@@ -237,7 +294,7 @@ public class AppealService {
         if (adjustedBy != null) return adjustedBy;
         return quizAnswers.findByAttempt_Id(ap.getTargetId()).stream()
                 .map(com.oep.coremodel.entity.quiz.QuizAnswer::getGradedBy)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(User::getId)
                 .findFirst()
                 .orElse(null);
@@ -262,11 +319,7 @@ public class AppealService {
                 s.setStatus(AssignmentStatus.GRADED);
                 submissions.save(s);
             }
-            double delta = a.getMaxScore().signum() > 0
-                    ? newScore.subtract(oldScore).abs().doubleValue() * 100.0 / a.getMaxScore().doubleValue()
-                    : 0.0;
-            String note = " — điểm mới " + newScore.stripTrailingZeros().toPlainString() + "/" + a.getMaxScore().stripTrailingZeros().toPlainString();
-            return new ScoreChange(oldScore, newScore, delta, note);
+            return buildScoreChange(oldScore, newScore, a.getMaxScore());
         }
         QuizAttempt at = attempts.findById(ap.getTargetId()).orElseThrow();
         Quiz quiz = at.getQuiz();
@@ -281,22 +334,109 @@ public class AppealService {
         r.setAdjustedBy(users.getReferenceById(userId));
         r.setAdjustmentReason("Phúc khảo");
         quizResults.save(r);
-        double delta = max.signum() > 0
-                ? newScore.subtract(oldScore).abs().doubleValue() * 100.0 / max.doubleValue()
-                : 0.0;
-        String note = " — điểm mới " + newScore.stripTrailingZeros().toPlainString() + "/" + max.stripTrailingZeros().toPlainString();
-        return new ScoreChange(oldScore, newScore, delta, note);
+        return buildScoreChange(oldScore, newScore, max);
     }
 
-    private AppealDtos.AppealResponse toResponse(GradeAppeal a, String viewerRole) {
+    private static ScoreChange buildScoreChange(BigDecimal oldScore, BigDecimal newScore, BigDecimal max) {
+        BigDecimal diff = newScore.subtract(oldScore).abs();
+        boolean highDelta = max != null && max.signum() > 0
+                && diff.multiply(HUNDRED).compareTo(max.multiply(HIGH_DELTA_THRESHOLD)) > 0;
+        BigDecimal deltaPercent = (max != null && max.signum() > 0)
+                ? diff.multiply(HUNDRED).divide(max, 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        String maxLabel = max == null ? "0" : max.stripTrailingZeros().toPlainString();
+        String note = " — điểm mới " + newScore.stripTrailingZeros().toPlainString() + "/" + maxLabel;
+        return new ScoreChange(oldScore, newScore, deltaPercent, highDelta, note);
+    }
+
+    private AppealDtos.AppealResponse toStaffResponse(GradeAppeal a, String viewerRole, UUID userId, boolean isRootAdmin) {
+        boolean canResolve = false;
+        if ("OPEN".equals(a.getStatus())) {
+            UUID firstGrader = originalGraderOf(a);
+            if ("ADMIN".equals(viewerRole)) {
+                UUID subjectId = a.getEnrollment().getCourse().getSubject().getId();
+                boolean otherInstructorExists = courseInstructors.findByCourse_Subject_Id(subjectId).stream()
+                        .anyMatch(ci -> !ci.getInstructor().getId().equals(firstGrader));
+                canResolve = isRootAdmin && !otherInstructorExists;
+            } else if ("INSTRUCTOR".equals(viewerRole)) {
+                canResolve = !Objects.equals(firstGrader, userId);
+            }
+        }
+        return toStudentOrHistoryResponse(a, viewerRole, canResolve);
+    }
+
+    private AppealDtos.AppealResponse toStudentOrHistoryResponse(GradeAppeal a, String viewerRole, boolean canResolve) {
+        BigDecimal deltaPercent = null;
+        boolean highDeltaAlert = false;
+        if ("ACCEPTED".equals(a.getStatus())) {
+            DeltaSnapshot snapshot = readDeltaFromAudit(a.getId());
+            if (snapshot != null) {
+                deltaPercent = snapshot.deltaPercent();
+                highDeltaAlert = snapshot.highDeltaAlert();
+            }
+        }
+        return toResponse(a, viewerRole, canResolve, deltaPercent, highDeltaAlert);
+    }
+
+    private record DeltaSnapshot(BigDecimal deltaPercent, boolean highDeltaAlert) {}
+
+    private DeltaSnapshot readDeltaFromAudit(UUID appealId) {
+        List<String> metas = em.createQuery(
+                        "select al.metadata from AuditLog al "
+                                + "where al.targetType = 'APPEAL' and al.targetId = :id "
+                                + "and al.action in ('APPEAL_RESOLVE', 'APPEAL_RESOLVE_ADMIN_FALLBACK') "
+                                + "order by al.createdAt desc",
+                        String.class)
+                .setParameter("id", appealId)
+                .setMaxResults(1)
+                .getResultList();
+        if (metas.isEmpty() || metas.getFirst() == null) {
+            return null;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(metas.getFirst());
+            if (!node.hasNonNull("deltaPercent")) {
+                return null;
+            }
+            BigDecimal delta = new BigDecimal(node.get("deltaPercent").asText());
+            boolean highDelta = node.has("highDeltaAlert")
+                    ? node.get("highDeltaAlert").asBoolean()
+                    : delta.compareTo(HIGH_DELTA_THRESHOLD) > 0;
+            return new DeltaSnapshot(delta, highDelta);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private AppealDtos.AppealResponse toResponse(
+            GradeAppeal a,
+            String viewerRole,
+            boolean canResolve,
+            BigDecimal deltaPercent,
+            boolean highDeltaAlert) {
         User st = a.getEnrollment().getStudent();
         boolean blind = SUBMISSION.equals(a.getTargetType())
                 ? submissions.findById(a.getTargetId()).map(s -> s.getAssignment().isBlindGrading()).orElse(true)
                 : true;
         var masked = BlindGradingHelper.mask(blind, viewerRole, a.getId(), nameOf(st), st.getEmail());
-        return new AppealDtos.AppealResponse(a.getId(), a.getTargetType(), a.getTargetId(), a.getTargetTitle(), a.getCourseId(),
-                a.getEnrollment().getCourse().getTitle(), masked.displayName(), masked.email(), a.getReason(), a.getStatus(), a.getResponse(),
-                a.getCreatedAt(), a.getResolvedAt(), masked.anonymous());
+        return new AppealDtos.AppealResponse(
+                a.getId(),
+                a.getTargetType(),
+                a.getTargetId(),
+                a.getTargetTitle(),
+                a.getCourseId(),
+                a.getEnrollment().getCourse().getTitle(),
+                masked.displayName(),
+                masked.email(),
+                a.getReason(),
+                a.getStatus(),
+                a.getResponse(),
+                a.getCreatedAt(),
+                a.getResolvedAt(),
+                masked.anonymous(),
+                deltaPercent,
+                highDeltaAlert,
+                canResolve);
     }
 
     private String nameOf(User u) {

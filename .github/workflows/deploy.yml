@@ -51,10 +51,12 @@ jobs:
           done
           docker build -t "$REGISTRY/oep/frontend:$TAG" -t "$REGISTRY/oep/frontend:latest" --build-arg VITE_API_BASE_URL= frontend
           docker push --all-tags "$REGISTRY/oep/frontend"
+          docker build -t "$REGISTRY/oep/ai-tutor:$TAG" -t "$REGISTRY/oep/ai-tutor:latest" ai-tutor
+          docker push --all-tags "$REGISTRY/oep/ai-tutor"
       - name: Roll the ECS services and wait until they are stable
         run: |
           set -euo pipefail
-          services=(core-lms-service assessment-service worker-service api-gateway frontend)
+          services=(core-lms-service assessment-service worker-service api-gateway frontend ai-tutor-api ai-index-consumer ai-index-worker)
           for s in "${services[@]}"; do
             aws ecs update-service --cluster "$CLUSTER" --service "$s" --force-new-deployment >/dev/null
           done

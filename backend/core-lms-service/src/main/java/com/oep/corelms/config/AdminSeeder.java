@@ -54,6 +54,8 @@ public class AdminSeeder implements ApplicationRunner {
         admin.setEmail(normalizedEmail);
         admin.setRole(UserRole.ADMIN);
         admin.setAccountStatus(AccountStatus.ACTIVE);
+        admin.setRootAdmin(true);
+        admin.setEmailVerifiedAt(java.time.Instant.now());
         admin = users.save(admin);
 
         AuthIdentity identity = new AuthIdentity();

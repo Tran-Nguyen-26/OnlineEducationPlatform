@@ -106,4 +106,39 @@ class GatewayWave0HardeningTest {
         assertNotNull(ctypeB64);
         assertNotNull(bodyB64);
     }
+
+    @Test
+    void idempotencyFilterSkipsSseBufferingForStreamPathAndEventStreamAccept() {
+        ReactiveStringRedisTemplate redis = mock(ReactiveStringRedisTemplate.class);
+        ClientIpResolver resolver = new ClientIpResolver();
+        var filter = new IdempotencyFilter(redis, resolver);
+        var bf = new DefaultDataBufferFactory();
+
+        // 1. Path ending in /messages/stream bypasses IdempotencyFilter even with Idempotency-Key
+        var streamReq = MockServerHttpRequest.post("/api/courses/c1/ai/conversations/conv1/messages/stream")
+                .header("Idempotency-Key", "12345678-1234-4123-8123-123456789012")
+                .body("{\"message\":\"Hi\"}");
+        var streamEx = MockServerWebExchange.from(streamReq);
+        filter.filter(streamEx, ex -> ex.getResponse().writeAndFlushWith(Flux.just(
+                Flux.just(bf.wrap("event: delta\ndata: {\"t\":\"hi\"}\n\n".getBytes(StandardCharsets.UTF_8))),
+                Flux.just(bf.wrap("event: done\ndata: {}\n\n".getBytes(StandardCharsets.UTF_8)))))).block();
+
+        String streamBody = streamEx.getResponse().getBodyAsString().block(java.time.Duration.ofSeconds(2));
+        assertNotNull(streamBody);
+        assertTrue(streamBody.contains("event: delta"));
+        assertTrue(streamBody.contains("event: done"));
+
+        // 2. Accept: text/event-stream also bypasses IdempotencyFilter without touching Redis
+        var acceptReq = MockServerHttpRequest.post("/api/courses/c1/ai/custom")
+                .header("Idempotency-Key", "12345678-1234-4123-8123-123456789012")
+                .header(HttpHeaders.ACCEPT, "text/event-stream")
+                .body("{\"message\":\"Hi\"}");
+        var acceptEx = MockServerWebExchange.from(acceptReq);
+        filter.filter(acceptEx, ex -> ex.getResponse().writeWith(
+                Flux.just(bf.wrap("data: ok\n\n".getBytes(StandardCharsets.UTF_8))))).block();
+
+        String acceptBody = acceptEx.getResponse().getBodyAsString().block(java.time.Duration.ofSeconds(2));
+        assertEquals("data: ok\n\n", acceptBody);
+        verifyNoInteractions(redis);
+    }
 }

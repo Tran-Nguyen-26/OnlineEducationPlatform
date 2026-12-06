@@ -5,15 +5,19 @@ import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
@@ -79,6 +83,32 @@ public class StorageService {
     public StoredObjectInfo inspectObject(String objectKey) {
         var response = s3.headObject(HeadObjectRequest.builder().bucket(bucket).key(objectKey).build());
         return new StoredObjectInfo(response.contentLength(), response.contentType());
+    }
+
+    /** Downloads up to {@code maxBytes} of an S3 object into memory, failing if the stream exceeds the cap. */
+    public byte[] getObjectBytes(String objectKey, long maxBytes) {
+        if (maxBytes <= 0) {
+            throw new IllegalArgumentException("maxBytes must be positive");
+        }
+        try (ResponseInputStream<GetObjectResponse> in = s3.getObject(
+                GetObjectRequest.builder().bucket(bucket).key(objectKey).build())) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tệp vượt quá giới hạn dung lượng cho phép");
+                }
+                out.write(buffer, 0, read);
+            }
+            return out.toByteArray();
+        } catch (BusinessException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Không thể đọc nội dung tệp đã tải lên");
+        }
     }
 
     public void deleteObject(String objectKey) {

@@ -15,7 +15,22 @@ public final class AppealDtos {
 
     public record ResolveRequest(boolean accepted, String response, @DecimalMin("0.00") BigDecimal newScore) {}
 
-    public record AppealResponse(UUID id, String targetType, UUID targetId, String targetTitle, UUID courseId, String courseTitle,
-                                 String studentName, String studentEmail, String reason, String status, String response,
-                                 Instant createdAt, Instant resolvedAt, boolean anonymous) {}
+    public record AppealResponse(
+            UUID id,
+            String targetType,
+            UUID targetId,
+            String targetTitle,
+            UUID courseId,
+            String courseTitle,
+            String studentName,
+            String studentEmail,
+            String reason,
+            String status,
+            String response,
+            Instant createdAt,
+            Instant resolvedAt,
+            boolean anonymous,
+            BigDecimal deltaPercent,
+            boolean highDeltaAlert,
+            boolean canResolve) {}
 }

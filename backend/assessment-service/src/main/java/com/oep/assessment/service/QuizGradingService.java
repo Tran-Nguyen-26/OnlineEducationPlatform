@@ -68,7 +68,8 @@ public class QuizGradingService {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Chỉ câu tự luận mới được chấm thủ công tại đây");
         }
         QuizAttempt attempt = answer.getAttempt();
-        if (attempt.getStatus() == com.oep.coremodel.enums.QuizAttemptStatus.IN_PROGRESS) {
+        if (attempt.getStatus() == com.oep.coremodel.enums.QuizAttemptStatus.IN_PROGRESS
+                || attempt.getStatus() == com.oep.coremodel.enums.QuizAttemptStatus.QUEUED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Không thể chấm bài đang làm dở");
         }
         Quiz quiz = attempt.getQuiz();

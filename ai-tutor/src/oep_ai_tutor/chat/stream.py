@@ -92,7 +92,11 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                                        "Course materials are not indexed yet")
                 claim = claim_chat_request(
                     connection, identity, conversation_id, key,
-                    normalized_payload_hash(question, lesson_ids))
+                    normalized_payload_hash(
+                        question, lesson_ids,
+                        lesson_id=body.lesson_id,
+                        video_timestamp_seconds=body.video_timestamp_seconds,
+                    ))
                 if isinstance(claim, ChatReplay):
                     saved = replay_chat_request(
                         connection, identity, conversation_id, claim,
@@ -127,7 +131,9 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                     evidence = retrieve(
                         connection, store=store, embedding=embedding,
                         course_id=identity.course_id, lesson_ids=lesson_ids,
-                        space_key=space_key, query=query)
+                        space_key=space_key, query=query,
+                        preferred_lesson_id=body.lesson_id,
+                        video_timestamp_seconds=body.video_timestamp_seconds)
                     if not evidence or max(item.score for item in evidence) < MIN_COSINE_SIMILARITY:
                         client.remaining()
                         final = finish_chat_request(connection, identity, conversation_id,

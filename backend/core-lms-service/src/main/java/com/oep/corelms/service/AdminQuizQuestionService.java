@@ -41,6 +41,9 @@ public class AdminQuizQuestionService {
     private final com.oep.corelms.repository.QuestionBankRepository banks;
     private final com.oep.corelms.repository.QuizRepository quizRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AdminLearningOutcomeService learningOutcomeService;
+
     @Transactional
     public QuizQuestionResponse addQuestion(UUID quizId, UUID adminId, AddQuestionRequest request) {
         Quiz quiz = quizService.findOrThrow(quizId);
@@ -53,6 +56,10 @@ public class AdminQuizQuestionService {
         newQuestion.setQuestionType(request.questionType());
         newQuestion.setQuestionText(request.questionText());
         newQuestion.setKeywordAnswer(request.keywordAnswer());
+        if (learningOutcomeService != null && request.learningOutcomeId() != null) {
+            newQuestion.setLearningOutcome(learningOutcomeService.resolveForCourse(quiz.getCourse().getId(), request.learningOutcomeId()));
+        }
+        newQuestion.setBloomLevel(request.bloomLevel());
         newQuestion.setCreatedBy(users.getReferenceById(adminId));
         newQuestion.setQuestionBank(bankFor(quiz));
         Question question = questions.save(newQuestion);
@@ -111,8 +118,20 @@ public class AdminQuizQuestionService {
         }
         return banks.findFirstByCourse_IdOrderByCreatedAtAsc(courseId)
                 .map(b -> questions.findByQuestionBank_IdOrderByCreatedAtDesc(b.getId()).stream()
-                        .map(q -> new com.oep.corelms.dto.admin.BankQuestionResponse(q.getId(), q.getQuestionType(), q.getQuestionText(),
-                                q.getKeywordAnswer(), optionsOf(q.getId()), quizQuestions.countByQuestion_Id(q.getId()), q.getCreatedAt()))
+                        .map(q -> {
+                            var lo = q.getLearningOutcome();
+                            return new com.oep.corelms.dto.admin.BankQuestionResponse(
+                                    q.getId(),
+                                    q.getQuestionType(),
+                                    q.getQuestionText(),
+                                    q.getKeywordAnswer(),
+                                    optionsOf(q.getId()),
+                                    quizQuestions.countByQuestion_Id(q.getId()),
+                                    q.getCreatedAt(),
+                                    lo == null ? null : lo.getId(),
+                                    lo == null ? null : lo.getCode(),
+                                    q.getBloomLevel());
+                        })
                         .toList())
                 .orElse(List.of());
     }

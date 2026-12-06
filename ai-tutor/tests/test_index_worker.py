@@ -80,7 +80,7 @@ def worker_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8]
+        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
         yield dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:

@@ -32,6 +32,18 @@ public class User extends BaseEntity {
     @Column(name = "account_status", nullable = false, length = 40)
     private AccountStatus accountStatus = AccountStatus.ACTIVE;
 
+    @Column(name = "is_root_admin", nullable = false)
+    private boolean rootAdmin = false;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
+    @Column(name = "dormant_at")
+    private Instant dormantAt;
+
     /** When the user gave explicit consent to the processing of learning data at self-registration (null for admin-created accounts). */
     @jakarta.persistence.Column(name = "consent_at", nullable = true)
     private Instant consentAt;

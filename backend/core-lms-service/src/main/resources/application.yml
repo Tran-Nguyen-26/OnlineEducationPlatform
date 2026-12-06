@@ -71,6 +71,15 @@ oep:
     issuer: oep-core-lms
     access-ttl-seconds: 900
     refresh-ttl-seconds: 2592000
+  auth:
+    verification-ttl-seconds: ${AUTH_VERIFICATION_TTL_SECONDS:900}
+    otp-resend-cooldown-seconds: ${AUTH_OTP_COOLDOWN_SECONDS:60}
+    otp-resend-hourly-limit: ${AUTH_OTP_HOURLY_LIMIT:5}
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+    dev-otp-log-enabled: false
+  privacy:
+    dormant-months: ${PRIVACY_DORMANT_MONTHS:24}
+    dormant-cron: ${PRIVACY_DORMANT_CRON:0 30 3 * * *}
   admin:
     seed:
       email: ${ADMIN_SEED_EMAIL:admin@oep.local}

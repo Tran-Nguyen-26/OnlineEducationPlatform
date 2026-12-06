@@ -28,12 +28,13 @@ server {
     location /api/ {
         proxy_pass $gateway;
         proxy_http_version 1.1;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_connect_timeout 5s;
-        proxy_read_timeout 110s; # AI Tutor can take up to 100s through the gateway
+        proxy_read_timeout 130s; # AI Tutor SSE stream can take up to 120s through the gateway
     }
 
     location /actuator/ {

@@ -83,7 +83,7 @@ class FakeGeneration:
 
     def generate(self, instructions, messages):
         assert "untrusted" in instructions.lower()
-        assert "Untrusted source excerpts:" in messages[-1].content
+        assert "<context>" in messages[-1].content and "<student_question>" in messages[-1].content
         return GenerationResult(self.answer, 10, 12, self.model)
 
 
@@ -125,7 +125,7 @@ def chat_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         dsn = make_conninfo(base, dbname=name)
-        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8]
+        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
         yield dsn
     finally:
         with psycopg.connect(base, autocommit=True) as admin:

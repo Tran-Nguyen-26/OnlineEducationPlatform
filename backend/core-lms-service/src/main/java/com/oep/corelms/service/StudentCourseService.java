@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import com.oep.coremodel.entity.enrollment.Enrollment;
@@ -34,19 +35,35 @@ public class StudentCourseService {
     public List<StudentCourseResponse> listCatalog(UUID studentId) {
         List<Course> published = courses.findByLifecycleStatusOrderByCreatedAtDesc(CourseLifecycleStatus.PUBLISHED);
         // bulk-load what the per-course lookups used to fetch one by one (was ~7 queries per course)
-        Map<UUID, EnrollmentStatus> myStatus = new HashMap<>();
-        for (Enrollment e : enrollments.findByStudentIdOrderByEnrolledAtDesc(studentId)) myStatus.putIfAbsent(e.getCourse().getId(), e.getStatus());
+        Map<UUID, Enrollment> myEnrollment = new HashMap<>();
+        for (Enrollment e : enrollments.findByStudentIdOrderByEnrolledAtDesc(studentId)) {
+            myEnrollment.putIfAbsent(e.getCourse().getId(), e);
+        }
+        Instant now = Instant.now();
         Map<UUID, List<String>> instructors = instructorNamesFor(published.stream().map(Course::getId).toList());
         return published.stream()
-                .map(course -> StudentCourseResponse.from(course,
-                        myStatus.get(course.getId()) == EnrollmentStatus.ACTIVE,
-                        myStatus.get(course.getId()) == EnrollmentStatus.WAITLISTED,
-                        myStatus.get(course.getId()) == EnrollmentStatus.COMPLETED,
-                        coursePrerequisites.findByCourse_Id(course.getId()).stream()
-                                .map(p -> new StudentCourseResponse.Prerequisite(p.getPrerequisiteCourse().getId(), p.getPrerequisiteCourse().getTitle(),
-                                        myStatus.get(p.getPrerequisiteCourse().getId()) == EnrollmentStatus.COMPLETED))
-                                .toList(),
-                        instructors.getOrDefault(course.getId(), List.of())))
+                .map(course -> {
+                    Enrollment e = myEnrollment.get(course.getId());
+                    boolean archived = e != null && e.isEffectivelyArchived(now);
+                    boolean active = e != null && e.getStatus() == EnrollmentStatus.ACTIVE && !e.isAccessExpired(now);
+                    boolean waitlisted = e != null && e.getStatus() == EnrollmentStatus.WAITLISTED;
+                    boolean completed = e != null && e.getStatus() == EnrollmentStatus.COMPLETED;
+                    return StudentCourseResponse.from(course,
+                            active,
+                            waitlisted,
+                            completed,
+                            archived,
+                            coursePrerequisites.findByCourse_Id(course.getId()).stream()
+                                    .map(p -> {
+                                        Enrollment pre = myEnrollment.get(p.getPrerequisiteCourse().getId());
+                                        return new StudentCourseResponse.Prerequisite(
+                                                p.getPrerequisiteCourse().getId(),
+                                                p.getPrerequisiteCourse().getTitle(),
+                                                pre != null && pre.getStatus() == EnrollmentStatus.COMPLETED);
+                                    })
+                                    .toList(),
+                            instructors.getOrDefault(course.getId(), List.of()));
+                })
                 .toList();
     }
 
@@ -57,7 +74,14 @@ public class StudentCourseService {
         if (course.getLifecycleStatus() != CourseLifecycleStatus.PUBLISHED) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "Course not found");
         }
-        return StudentCourseResponse.from(course, isActivelyEnrolled(courseId, studentId), isWaitlisted(courseId, studentId), isCompleted(courseId, studentId), prerequisitesOf(courseId, studentId), instructorNames(courseId));
+        Instant now = Instant.now();
+        Enrollment e = enrollments.findByCourseIdAndStudentId(courseId, studentId).orElse(null);
+        boolean archived = e != null && e.isEffectivelyArchived(now);
+        boolean active = e != null && e.getStatus() == EnrollmentStatus.ACTIVE && !e.isAccessExpired(now);
+        boolean waitlisted = e != null && e.getStatus() == EnrollmentStatus.WAITLISTED;
+        boolean completed = e != null && e.getStatus() == EnrollmentStatus.COMPLETED;
+        return StudentCourseResponse.from(course, active, waitlisted, completed, archived,
+                prerequisitesOf(courseId, studentId), instructorNames(courseId));
     }
 
     /** A withdrawn/removed row still exists (unique per course+student) but must not read back as "enrolled". */

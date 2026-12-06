@@ -49,4 +49,10 @@ public class QuizAttempt extends BaseEntity {
 
     @Column(name = "idempotency_key", nullable = true, length = 255, unique = true)
     private String idempotencyKey;
+
+    @Column(name = "interaction_timestamp", nullable = true)
+    private Instant interactionTimestamp;
+
+    @Column(name = "queued_at", nullable = true)
+    private Instant queuedAt;
 }

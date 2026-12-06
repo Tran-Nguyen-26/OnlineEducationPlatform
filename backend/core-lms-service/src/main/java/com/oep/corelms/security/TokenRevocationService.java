@@ -21,11 +21,24 @@ import java.util.UUID;
 public class TokenRevocationService {
 
     public static final String KEY_PREFIX = "oep:revoked-after:";
+    public static final String JTI_KEY_PREFIX = "oep:revoked-jti:";
 
     private final StringRedisTemplate redis;
 
     @Value("${oep.jwt.access-ttl-seconds:900}")
     private long accessTtlSeconds;
+
+    /** Revokes a single session's access token by JTI immediately (used on 3-device eviction & remote sign-out). */
+    public void revokeJti(String jti) {
+        if (jti == null || jti.isBlank()) {
+            return;
+        }
+        try {
+            redis.opsForValue().set(JTI_KEY_PREFIX + jti, "1", Duration.ofSeconds(accessTtlSeconds + 120));
+        } catch (Exception e) {
+            log.warn("Could not publish JTI revocation {}: {}", jti, e.getMessage());
+        }
+    }
 
     /** Revokes tokens issued before now (a replacement token issued right after, in the same second, stays valid). */
     public void revokeAccessTokens(UUID userId) {

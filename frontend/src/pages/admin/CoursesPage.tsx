@@ -1,10 +1,10 @@
 import { Pager, usePaged } from '../../components/Pager'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { BookOpen, Plus } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
-import type { CourseResponse, SubjectResponse } from '../../types/api'
+import type { CourseResponse, LearningMode, SubjectResponse } from '../../types/api'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
@@ -14,6 +14,7 @@ import { AiTutorQuotaPanel } from './AiTutorQuotaPanel'
 
 export function CoursesPage() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const { data: courses, isLoading } = useQuery({
     queryKey: ['courses'],
     queryFn: () => apiClient.get<CourseResponse[]>('/api/admin/courses').then((r) => r.data),
@@ -33,6 +34,8 @@ export function CoursesPage() {
   const [description, setDescription] = useState('')
   const [capacity, setCapacity] = useState('')
   const [feeAmount, setFeeAmount] = useState('')
+  const [learningMode, setLearningMode] = useState<LearningMode>('SEQUENTIAL')
+  const [accessPeriodDays, setAccessPeriodDays] = useState('')
   const [startAt, setStartAt] = useState('')
   const [endAt, setEndAt] = useState('')
   const [quizWeight, setQuizWeight] = useState('50')
@@ -45,6 +48,8 @@ export function CoursesPage() {
     setDescription('')
     setCapacity('')
     setFeeAmount('')
+    setLearningMode('SEQUENTIAL')
+    setAccessPeriodDays('')
     setStartAt('')
     setEndAt('')
     setQuizWeight('50')
@@ -55,20 +60,25 @@ export function CoursesPage() {
 
   const createMutation = useMutation({
     mutationFn: () =>
-      apiClient.post('/api/admin/courses', {
+      apiClient.post<CourseResponse>('/api/admin/courses', {
         subjectId,
         title,
         description: description || null,
         capacity: capacity ? Number(capacity) : null,
         feeAmount: feeAmount ? Number(feeAmount) : null,
+        learningMode,
+        accessPeriodDays: accessPeriodDays ? Number(accessPeriodDays) : null,
         startAt: startAt ? new Date(startAt).toISOString() : null,
         endAt: endAt ? new Date(endAt).toISOString() : null,
         quizWeightPercent: Number(quizWeight),
         passingPercent: passing ? Number(passing) : null,
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      const created = res.data
+      queryClient.setQueryData(['courses', created.id], created)
       queryClient.invalidateQueries({ queryKey: ['courses'] })
       setOpen(false)
+      navigate(`/admin/courses/${created.id}?tab=content`)
     },
     onError: (err) => setError(getApiErrorMessage(err)),
   })
@@ -90,7 +100,7 @@ export function CoursesPage() {
       <AiTutorQuotaPanel />
 
       {!subjects?.length && (
-        <p className="mb-4 text-sm text-amber-600">Hãy tạo ít nhất một môn học trước khi tạo khóa học.</p>
+        <p className="mb-4 text-sm text-amber-600">Hãy tạo ít nhất một lĩnh vực trước khi tạo khóa học.</p>
       )}
 
       <div className="mb-4 flex flex-wrap gap-3">
@@ -114,12 +124,12 @@ export function CoursesPage() {
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="px-4 py-3 font-medium">Tên khóa học</th>
-              <th className="px-4 py-3 font-medium">Môn học</th>
+              <th className="px-4 py-3 font-medium">Lĩnh vực</th>
               <th className="px-4 py-3 font-medium">Trạng thái</th>
               <th className="px-4 py-3 font-medium">Sĩ số</th>
               <th className="px-4 py-3 font-medium">Học phí</th>
               <th className="px-4 py-3 font-medium">Thời gian</th>
-              <th className="px-4 py-3 font-medium">Thao tác</th>
+              <th className="px-4 py-3 text-right font-medium">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -144,14 +154,23 @@ export function CoursesPage() {
                 <td className="px-4 py-3 text-slate-500">{course.capacity ?? '—'}</td>
                 <td className="px-4 py-3 text-slate-500">{course.feeAmount ? `${course.feeAmount.toLocaleString('vi-VN')} đ` : 'Miễn phí'}</td>
                 <td className="px-4 py-3 text-xs"><PhaseBadge phase={course.phase} /></td>
-                <td className="px-4 py-3">
-                  <Link
-                    to={`/admin/courses/${course.id}`}
-                    aria-label={`Chi tiết khóa học ${course.title}`}
-                    className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
-                  >
-                    Chi tiết
-                  </Link>
+                <td className="px-4 py-3 text-right">
+                  <div className="inline-flex items-center gap-1.5">
+                    <Link
+                      to={`/admin/courses/${course.id}?tab=content`}
+                      className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
+                    >
+                      <BookOpen size={13} />
+                      Soạn giáo trình
+                    </Link>
+                    <Link
+                      to={`/admin/courses/${course.id}`}
+                      aria-label={`Chi tiết khóa học ${course.title}`}
+                      className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+                    >
+                      Chi tiết
+                    </Link>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -172,7 +191,7 @@ export function CoursesPage() {
             <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Thông tin cơ bản</h3>
             <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
               <div className="min-w-0">
-                <label htmlFor="create-course-subject" className="mb-2 block text-sm font-medium text-slate-700">Môn học</label>
+                <label htmlFor="create-course-subject" className="mb-2 block text-sm font-medium text-slate-700">Lĩnh vực</label>
                 <select
                   id="create-course-subject"
                   required
@@ -204,8 +223,24 @@ export function CoursesPage() {
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
-            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Quy mô và thời gian</h3>
+            <h3 className="mb-5 border-l-3 border-indigo-500 pl-3 text-base font-semibold text-slate-900">Quy mô, lộ trình và thời gian</h3>
             <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="create-course-learning-mode" className="mb-2 block text-sm font-medium text-slate-700">Chế độ học</label>
+                <select
+                  id="create-course-learning-mode"
+                  value={learningMode}
+                  onChange={(e) => setLearningMode(e.target.value as LearningMode)}
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                >
+                  <option value="SEQUENTIAL">Tuần tự (SEQUENTIAL)</option>
+                  <option value="FREE_NAVIGATION">Tự do (FREE_NAVIGATION)</option>
+                </select>
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="create-course-access-days" className="mb-2 block text-sm font-medium text-slate-700">Thời hạn truy cập (ngày) <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
+                <Input id="create-course-access-days" type="number" min={1} value={accessPeriodDays} onChange={(e) => setAccessPeriodDays(e.target.value)} placeholder="VD: 180" className="h-11" />
+              </div>
               <div className="min-w-0">
                 <label htmlFor="create-course-capacity" className="mb-2 block text-sm font-medium text-slate-700">Sĩ số tối đa <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
                 <Input id="create-course-capacity" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="Không giới hạn" className="h-11" />

@@ -40,6 +40,7 @@ class AiTutorAccessPolicyTest {
     private EnrollmentRepository enrollments;
     private QuizAttemptRepository attempts;
     private LessonAccessService lessonAccess;
+    private ExamLockCheckService examLockCheck;
     private StringRedisTemplate redis;
     private ValueOperations<String, String> values;
     private AiTutorAccessPolicy policy;
@@ -52,10 +53,12 @@ class AiTutorAccessPolicyTest {
         enrollments = mock(EnrollmentRepository.class);
         attempts = mock(QuizAttemptRepository.class);
         lessonAccess = mock(LessonAccessService.class);
+        examLockCheck = mock(ExamLockCheckService.class);
+        when(examLockCheck.inspectActiveExamFailClosed(studentId)).thenReturn(Optional.empty());
         redis = mock(StringRedisTemplate.class);
         values = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(values);
-        policy = new AiTutorAccessPolicy(courses, new EnrollmentAccessService(enrollments), attempts, lessonAccess, redis);
+        policy = new AiTutorAccessPolicy(courses, new EnrollmentAccessService(enrollments), attempts, lessonAccess, examLockCheck, redis);
         course = new Course();
         course.setId(courseId);
         course.setLifecycleStatus(CourseLifecycleStatus.PUBLISHED);

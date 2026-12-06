@@ -64,7 +64,11 @@ class QuizAttemptReviewPolicyTest {
         when(quizResults.findByAttempt_Id(attemptId)).thenReturn(Optional.of(result));
         QuizAttemptService service = new QuizAttemptService(mock(AuditTrail.class), mock(QuizRepository.class),
                 quizQuestions, mock(QuestionOptionRepository.class), attempts, quizAnswers, quizResults,
-                mock(EnrollmentRepository.class), mock(ActiveExamLockPublisher.class), new ObjectMapper());
+                mock(EnrollmentRepository.class), mock(LessonRepository.class), mock(LessonContentRepository.class),
+                mock(LessonProgressRepository.class), mock(VideoHeartbeatLogRepository.class),
+                mock(ActiveExamLockService.class), mock(ActiveExamLockPublisher.class),
+                mock(org.springframework.data.redis.core.StringRedisTemplate.class), new ObjectMapper(),
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
 
         var beforeClose = service.review(attemptId, studentId).essays().getFirst();
         assertNull(beforeClose.feedback());

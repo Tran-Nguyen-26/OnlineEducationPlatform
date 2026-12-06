@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
 import { downloadCsv } from '../../lib/csv'
 import type { ReportOverview } from '../../types/api'
@@ -78,7 +79,7 @@ export function ReportsPage() {
         <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-slate-500"><tr>
-              <th className={th}>Khóa học</th><th className={th}>Đang học</th><th className={th}>Hoàn thành</th><th className={th}>Rút / xóa</th><th className={th}>Chờ</th><th className={th}>Hoàn thành %</th><th className={th}>Bỏ học %</th>
+              <th className={th}>Khóa học</th><th className={th}>Đang học</th><th className={th}>Hoàn thành</th><th className={th}>Rút / xóa</th><th className={th}>Chờ</th><th className={th}>Hoàn thành %</th><th className={th}>Bỏ học %</th><th className={th}>Thao tác</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {d.courses.map((c) => (
@@ -87,9 +88,14 @@ export function ReportsPage() {
                   <td className="px-4 py-3">{c.active}</td><td className="px-4 py-3">{c.completed}</td><td className="px-4 py-3">{c.withdrawn + c.removed}</td><td className="px-4 py-3">{c.waitlisted}</td>
                   <td className="px-4 py-3">{pct(c.completionRate)}</td>
                   <td className={`px-4 py-3 ${c.dropoutRate !== null && c.dropoutRate >= 30 ? 'font-medium text-red-600' : ''}`}>{pct(c.dropoutRate)}</td>
+                  <td className="px-4 py-3">
+                    <Link to={`/admin/courses/${c.courseId}?tab=analytics`} className="font-medium text-indigo-600 hover:underline">
+                      Phân tích
+                    </Link>
+                  </td>
                 </tr>
               ))}
-              {d.courses.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-slate-400">Chưa có khóa học.</td></tr>}
+              {d.courses.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-slate-400">Chưa có khóa học.</td></tr>}
             </tbody>
           </table>
         </div>

@@ -64,7 +64,20 @@ public class CourseMessageService {
 
     @Transactional
     public MessageResponse post(UUID courseId, UUID userId, String role, String content, UUID lessonId) {
+        return post(courseId, userId, role, content, lessonId, null);
+    }
+
+    @Transactional
+    public MessageResponse post(UUID courseId, UUID userId, String role, String content, UUID lessonId, Integer videoTimestampSeconds) {
         requireAccess(courseId, userId, role, true);
+        if (videoTimestampSeconds != null) {
+            if (videoTimestampSeconds < 0) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "videoTimestampSeconds phải >= 0");
+            }
+            if (lessonId == null) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "videoTimestampSeconds bắt buộc phải gắn với lessonId");
+            }
+        }
         Course course = courses.findById(courseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Course not found"));
         Lesson lesson = null;
@@ -87,6 +100,7 @@ public class CourseMessageService {
         message.setSender(users.getReferenceById(userId));
         message.setLesson(lesson);
         message.setContent(content);
+        message.setVideoTimestampSeconds(videoTimestampSeconds);
         Message saved = messages.saveAndFlush(message);
 
         notifyOtherSide(course, userId, role, saved);
@@ -114,7 +128,7 @@ public class CourseMessageService {
         }
     }
 
-    /** Reading old Q&A stays open to COMPLETED students (archived read-only mode, BRD); posting needs an ACTIVE enrollment & open course. */
+    /** Reading old Q&A stays open to COMPLETED and ARCHIVED_STATIC students; posting needs an active unexpired enrollment & open course. */
     private void requireAccess(UUID courseId, UUID userId, String role, boolean write) {
         if ("ADMIN".equals(role)) return;
         Course course = courses.findById(courseId)
@@ -132,14 +146,26 @@ public class CourseMessageService {
         if (phase == com.oep.coremodel.enums.CoursePhase.UPCOMING) {
             throw new BusinessException(ErrorCode.COURSE_NOT_OPEN, "Course has not opened yet");
         }
-        if (write && phase == com.oep.coremodel.enums.CoursePhase.ENDED) {
-            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Course has ended; discussion is read-only");
-        }
-        boolean allowed = enrollments.findByCourseIdAndStudentId(courseId, userId)
-                .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE || (!write && e.getStatus() == EnrollmentStatus.COMPLETED))
-                .isPresent();
-        if (!allowed) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion");
+        Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion"));
+        if (write) {
+            if (enrollment.isEffectivelyArchived(Instant.now())) {
+                throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                        "Thời hạn truy cập khóa học đã kết thúc — thảo luận ở chế độ chỉ đọc");
+            }
+            if (phase == com.oep.coremodel.enums.CoursePhase.ENDED) {
+                throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Course has ended; discussion is read-only");
+            }
+            if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion");
+            }
+        } else {
+            boolean readable = enrollment.getStatus() == EnrollmentStatus.ACTIVE
+                    || enrollment.getStatus() == EnrollmentStatus.COMPLETED
+                    || enrollment.getStatus() == EnrollmentStatus.ARCHIVED_STATIC;
+            if (!readable) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion");
+            }
         }
     }
 
@@ -150,7 +176,8 @@ public class CourseMessageService {
         var attachments = attachmentRepo.findByMessage_Id(message.getId()).stream()
                 .map(a -> new MessageResponse.Attachment(a.getId(), a.getFileName(), a.getFileType(), a.getFileSize(), storageService.presignView(a.getObjectKey())))
                 .toList();
-        return new MessageResponse(message.getId(), sender.getId(), name, sender.getRole(), lessonId, message.getContent(), message.getCreatedAt(), attachments);
+        return new MessageResponse(message.getId(), sender.getId(), name, sender.getRole(), lessonId,
+                message.getContent(), message.getCreatedAt(), attachments, message.getVideoTimestampSeconds());
     }
 
     private static final long MAX_ATTACHMENT_BYTES = 10L * 1024 * 1024;
