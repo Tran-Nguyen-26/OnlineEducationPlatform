@@ -34,7 +34,7 @@ export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assign
       <article>
         <div className="mb-2 text-sm text-slate-500">{lesson.moduleTitle}</div>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">{lesson.title}</h1>
-        <div className="mt-8 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-5 text-amber-900">
+        <div className="mt-8 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
           <Lock size={20} className="mt-0.5 shrink-0" />
           <div className="text-sm"><div className="font-semibold">Bài học chưa mở</div>Khóa học này học tuần tự — hãy hoàn thành các bài bắt buộc phía trước để mở bài này.</div>
         </div>
@@ -108,12 +108,12 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
       <div className="mb-2 text-sm text-slate-500">{lesson.moduleTitle}</div>
       <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">{lesson.title}</h1>
       <div className="mt-3 h-1 w-14 rounded-full bg-gradient-to-r from-indigo-500 to-teal-400" />
-      <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-slate-500">
-        <span className="flex items-center gap-1"><Clock size={14} /> ~{readingMinutes(lesson)} phút đọc</span>
-        <span>{lesson.required ? 'Bài bắt buộc' : 'Bài tham khảo'}</span>
-        {completed && <span className="flex items-center gap-1 font-medium text-green-700"><CheckCircle2 size={14} /> Đã hoàn thành</span>}
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+        <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[#f4f3ff] px-3"><Clock size={14} /> ~{readingMinutes(lesson)} phút đọc</span>
+        <span className="inline-flex min-h-8 items-center rounded-full bg-[#f4f3ff] px-3">{lesson.required ? 'Bài bắt buộc' : 'Bài tham khảo'}</span>
+        {completed && <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-emerald-100 px-3 font-semibold text-emerald-900"><CheckCircle2 size={14} /> Đã hoàn thành</span>}
       </div>
-      {lesson.description && <p className="mt-5 text-lg leading-8 text-slate-600">{lesson.description}</p>}
+      {lesson.description && <p className="mt-5 text-base leading-8 text-slate-700 sm:text-lg">{lesson.description}</p>}
 
       <div className="mt-4">
         {lesson.contents.map((c, i) => <LessonContent key={c.id} content={c} idPrefix={`c${i}`} onVideoPercent={onVideoPercent}
@@ -150,12 +150,12 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
         />
       )}
       {finished && (
-        <div className="mt-10 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+        <div className="mt-10 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-950">
           <PartyPopper size={20} />
           <div className="text-sm"><div className="font-semibold">Bạn đã học xong bài cuối cùng!</div>Hãy làm các bài kiểm tra / bài tập còn lại. Khi đủ điều kiện, vào mục <Link to={`?view=completion`} className="font-medium underline">Hoàn thành khóa học</Link> để nhận chứng chỉ.</div>
         </div>
       )}
-      {error && <p className="mt-6 rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-6 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
 
       <div className="mt-10 flex flex-col gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:items-stretch sm:justify-between">
         {prev ? (
@@ -195,7 +195,7 @@ function Requirements({ lesson, elapsed, livePercent, quizDone, assignmentDone }
   if (r.requireAssignment) items.push({ ok: assignmentDone, text: 'Nộp bài tập của bài học' })
   if (items.length === 0) return null
   return (
-    <div className="mt-10 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4">
+      <div className="mt-10 rounded-2xl border border-indigo-100 bg-[#f4f3ff] p-4">
       <div className="mb-2 text-sm font-semibold text-slate-800">Điều kiện để hoàn thành bài học</div>
       <ul className="space-y-1 text-sm">
         {items.map((it) => (

@@ -270,10 +270,10 @@ export function StudentsTab({ courseId }: { courseId: string }) {
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-lg font-semibold text-slate-900">Học sinh ghi danh</h2>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-500">{allRows.length} học sinh</span>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <span className="text-sm text-slate-600">{allRows.length} học sinh</span>
           <Button size="sm" variant="secondary" disabled={exporting} onClick={exportCsv}>
             {exporting ? 'Đang xuất...' : 'Xuất CSV'}
           </Button>
@@ -283,7 +283,15 @@ export function StudentsTab({ courseId }: { courseId: string }) {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      {enrollmentsQuery.isLoading && <p role="status" className="surface p-6 text-sm text-slate-600">Đang tải danh sách học sinh...</p>}
+      {enrollmentsQuery.isError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+          Không thể tải danh sách học sinh: {getApiErrorMessage(enrollmentsQuery.error)}
+          <Button type="button" variant="secondary" size="sm" className="mt-3 flex" onClick={() => void enrollmentsQuery.refetch()}>Thử lại</Button>
+        </div>
+      )}
+
+      {enrollmentsQuery.data && <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
@@ -360,16 +368,16 @@ export function StudentsTab({ courseId }: { courseId: string }) {
                 </td>
               </tr>
             ))}
-            {!enrollmentsQuery.isLoading && rows.length === 0 && (
+            {rows.length === 0 && (
               <tr>
-                <td className="px-4 py-6 text-slate-400" colSpan={6}>
+                <td className="px-4 py-6 text-slate-600" colSpan={6}>
                   Chưa có học sinh ghi danh khóa này.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       <Modal title="Loại học sinh khỏi khóa học" open={removing !== null} onClose={() => setRemoving(null)}>
         <p className="mb-4 text-sm text-slate-600">

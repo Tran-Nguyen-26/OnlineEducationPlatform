@@ -131,7 +131,7 @@ public class StudentCourseContentService {
         }
         String hls = content.getTranscodeStatus() == com.oep.coremodel.enums.TranscodeStatus.READY
                 ? "/api/lesson-contents/" + contentId + "/hls/master.m3u8" : null;
-        return new ViewUrlResponse(storageService.presignView(content.getObjectKey()), storageService.viewUrlTtlSeconds(), hls);
+        return new ViewUrlResponse(storageService.mediaViewUrl(content.getObjectKey()), storageService.viewUrlTtlSeconds(), hls);
     }
 
     /** Serve a small, authorized WebVTT track from the same lesson outline. */

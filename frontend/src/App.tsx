@@ -91,13 +91,13 @@ function App() {
       </Route>
 
       <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
-        <Route path="/student/courses/:courseId" element={<CourseViewerPage />} />
         <Route path="/student" element={<StudentLayout />}>
           <Route index element={<StudentDashboardPage />} />
           <Route path="my-courses" element={<MyProgressPage />} />
           <Route path="progress" element={<Navigate to="/student/my-courses" replace />} />
           <Route path="explore" element={<CataloguePage />} />
           <Route path="explore/:courseId" element={<CourseOverviewPage />} />
+          <Route path="courses/:courseId" element={<CourseViewerPage />} />
           <Route path="tasks" element={<TasksPage />} />
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="grades" element={<GradesPage />} />

@@ -6,9 +6,10 @@ interface ModalProps {
   open: boolean
   onClose: () => void
   children: ReactNode
+  size?: 'default' | 'wide'
 }
 
-export function Modal({ title, open, onClose, children }: ModalProps) {
+export function Modal({ title, open, onClose, children, size = 'default' }: ModalProps) {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -25,7 +26,7 @@ export function Modal({ title, open, onClose, children }: ModalProps) {
       aria-label={title}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
-      <div className="w-full max-w-lg animate-pop rounded-2xl bg-white p-6 shadow-depth ring-1 ring-slate-200/70">
+      <div className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl bg-white p-5 shadow-depth ring-1 ring-slate-200/70 animate-pop sm:p-6 ${size === 'wide' ? 'max-w-3xl' : 'max-w-lg'}`}>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700" aria-label="Đóng">
