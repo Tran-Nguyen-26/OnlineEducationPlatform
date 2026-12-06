@@ -38,10 +38,13 @@ locals {
     STORAGE_BUCKET = aws_s3_bucket.content.bucket
   }
   ai_env = {
+    VECTOR_STORE                 = "pgvector"
     AI_TUTOR_M2_BASE_URL         = "http://core-lms-service.${local.name}.local:8081"
     AI_TUTOR_STORAGE_ORIGIN      = local.s3_origin
-    AI_TUTOR_EMBEDDING_SPACE_KEY = "gemini-embedding-001-768"
+    AI_TUTOR_EMBEDDING_SPACE_KEY = "gemini:gemini-embedding-001:768"
     AI_TUTOR_EMBEDDING_PROVIDER  = "gemini"
+    AI_TUTOR_EMBEDDING_MODEL     = "gemini-embedding-001"
+    AI_TUTOR_EMBEDDING_DIMENSION = "768"
     AI_TUTOR_GENERATION_PROVIDER = "gemini"
     AI_TUTOR_GENERATION_MODEL    = "gemini-2.5-flash"
     AI_TUTOR_DAILY_BUDGET_USD    = "10.0"
@@ -84,6 +87,7 @@ locals {
         REDIS_HOST             = aws_elasticache_replication_group.redis.primary_endpoint_address
         REDIS_SSL              = "true"
         ADMIN_SEED_EMAIL       = "admin@oep.local"
+        FRONTEND_BASE_URL      = local.public_origin
         SPRING_PROFILES_ACTIVE = var.seed_demo_data ? "prod,demo" : "prod"
         STORAGE_CORS_ORIGINS   = local.public_origin
         CDN_BASE_URL           = local.public_origin

@@ -332,13 +332,22 @@ def main() -> None:
     # httpx INFO includes full presigned M2 file URLs, including the signature.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     with httpx.Client(timeout=30.0) as client:
+        try:
+            embedding = embedding_provider_from_env(client)
+        except ValueError as exc:
+            LOG.warning("AI index worker idle (embedding provider not configured: %s); set provider API key and restart", exc)
+            while True:
+                try:
+                    time.sleep(60)
+                except KeyboardInterrupt:
+                    return
         worker = IndexWorker(
             database_url=os.environ.get("AI_TUTOR_DATABASE_URL", ""),
             m2_base_url=os.environ.get("AI_TUTOR_M2_BASE_URL", ""),
             service_secret=os.environ.get("AI_TUTOR_SERVICE_JWT_SECRET", ""),
             storage_origin=os.environ.get("AI_TUTOR_STORAGE_ORIGIN", ""),
             space_key=os.environ.get("AI_TUTOR_EMBEDDING_SPACE_KEY", ""),
-            embedding=embedding_provider_from_env(client),
+            embedding=embedding,
             store=vector_store_from_env(client=client), client=client,
         )
         while True:

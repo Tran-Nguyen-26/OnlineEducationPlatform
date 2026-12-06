@@ -44,13 +44,16 @@ x-ai-tutor: &ai-tutor
   image: oep/ai-tutor:${IMAGE_TAG:-local}
   mem_limit: 512m
   environment:
+    VECTOR_STORE: pgvector
     AI_TUTOR_DATABASE_URL: postgresql://${AI_DB_USER:-oep_ai}:${AI_DB_PASSWORD:-oep_ai_prod_change_me}@ai-postgres:5432/${AI_DB_NAME:-oep_ai}
     AI_TUTOR_M2_BASE_URL: http://core-lms-service:8081
     AI_TUTOR_RABBITMQ_URL: amqp://${RABBIT_USER}:${RABBIT_PASSWORD}@rabbitmq:5672/%2F
     AI_TUTOR_STORAGE_ORIGIN: ${STORAGE_PUBLIC_ORIGIN}
     AI_TUTOR_SERVICE_JWT_SECRET: ${AI_TUTOR_SERVICE_JWT_SECRET:-oep-prod-ai-jwt-secret-change-me-32chars}
-    AI_TUTOR_EMBEDDING_SPACE_KEY: ${AI_TUTOR_EMBEDDING_SPACE_KEY:-gemini-embedding-001-768}
+    AI_TUTOR_EMBEDDING_SPACE_KEY: ${AI_TUTOR_EMBEDDING_SPACE_KEY:-gemini:gemini-embedding-001:768}
     AI_TUTOR_EMBEDDING_PROVIDER: ${AI_TUTOR_EMBEDDING_PROVIDER:-gemini}
+    AI_TUTOR_EMBEDDING_MODEL: ${AI_TUTOR_EMBEDDING_MODEL:-gemini-embedding-001}
+    AI_TUTOR_EMBEDDING_DIMENSION: ${AI_TUTOR_EMBEDDING_DIMENSION:-768}
     AI_TUTOR_GENERATION_PROVIDER: ${AI_TUTOR_GENERATION_PROVIDER:-gemini}
     AI_TUTOR_GENERATION_MODEL: ${AI_TUTOR_GENERATION_MODEL:-gemini-2.5-flash}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -148,6 +151,7 @@ services:
       JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private
       ADMIN_SEED_EMAIL: ${ADMIN_SEED_EMAIL}
       ADMIN_SEED_PASSWORD: ${ADMIN_SEED_PASSWORD}
+      FRONTEND_BASE_URL: ${PUBLIC_ORIGIN}
       STORAGE_AUTO_CREATE_BUCKET: "true"
       # Optional CDN for video segments and lesson files (CloudFront signed URLs). Empty = S3 presigned URLs, as before.
       CDN_BASE_URL: ${CDN_BASE_URL:-}
