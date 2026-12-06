@@ -1,10 +1,11 @@
 package com.oep.corelms.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.oep.corelms.service.AiQuotaService;
 import com.oep.corelms.service.AiTutorProxyService;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,17 +19,45 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Iterator;
+import java.util.Set;
 import java.util.UUID;
 
 /** Public M7 routes. The private M7 service never receives the browser JWT. */
 @RestController
 @RequestMapping("/api/courses/{courseId}/ai")
-@RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "oep.ai-tutor", name = "enabled", havingValue = "true")
 public class AiTutorController {
 
+    private static final Set<String> SEND_ALLOWED_FIELDS =
+            Set.of("message", "lessonId", "videoTimestampSeconds");
+
     private final AiTutorProxyService proxy;
+    private final AiQuotaService quotaService;
+
+    AiTutorController(AiTutorProxyService proxy) {
+        this(proxy, null);
+    }
+
+    @Autowired
+    public AiTutorController(AiTutorProxyService proxy,
+                             @Autowired(required = false) AiQuotaService quotaService) {
+        this.proxy = proxy;
+        this.quotaService = quotaService;
+    }
+
+    @GetMapping("/quota")
+    public AiQuotaService.QuotaDto quota(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId) {
+        if (quotaService != null) {
+            return quotaService.getQuota(userId(jwt));
+        }
+        return new AiQuotaService.QuotaDto(0, 20, 20,
+                LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+    }
 
     @GetMapping("/status")
     public ResponseEntity<byte[]> status(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
@@ -86,23 +115,82 @@ public class AiTutorController {
                 conversationId, page, pageSize);
     }
 
+    private record ParsedSendPayload(String message, UUID lessonId, Integer videoTimestampSeconds) {
+    }
+
     @PostMapping("/conversations/{conversationId}/messages")
     public ResponseEntity<byte[]> send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                        @PathVariable UUID conversationId,
                                        @RequestHeader(value = "X-Request-Id", required = false) String requestId,
                                        @RequestHeader("Idempotency-Key") String idempotencyKey,
                                        @RequestBody JsonNode body) {
-        requireObject(body, "message");
-        if (!body.has("message") || !body.get("message").isTextual()
-                || body.get("message").asText().isBlank() || body.get("message").asText().length() > 4000) {
-            throw invalid("message must contain 1 to 4000 characters");
+        ParsedSendPayload parsed = parseSendPayload(body);
+        UUID key = parseIdempotencyUuidV4(idempotencyKey);
+        if (parsed.lessonId() == null && parsed.videoTimestampSeconds() == null) {
+            return proxy.sendMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
+                    conversationId, key, parsed.message());
         }
+        return proxy.sendMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
+                conversationId, key, parsed.message(), parsed.lessonId(), parsed.videoTimestampSeconds());
+    }
+
+    @PostMapping(value = "/conversations/{conversationId}/messages/stream",
+            produces = "text/event-stream")
+    public ResponseEntity<StreamingResponseBody> stream(@AuthenticationPrincipal Jwt jwt,
+                                                        @PathVariable UUID courseId,
+                                                        @PathVariable UUID conversationId,
+                                                        @RequestHeader(value = "X-Request-Id", required = false) String requestId,
+                                                        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                                        @RequestBody JsonNode body) {
+        ParsedSendPayload parsed = parseSendPayload(body);
+        UUID key = (idempotencyKey == null || idempotencyKey.isBlank()) ? null : parseIdempotencyUuidV4(idempotencyKey);
+        if (parsed.lessonId() == null && parsed.videoTimestampSeconds() == null) {
+            return proxy.streamMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
+                    conversationId, key, parsed.message());
+        }
+        return proxy.streamMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
+                conversationId, key, parsed.message(), parsed.lessonId(), parsed.videoTimestampSeconds());
+    }
+
+    private static ParsedSendPayload parseSendPayload(JsonNode body) {
+        if (body == null || !body.isObject()) {
+            throw invalid("Unexpected request fields");
+        }
+        Iterator<String> fieldNames = body.fieldNames();
+        while (fieldNames.hasNext()) {
+            if (!SEND_ALLOWED_FIELDS.contains(fieldNames.next())) {
+                throw invalid("Unexpected request fields");
+            }
+        }
+        if (!body.has("message") || !body.get("message").isTextual()
+                || body.get("message").asText().isBlank() || body.get("message").asText().length() > 1000) {
+            throw invalid("message must contain 1 to 1000 characters");
+        }
+        UUID lessonId = null;
+        if (body.has("lessonId") && !body.get("lessonId").isNull()) {
+            JsonNode lessonNode = body.get("lessonId");
+            if (!lessonNode.isTextual() || lessonNode.asText().isBlank()) {
+                throw invalid("lessonId must be a UUID");
+            }
+            lessonId = parseUuid(lessonNode.asText(), "lessonId");
+        }
+        Integer videoTimestampSeconds = null;
+        if (body.has("videoTimestampSeconds") && !body.get("videoTimestampSeconds").isNull()) {
+            JsonNode tsNode = body.get("videoTimestampSeconds");
+            if (!tsNode.isIntegralNumber() || !tsNode.canConvertToInt() || tsNode.asInt() < 0) {
+                throw invalid("videoTimestampSeconds must be a non-negative integer");
+            }
+            videoTimestampSeconds = tsNode.asInt();
+        }
+        return new ParsedSendPayload(body.get("message").asText(), lessonId, videoTimestampSeconds);
+    }
+
+    private static UUID parseIdempotencyUuidV4(String idempotencyKey) {
         UUID key = parseUuid(idempotencyKey, "Idempotency-Key");
         if (key.version() != 4) {
             throw invalid("Idempotency-Key must be a UUID v4");
         }
-        return proxy.sendMessage(userId(jwt), role(jwt), courseId, requestId(requestId),
-                conversationId, key, body.get("message").asText());
+        return key;
     }
 
     private static void requireObject(JsonNode body, String allowedField) {

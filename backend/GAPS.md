@@ -1,5 +1,7 @@
 # GAPS.md — Phân tích khoảng trống nghiệp vụ hướng chuẩn enterprise (Project 8: Online Education Platform)
 
+> **[SNAPSHOT LỊCH SỬ — trước Phase 25 & BRD v1.4]:** Toàn bộ `G1–G11` và "Nhóm A" đã hoàn thành (kể cả Lịch học & Điểm danh bổ sung sau đó ở Phase 27 và đã chính thức đưa vào Center Operations của BRD v1.4). Danh sách vá lỗi & hạng mục bổ sung hiện hành xem tại **[BRD v1.4](../docs/BRD_Project8_OEP.md)** và **[STATUS.md](STATUS.md)** (Mục 6).
+
 Tài liệu này **không** đổi nghiệp vụ gốc trong `BUSINESS.md` — chỉ liệt kê những gì một trung tâm học thật/enterprise LMS thường cần mà hệ thống hiện tại còn thiếu, để quyết định bổ sung tiếp. Chưa code gì ở tài liệu này. Loại trừ theo yêu cầu: không gồm Flyway/cấu hình prod (`D5`), không gồm AI Tutor — hai mục đó đã có trong `STATUS.md` mục 4.
 
 Phân tích dựa trên việc đọc trực tiếp code, không suy diễn từ tài liệu.
@@ -11,7 +13,7 @@ Phân tích dựa trên việc đọc trực tiếp code, không suy diễn từ
 | ~~G1~~ **(đã xử lý — ngân hàng câu hỏi theo khóa)** | `question_banks` (`QuestionBank`) | Hoàn toàn không dùng — câu hỏi hiện tại luôn tạo riêng cho từng quiz, không tái sử dụng được | CRUD ngân hàng câu hỏi theo môn/khóa + cho phép AdminQuizQuestionController chọn câu hỏi có sẵn từ bank thay vì luôn tạo mới |
 | ~~G2~~ | ~~`lesson_completion_rules` (`LessonCompletionRule`)~~ | — | **Đã xử lý** (trừ % video), xem chi tiết dưới đây. |
 | ~~G3~~ **(đã xử lý — 4 nhóm thông báo)** | `notification_preferences` (`NotificationPreference`) | Hoàn toàn không dùng — mọi notification luôn bắn, user không tắt được loại nào | API cho user xem/sửa tuỳ chọn theo `event_type` (in-app/email on/off); `worker-service` check trước khi ghi |
-| G4 | `email_notification_events` (`EmailNotificationEvent`) | Hoàn toàn không dùng — không có `JavaMailSender`/SMTP nào trong code, notification chỉ in-app | Thêm gửi email thật (ít nhất cho các event quan trọng: tài khoản giáo viên mới, bài tập được chấm) |
+| ~~G4~~ *(đã bật SMTP & Outbox trong Wave 0/1)* | `email_notification_events` (`EmailNotificationEvent`) | Hoàn toàn không dùng trước đây — nay đã có `EmailSender`, Mailpit dev profile và direct outbox OTP/Dormant ở Wave 1 | Đã xử lý ở Wave 0 (Retry + DLQ) và Wave 1 (OTP / Dormant email) |
 | ~~G5~~ | ~~`audit_logs` (`AuditLog`)~~ | — | **Đã xử lý**, xem chi tiết dưới đây. |
 | ~~G6~~ **(đã xử lý — lịch sử phiên bản nội dung)** | `content_change_logs` (`ContentChangeLog`) | Hoàn toàn không dùng — `lesson_contents.version_number` tồn tại nhưng không ai tăng/ghi lịch sử khi Admin sửa nội dung | Ghi 1 dòng log + tăng version mỗi lần `PATCH /api/admin/lesson-contents/{id}` |
 | ~~G7~~ **(đã xử lý — đính kèm file trong hỏi đáp)** | `message_attachments` (`MessageAttachment`) | Hoàn toàn không dùng — tin nhắn Q&A chỉ có text, không đính kèm file được | Thêm presign-upload cho message, giống cơ chế `lesson_contents`/`submission_files` đã có |

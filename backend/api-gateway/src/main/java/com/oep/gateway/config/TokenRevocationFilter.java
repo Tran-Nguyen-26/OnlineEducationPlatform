@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 public class TokenRevocationFilter implements GlobalFilter, Ordered {
 
     private static final String KEY_PREFIX = "oep:revoked-after:";
+    private static final String JTI_KEY_PREFIX = "oep:revoked-jti:";
 
     private final ReactiveStringRedisTemplate redis;
 
@@ -36,16 +37,31 @@ public class TokenRevocationFilter implements GlobalFilter, Ordered {
         return exchange.getPrincipal()
                 .filter(p -> p instanceof JwtAuthenticationToken)
                 .cast(JwtAuthenticationToken.class)
-                .map(JwtAuthenticationToken::getToken)
-                .flatMap(jwt -> isRevoked(jwt).filter(revoked -> revoked).map(r -> jwt))
-                .flatMap(jwt -> reject(exchange))
-                .switchIfEmpty(Mono.defer(() -> chain.filter(exchange)));
+                .flatMap(auth -> isRevoked(auth.getToken()))
+                .defaultIfEmpty(false)
+                .flatMap(revoked -> Boolean.TRUE.equals(revoked) ? reject(exchange) : chain.filter(exchange));
     }
 
     private Mono<Boolean> isRevoked(Jwt jwt) {
         if (jwt.getIssuedAt() == null || jwt.getSubject() == null) return Mono.just(false);
-        return redis.opsForValue().get(KEY_PREFIX + jwt.getSubject())
-                .map(v -> jwt.getIssuedAt().getEpochSecond() < Long.parseLong(v))
+        String userKey = KEY_PREFIX + jwt.getSubject();
+        String jti = jwt.getId();
+        if (jti == null || jti.isBlank()) {
+            return redis.opsForValue().get(userKey)
+                    .map(v -> jwt.getIssuedAt().getEpochSecond() < Long.parseLong(v))
+                    .defaultIfEmpty(false)
+                    .onErrorReturn(false);
+        }
+        String jtiKey = JTI_KEY_PREFIX + jti;
+        return redis.opsForValue().multiGet(java.util.List.of(userKey, jtiKey))
+                .map(values -> {
+                    String userRevokedAfter = values.size() > 0 ? values.get(0) : null;
+                    String jtiRevoked = values.size() > 1 ? values.get(1) : null;
+                    boolean byUser = userRevokedAfter != null
+                            && jwt.getIssuedAt().getEpochSecond() < Long.parseLong(userRevokedAfter);
+                    boolean byJti = jtiRevoked != null;
+                    return byUser || byJti;
+                })
                 .defaultIfEmpty(false)
                 .onErrorReturn(false);
     }

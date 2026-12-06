@@ -27,8 +27,11 @@ public class HlsPlaylistService {
         StringBuilder out = new StringBuilder();
         for (String line : storage.readText(content.getHlsPrefix() + "/master.m3u8").split("\\R")) {
             if (!line.isBlank() && !line.startsWith("#")) {
-                // "v0/index.m3u8" -> "v0.m3u8"
-                out.append(line.substring(0, line.indexOf('/'))).append(".m3u8\n");
+                int slash = line.indexOf('/');
+                if (slash > 0) {
+                    // "v0/index.m3u8" -> "v0.m3u8"
+                    out.append(line.substring(0, slash)).append(".m3u8\n");
+                }
             } else {
                 out.append(line).append('\n');
             }
@@ -46,7 +49,7 @@ public class HlsPlaylistService {
         StringBuilder out = new StringBuilder();
         for (String line : storage.readText(base + "index.m3u8").split("\\R")) {
             if (!line.isBlank() && !line.startsWith("#")) {
-                out.append(storage.presignView(base + line.trim())).append('\n');
+                out.append(storage.mediaViewUrl(base + line.trim())).append('\n');
             } else {
                 out.append(line).append('\n');
             }

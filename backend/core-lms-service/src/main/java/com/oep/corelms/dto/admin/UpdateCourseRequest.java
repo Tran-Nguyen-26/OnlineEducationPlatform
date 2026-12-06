@@ -24,5 +24,14 @@ public record UpdateCourseRequest(
         @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer quizWeightPercent,
         @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100) Integer passingPercent,
         /** Version the editor loaded; a different current version means someone else saved first (409). Optional. */
-        Long version) {
+        Long version,
+        @Positive Integer accessPeriodDays) {
+
+    public UpdateCourseRequest(UUID subjectId, String title, String description, Integer capacity,
+                               Instant startAt, Instant endAt, LearningMode learningMode,
+                               BigDecimal feeAmount, Integer quizWeightPercent, Integer passingPercent,
+                               Long version) {
+        this(subjectId, title, description, capacity, startAt, endAt, learningMode,
+                feeAmount, quizWeightPercent, passingPercent, version, null);
+    }
 }

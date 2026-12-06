@@ -31,6 +31,7 @@ public class SessionController {
     }
 
     @PostMapping("/sessions")
+    @org.springframework.transaction.annotation.Transactional
     public SessionDtos.SessionResponse create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
                                                @Valid @RequestBody SessionDtos.CreateRequest request) {
         SessionDtos.SessionResponse r = sessionService.create(courseId, uid(jwt), role(jwt), request);
@@ -39,6 +40,7 @@ public class SessionController {
     }
 
     @DeleteMapping("/sessions/{sessionId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId, @PathVariable UUID sessionId) {
         sessionService.delete(courseId, sessionId, uid(jwt), role(jwt));
         auditLogService.record(uid(jwt), "DELETE_SESSION", "COURSE_SESSION", sessionId, Map.of("courseId", courseId.toString()));
@@ -51,6 +53,7 @@ public class SessionController {
     }
 
     @PutMapping("/sessions/{sessionId}/attendance")
+    @org.springframework.transaction.annotation.Transactional
     public Map<String, Integer> mark(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId, @PathVariable UUID sessionId,
                                       @Valid @RequestBody SessionDtos.MarkRequest request) {
         int saved = sessionService.mark(courseId, sessionId, uid(jwt), role(jwt), request);

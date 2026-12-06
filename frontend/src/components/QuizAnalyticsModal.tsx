@@ -7,7 +7,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Modal } from './ui/Modal'
 import { Button } from './ui/Button'
 
-const STATUS: Record<string, string> = { IN_PROGRESS: 'Đang làm', SUBMITTED: 'Đã nộp', EXPIRED: 'Hết giờ', GRADED: 'Đã chấm' }
+const STATUS: Record<string, string> = { IN_PROGRESS: 'Đang làm', SUBMITTED: 'Đã nộp', EXPIRED: 'Hết giờ', TIMED_OUT: 'Hết giờ', GRADED: 'Đã chấm' }
 
 function fmtDuration(s: number | null) {
   if (s == null) return '—'
@@ -93,7 +93,7 @@ export function QuizAnalyticsModal({ courseId, quizId, onClose }: { courseId: st
                     <td>{STATUS[a.status] ?? a.status}</td>
                     <td>{fmtDuration(a.durationSeconds)}</td>
                     <td>{a.finalScore ?? '—'}{a.adjustmentReason ? <span title={a.adjustmentReason} className="text-amber-600"> *</span> : null}</td>
-                    <td className="text-right">{a.finalScore !== null && user?.role === 'INSTRUCTOR' && <button className="text-xs text-blue-600 hover:underline" onClick={() => { setAdjustError(null); setAdjusting({ attemptId: a.attemptId, score: String(a.finalScore), reason: '' }) }}>Sửa điểm</button>}</td>
+                    <td className="text-right">{a.finalScore !== null && user?.role === 'INSTRUCTOR' && d.questions.some((q) => q.type === 'ESSAY') && <button className="text-xs text-blue-600 hover:underline" onClick={() => { setAdjustError(null); setAdjusting({ attemptId: a.attemptId, score: String(a.finalScore), reason: '' }) }}>Sửa điểm</button>}</td>
                   </tr>
                 ))}
                 {d.attempts.length === 0 && <tr><td colSpan={6} className="py-3 text-slate-400">Chưa có lượt làm nào.</td></tr>}

@@ -74,21 +74,34 @@ public class ProfileService {
     public record AvatarUpload(String uploadUrl, String objectKey) {}
 
     /** Step 1: validate and presign. The key is only attached to the profile after the client confirms the upload. */
-    public AvatarUpload requestAvatarUpload(String fileName, String mimeType, long fileSize) {
-        if (mimeType == null || !IMAGE_TYPES.contains(mimeType)) {
+    public AvatarUpload requestAvatarUpload(UUID userId, String fileName, String mimeType, long fileSize) {
+        String baseMime = mimeType == null ? "" : mimeType.split(";", 2)[0].toLowerCase(java.util.Locale.ROOT).trim();
+        if (!IMAGE_TYPES.contains(baseMime)) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Ảnh đại diện phải là PNG, JPG, WEBP hoặc GIF");
         }
         if (fileSize <= 0 || fileSize > MAX_AVATAR_BYTES) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Ảnh đại diện tối đa 2MB");
         }
-        String key = storageService.newObjectKey(fileName).replaceFirst("^lesson-contents/", "avatars/");
+        String key = storageService.newObjectKey(fileName).replaceFirst("^lesson-contents/", "avatars/" + userId + "/");
         return new AvatarUpload(storageService.presignUpload(key, mimeType), key);
     }
 
     @Transactional
     public ProfileResponse confirmAvatar(UUID userId, String objectKey) {
-        if (objectKey == null || !objectKey.startsWith("avatars/")) {
+        String expectedPrefix = "avatars/" + userId + "/";
+        if (objectKey == null || !objectKey.startsWith(expectedPrefix) || objectKey.contains("..")) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Invalid avatar key");
+        }
+        StorageService.StoredObjectInfo info;
+        try {
+            info = storageService.inspectObject(objectKey);
+        } catch (RuntimeException e) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Ảnh đại diện chưa được tải lên thành công");
+        }
+        String actualMime = info.mimeType() == null ? "" : info.mimeType().split(";", 2)[0].toLowerCase(java.util.Locale.ROOT).trim();
+        if (info.sizeBytes() <= 0 || info.sizeBytes() > MAX_AVATAR_BYTES || (!actualMime.isEmpty() && !IMAGE_TYPES.contains(actualMime))) {
+            storageService.deleteObject(objectKey);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Ảnh đại diện không hợp lệ hoặc vượt quá 2MB");
         }
         User user = users.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
         UserProfile profile = profiles.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Profile not found"));

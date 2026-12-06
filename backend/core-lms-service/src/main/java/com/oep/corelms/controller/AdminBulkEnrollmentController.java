@@ -31,7 +31,7 @@ public class AdminBulkEnrollmentController {
                                                  @Valid @RequestBody BulkEnrollRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
         List<BulkEnrollRowResult> results = bulkEnrollmentService.bulkEnroll(courseId, request.inviteCodeId(), request.emails());
-        auditLogService.record(adminId, "BULK_ENROLL", "COURSE", courseId,
+        auditLogService.recordIndependent(adminId, "BULK_ENROLL", "COURSE", courseId,
                 Map.of("rowCount", results.size()));
         return results;
     }

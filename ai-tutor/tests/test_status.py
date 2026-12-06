@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from oep_ai_tutor.app import create_app
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.index_jobs import IndexEvent, enqueue_index_event
+from oep_ai_tutor.indexing.jobs import IndexEvent, enqueue_index_event
 
 
 SECRET = "test-only-service-secret-with-at-least-32-bytes"
@@ -27,6 +27,13 @@ def headers(user_id: UUID, course_id: UUID, request_id: UUID) -> dict[str, str]:
         "iat": now, "nbf": now, "exp": now + 45,
     }, SECRET, algorithm="HS256")
     return {"Authorization": f"Bearer {assertion}", "X-Request-Id": str(request_id)}
+
+
+def fresh(auth: dict[str, str]) -> dict[str, str]:
+    claims = jwt.decode(auth["Authorization"].split()[1], SECRET,
+                        algorithms=["HS256"], audience="m7-ai-tutor", issuer="oep-core-lms")
+    claims["jti"] = str(uuid4())
+    return {**auth, "Authorization": "Bearer " + jwt.encode(claims, SECRET, algorithm="HS256")}
 
 
 def add_revision(connection: psycopg.Connection, course_id: UUID, content_id: UUID,
@@ -55,10 +62,10 @@ def test_status_tracks_queued_and_superseding_jobs(monkeypatch: pytest.MonkeyPat
     path = f"/internal/v1/ai/courses/{course}/status"
     with TestClient(create_app()) as client:
         auth = headers(user, course, uuid4())
-        assert client.get(path, headers=auth).json()["status"] == "NOT_READY"
+        assert client.get(path, headers=fresh(auth)).json()["status"] == "NOT_READY"
         with psycopg.connect(dsn, autocommit=True) as connection:
             enqueue_index_event(connection, IndexEvent(uuid4(), content, course, lesson, 1, "UPSERT"))
-        queued = client.get(path, headers=auth).json()
+        queued = client.get(path, headers=fresh(auth)).json()
         assert (queued["status"], queued["indexing_sources"]) == ("INDEXING", 1)
         with psycopg.connect(dsn) as connection:
             connection.execute(
@@ -68,10 +75,10 @@ def test_status_tracks_queued_and_superseding_jobs(monkeypatch: pytest.MonkeyPat
                 "VALUES (%s, %s, 1, %s, %s, 'TEXT', 'Lesson', 'READY', %s)",
                 (uuid4(), content, course, lesson, SPACE),
             )
-        assert client.get(path, headers=auth).json()["status"] == "READY"
+        assert client.get(path, headers=fresh(auth)).json()["status"] == "READY"
         with psycopg.connect(dsn, autocommit=True) as connection:
             enqueue_index_event(connection, IndexEvent(uuid4(), content, course, lesson, 2, "UPSERT"))
-        superseded = client.get(path, headers=auth).json()
+        superseded = client.get(path, headers=fresh(auth)).json()
         assert (superseded["status"], superseded["ready_sources"],
                 superseded["indexing_sources"]) == ("INDEXING", 0, 1)
 
@@ -94,7 +101,7 @@ def test_status_counts_latest_sources_in_verified_course_and_active_space(
     with TestClient(create_app()) as client:
         assert client.get(path).status_code == 401
         assert client.get(path, headers=headers(user_id, other_course, request_id)).status_code == 401
-        empty = client.get(path, headers=auth)
+        empty = client.get(path, headers=fresh(auth))
         assert empty.status_code == 200
         assert empty.json()["course_id"] == str(course_id)
         assert (empty.json()["status"], empty.json()["ready_sources"],
@@ -106,7 +113,7 @@ def test_status_counts_latest_sources_in_verified_course_and_active_space(
             first = add_revision(connection, course_id, content_id, 1, "PENDING")
             add_revision(connection, other_course, uuid4(), 1, "READY")
             add_revision(connection, course_id, uuid4(), 1, "READY", "another-space")
-        indexing = client.get(path, headers=auth).json()
+        indexing = client.get(path, headers=fresh(auth)).json()
         assert (indexing["status"], indexing["ready_sources"], indexing["indexing_sources"]) == (
             "INDEXING", 0, 1)
 
@@ -114,18 +121,18 @@ def test_status_counts_latest_sources_in_verified_course_and_active_space(
             connection.execute(
                 "UPDATE ai_tutor.ai_source_revisions SET state = 'READY' WHERE id = %s", (first,)
             )
-        assert client.get(path, headers=auth).json()["status"] == "READY"
+        assert client.get(path, headers=fresh(auth)).json()["status"] == "READY"
 
         with psycopg.connect(dsn) as connection:
             add_revision(connection, course_id, uuid4(), 1, "FAILED")
             add_revision(connection, course_id, uuid4(), 1, "UNSUPPORTED")
-        degraded = client.get(path, headers=auth).json()
+        degraded = client.get(path, headers=fresh(auth)).json()
         assert (degraded["status"], degraded["ready_sources"], degraded["failed_sources"]) == (
             "DEGRADED", 1, 2)
 
         with psycopg.connect(dsn) as connection:
             add_revision(connection, course_id, content_id, 2, "PROCESSING")
-        latest = client.get(path, headers=auth).json()
+        latest = client.get(path, headers=fresh(auth)).json()
         assert (latest["status"], latest["ready_sources"], latest["indexing_sources"],
                 latest["failed_sources"]) == ("INDEXING", 0, 1, 2)
 

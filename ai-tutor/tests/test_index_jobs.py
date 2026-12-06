@@ -16,11 +16,11 @@ from fastapi.testclient import TestClient
 
 from oep_ai_tutor.app import create_app
 from oep_ai_tutor.errors import AiTutorError
-from oep_ai_tutor.index_jobs import IndexEvent, enqueue_index_event, get_index_job, superseded_event
+from oep_ai_tutor.indexing.jobs import IndexEvent, enqueue_index_event, get_index_job, superseded_event
 from oep_ai_tutor.migrate import migrate
-from oep_ai_tutor.pgvector_store import PgvectorStore
+from oep_ai_tutor.search.pgvector_store import PgvectorStore
 from oep_ai_tutor.security import AUDIENCE, ISSUER
-from oep_ai_tutor.vector_store import VectorRecord
+from oep_ai_tutor.search.vector_store import VectorRecord
 
 
 SECRET = "index-test-secret-with-at-least-32-bytes"
@@ -35,6 +35,13 @@ def _token(request_id, *, scope="ai:index", subject="oep-core-lms", **overrides)
     return jwt.encode(claims, SECRET, algorithm="HS256")
 
 
+def _fresh(auth: dict[str, str]) -> dict[str, str]:
+    claims = jwt.decode(auth["Authorization"].split()[1], SECRET,
+                        algorithms=["HS256"], audience=AUDIENCE, issuer=ISSUER)
+    claims["jti"] = str(uuid4())
+    return {**auth, "Authorization": "Bearer " + jwt.encode(claims, SECRET, algorithm="HS256")}
+
+
 @pytest.fixture(scope="module")
 def job_dsn():
     base_dsn = os.environ.get("AI_TUTOR_TEST_DATABASE_URL")
@@ -45,7 +52,7 @@ def job_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         isolated_dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(isolated_dsn) == [1, 2, 3]
+        assert migrate(isolated_dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
         yield isolated_dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:
@@ -145,23 +152,23 @@ def test_versioned_course_access_hides_vectors_and_rejects_old_student_assertion
                        "Authorization": "Bearer " + student_token}
     with TestClient(create_app()) as client:
         assert client.put(path, json={"course_version": 5, "active": False}).status_code == 401
-        assert client.put(path, headers=student_headers,
+        assert client.put(path, headers=_fresh(student_headers),
                           json={"course_version": 5, "active": False}).status_code == 401
-        assert client.put(path, headers=index_headers,
+        assert client.put(path, headers=_fresh(index_headers),
                           json={"course_version": 5, "active": False}).status_code == 204
         assert matches() == []
         assert client.get(f"/internal/v1/ai/courses/{course}/status",
-                          headers=student_headers).status_code == 403
-        assert client.put(path, headers=index_headers,
+                          headers=_fresh(student_headers)).status_code == 403
+        assert client.put(path, headers=_fresh(index_headers),
                           json={"course_version": 4, "active": True}).status_code == 204
         assert matches() == []
-        assert client.put(path, headers=index_headers,
+        assert client.put(path, headers=_fresh(index_headers),
                           json={"course_version": 5, "active": True}).status_code == 409
-        assert client.put(path, headers=index_headers,
+        assert client.put(path, headers=_fresh(index_headers),
                           json={"course_version": 6, "active": True}).status_code == 204
         assert len(matches()) == 1
         assert client.get(f"/internal/v1/ai/courses/{course}/status",
-                          headers=student_headers).status_code == 200
+                          headers=_fresh(student_headers)).status_code == 200
 
 
 @pytest.mark.integration
@@ -194,7 +201,7 @@ def test_private_admin_index_status_lists_queue_ready_and_failures_without_sourc
     path = f"/internal/v1/ai/courses/{course}/index-status"
     with TestClient(create_app()) as client:
         assert client.get(path).status_code == 401
-        result = client.get(path, headers=auth)
+        result = client.get(path, headers=_fresh(auth))
     assert result.status_code == 200
     body = result.json()
     assert body["embedding_space_key"] == "admin-status-space"
@@ -234,7 +241,7 @@ def test_admin_status_shows_queued_retry_of_failed_current_version(
             "X-Request-Id": str(request_id)}
     with TestClient(create_app()) as client:
         response = client.get(f"/internal/v1/ai/courses/{course}/index-status",
-                              headers=auth)
+                              headers=_fresh(auth))
         student_auth = {
             "Authorization": "Bearer " + _token(
                 request_id, scope="ai:student", subject=str(uuid4()),
@@ -242,7 +249,7 @@ def test_admin_status_shows_queued_retry_of_failed_current_version(
             "X-Request-Id": str(request_id),
         }
         readiness = client.get(f"/internal/v1/ai/courses/{course}/status",
-                               headers=student_auth)
+                               headers=_fresh(student_auth))
     assert response.status_code == 200
     assert response.json()["items"][0]["state"] == "QUEUED"
     assert response.json()["items"][0]["error_code"] is None
@@ -271,17 +278,17 @@ def test_private_index_routes_enforce_service_scope_and_event_replay(
         {**headers, "Authorization": "Bearer " + _token(request_id, subject="student")},
     ):
         assert client.post(path, json=body, headers=denied).status_code == 401
-    created = client.post(path, json=body, headers=headers)
+    created = client.post(path, json=body, headers=_fresh(headers))
     assert created.status_code == 202
     job = created.json()
     assert job["event_id"] == body["event_id"] and job["status"] == "QUEUED"
-    assert client.post(path, json=body, headers=headers).status_code == 200
-    assert client.get(path + "/" + job["id"], headers=headers).json() == job
-    assert client.get(path + "/" + str(uuid4()), headers=headers).status_code == 404
-    conflict = client.post(path, json={**body, "version_number": 2}, headers=headers)
+    assert client.post(path, json=body, headers=_fresh(headers)).status_code == 200
+    assert client.get(path + "/" + job["id"], headers=_fresh(headers)).json() == job
+    assert client.get(path + "/" + str(uuid4()), headers=_fresh(headers)).status_code == 404
+    conflict = client.post(path, json={**body, "version_number": 2}, headers=_fresh(headers))
     assert conflict.status_code == 409
     assert conflict.json()["error"]["code"] == "INDEX_EVENT_CONFLICT"
-    assert client.post(path, json={**body, "unexpected": "value"}, headers=headers).status_code == 422
+    assert client.post(path, json={**body, "unexpected": "value"}, headers=_fresh(headers)).status_code == 422
 
 
 @pytest.mark.integration
@@ -317,8 +324,8 @@ def test_deactivation_tombstone_hides_vectors_and_fences_late_upsert(
         vector=[1, 0, 0], limit=5)] == [chunk]
     path = f"/internal/v1/ai/sources/{content}/deactivate"
     body = {"course_id": str(course), "lesson_id": str(lesson), "version_number": 1}
-    assert client.post(path, json=body, headers=headers).status_code == 204
-    assert client.post(path, json=body, headers=headers).status_code == 204
+    assert client.post(path, json=body, headers=_fresh(headers)).status_code == 204
+    assert client.post(path, json=body, headers=_fresh(headers)).status_code == 204
     assert store.query(course_id=course, lesson_ids=(lesson,), space_key="space",
                        vector=[1, 0, 0], limit=5) == []
     with psycopg.connect(job_dsn, row_factory=dict_row) as connection:
@@ -330,7 +337,7 @@ def test_deactivation_tombstone_hides_vectors_and_fences_late_upsert(
         enqueue_index_event(connection, delayed)
         assert superseded_event(connection, delayed) is True
     assert client.post(path, json={**body, "lesson_id": str(uuid4())},
-                       headers=headers).status_code == 409
+                       headers=_fresh(headers)).status_code == 409
 
 
 @pytest.mark.integration
@@ -344,7 +351,7 @@ def test_deactivation_before_upsert_is_durable(job_dsn: str, monkeypatch: pytest
     course, lesson, content = uuid4(), uuid4(), uuid4()
     path = f"/internal/v1/ai/sources/{content}/deactivate"
     body = {"course_id": str(course), "lesson_id": str(lesson), "version_number": 3}
-    assert client.post(path, json=body, headers=headers).status_code == 204
+    assert client.post(path, json=body, headers=_fresh(headers)).status_code == 204
     with psycopg.connect(job_dsn) as connection:
         late = IndexEvent(uuid4(), content, course, lesson, 3, "UPSERT")
         enqueue_index_event(connection, late)

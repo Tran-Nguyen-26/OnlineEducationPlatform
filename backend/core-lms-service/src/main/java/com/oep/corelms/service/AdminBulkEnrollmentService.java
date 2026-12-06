@@ -37,7 +37,6 @@ public class AdminBulkEnrollmentService {
     private final CourseInviteCodeRepository inviteCodes;
     private final BulkEnrollRowService rowService;
 
-    @Transactional(readOnly = true)
     public List<BulkEnrollRowResult> bulkEnroll(UUID courseId, UUID inviteCodeId, List<String> rawEmails) {
         if (!courses.existsById(courseId)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "Course not found");

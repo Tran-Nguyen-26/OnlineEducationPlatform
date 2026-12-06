@@ -74,6 +74,24 @@ class AiTutorIndexOutboxTest {
     }
 
     @Test
+    void queuesDocxDocumentsAndVttFilesForIndexing() {
+        EntityManager em = mock(EntityManager.class);
+        AiTutorIndexOutbox outbox = new AiTutorIndexOutbox(new ObjectMapper());
+        ReflectionTestUtils.setField(outbox, "em", em);
+        LessonContent docx = source(ContentType.DOCUMENT, UploadStatus.AVAILABLE);
+        docx.setFileName("lesson.docx");
+        docx.setMimeType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        LessonContent vtt = source(ContentType.FILE, UploadStatus.AVAILABLE);
+        vtt.setFileName("captions.vtt");
+        vtt.setMimeType("text/vtt");
+
+        outbox.publishIfEligible(docx);
+        outbox.publishIfEligible(vtt);
+
+        verify(em, times(2)).persist(any(OutboxEvent.class));
+    }
+
+    @Test
     void recoveryUsesStableEventIdentityForSameContentVersion() throws Exception {
         EntityManager em = mock(EntityManager.class);
         ObjectMapper mapper = new ObjectMapper();

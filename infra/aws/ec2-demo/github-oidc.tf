@@ -6,6 +6,19 @@ variable "github_repo" {
   default     = "Tran-Nguyen-26/OnlineEducationPlatform"
 }
 
+# GitHub now puts the immutable numeric ids in the OIDC subject: repo:<owner>@<owner_id>/<repo>@<repo_id>:environment:<env>
+# (look at "sub" in the Diagnose step of a Deploy run). Matching on the ids means a deleted-and-recreated repo with the same
+# name cannot assume the role.
+variable "github_owner_id" {
+  description = "Numeric id of the GitHub owner (user or organisation)"
+  default     = "204847246"
+}
+
+variable "github_repo_id" {
+  description = "Numeric id of the GitHub repository"
+  default     = "1412872919"
+}
+
 variable "github_environment" {
   description = "GitHub environment whose jobs may assume the deploy role (put required reviewers on it in the repo settings)"
   default     = "production"
@@ -30,7 +43,10 @@ resource "aws_iam_role" "github_deploy" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repo}:environment:${var.github_environment}"
+          "token.actions.githubusercontent.com:sub" = [
+            "repo:${split("/", var.github_repo)[0]}@${var.github_owner_id}/${split("/", var.github_repo)[1]}@${var.github_repo_id}:environment:${var.github_environment}",
+            "repo:${var.github_repo}:environment:${var.github_environment}", # older subject format, still accepted
+          ]
         }
       }
     }]

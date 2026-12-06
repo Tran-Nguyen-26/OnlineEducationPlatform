@@ -49,10 +49,13 @@ public class AdminSeeder implements ApplicationRunner {
             return;
         }
 
+        String normalizedEmail = seedEmail.trim().toLowerCase(java.util.Locale.ROOT);
         User admin = new User();
-        admin.setEmail(seedEmail);
+        admin.setEmail(normalizedEmail);
         admin.setRole(UserRole.ADMIN);
         admin.setAccountStatus(AccountStatus.ACTIVE);
+        admin.setRootAdmin(true);
+        admin.setEmailVerifiedAt(java.time.Instant.now());
         admin = users.save(admin);
 
         AuthIdentity identity = new AuthIdentity();
@@ -67,7 +70,6 @@ public class AdminSeeder implements ApplicationRunner {
         profile.setFullName("Center Admin");
         userProfiles.save(profile);
 
-        log.warn("Seeded default ADMIN account: email={}, password={} (must change on first login)",
-                seedEmail, seedPassword);
+        log.warn("Seeded default ADMIN account: email={} (must change password on first login)", normalizedEmail);
     }
 }

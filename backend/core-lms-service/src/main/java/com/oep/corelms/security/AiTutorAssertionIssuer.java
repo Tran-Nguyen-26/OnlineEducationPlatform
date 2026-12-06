@@ -51,13 +51,21 @@ public class AiTutorAssertionIssuer {
         return issueIndexerAt(requestId, Instant.now());
     }
 
+    public String issueConfig(UUID requestId) {
+        return issueServiceAt(requestId, "ai:config", Instant.now());
+    }
+
     String issueIndexerAt(UUID requestId, Instant now) {
+        return issueServiceAt(requestId, "ai:index", now);
+    }
+
+    private String issueServiceAt(UUID requestId, String scope, Instant now) {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer("oep-core-lms")
                 .audience("m7-ai-tutor")
                 .subject("oep-core-lms")
                 .claim("request_id", requestId.toString())
-                .claim("scope", "ai:index")
+                .claim("scope", scope)
                 .jwtID(UUID.randomUUID().toString())
                 .issueTime(Date.from(now))
                 .notBeforeTime(Date.from(now))

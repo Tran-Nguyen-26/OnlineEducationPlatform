@@ -47,10 +47,22 @@ public class AnnouncementService {
             case "ADMIN" -> true;
             case "INSTRUCTOR" -> courseInstructors.existsByCourse_IdAndInstructor_Id(courseId, userId);
             default -> enrollments.findByCourseIdAndStudentId(courseId, userId)
-                    .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE || e.getStatus() == EnrollmentStatus.COMPLETED).isPresent();
+                    .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE
+                            || e.getStatus() == EnrollmentStatus.COMPLETED
+                            || e.getStatus() == EnrollmentStatus.ARCHIVED_STATIC).isPresent();
         };
         if (!allowed) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's announcements");
+        }
+        if ("STUDENT".equals(role)) {
+            Course course = courses.findById(courseId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Course not found"));
+            if (course.getLifecycleStatus() != com.oep.coremodel.enums.CourseLifecycleStatus.PUBLISHED) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "Course is not published");
+            }
+            if (course.currentPhase() == com.oep.coremodel.enums.CoursePhase.UPCOMING) {
+                throw new BusinessException(ErrorCode.COURSE_NOT_OPEN, "Course has not opened yet");
+            }
         }
         return announcements.findByCourse_IdOrderByCreatedAtDesc(courseId).stream().map(this::toResponse).toList();
     }

@@ -23,7 +23,7 @@ export function Toc({ headings, scrollEl }: { headings: Heading[]; scrollEl: HTM
 
   if (headings.length < 2) return null
   return (
-    <nav aria-label="Trên trang này" className="sticky top-6 text-sm">
+    <nav aria-label="Trên trang này" className="text-sm">
       <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Trên trang này</div>
       <ul className="space-y-1 border-l border-slate-200">
         {headings.map((h) => (

@@ -103,7 +103,59 @@ public class MessagingConfig {
 
     @Bean
     Queue scoreSyncQueue() {
-        return new Queue(MessagingConstants.QUEUE_SCORE_SYNC, true);
+        return QueueBuilder.durable(MessagingConstants.QUEUE_SCORE_SYNC)
+                .deadLetterExchange(MessagingConstants.DLX)
+                .deadLetterRoutingKey(MessagingConstants.DLQ_SCORE_SYNC_KEY)
+                .build();
+    }
+
+    @Bean
+    Queue scoreSyncDeadLetterQueue() {
+        return QueueBuilder.durable(MessagingConstants.QUEUE_SCORE_SYNC_DLQ).build();
+    }
+
+    @Bean
+    Binding scoreSyncDeadLetterBinding(Queue scoreSyncDeadLetterQueue, DirectExchange deadLetterExchange) {
+        return BindingBuilder.bind(scoreSyncDeadLetterQueue).to(deadLetterExchange).with(MessagingConstants.DLQ_SCORE_SYNC_KEY);
+    }
+
+    @Bean
+    Queue emailQueue() {
+        return QueueBuilder.durable(MessagingConstants.QUEUE_EMAIL)
+                .deadLetterExchange(MessagingConstants.DLX)
+                .deadLetterRoutingKey(MessagingConstants.DLQ_EMAIL_KEY)
+                .build();
+    }
+
+    @Bean
+    Queue emailDeadLetterQueue() {
+        return QueueBuilder.durable(MessagingConstants.QUEUE_EMAIL_DLQ).build();
+    }
+
+    @Bean
+    Binding emailBinding(Queue emailQueue, TopicExchange oepExchange) {
+        return BindingBuilder.bind(emailQueue).to(oepExchange).with(MessagingConstants.RK_EMAIL);
+    }
+
+    @Bean
+    Binding emailDeadLetterBinding(Queue emailDeadLetterQueue, DirectExchange deadLetterExchange) {
+        return BindingBuilder.bind(emailDeadLetterQueue).to(deadLetterExchange).with(MessagingConstants.DLQ_EMAIL_KEY);
+    }
+
+    /** Dedicated email retry policy: 3x exponential backoff before DLQ (BUG-05, WK-06). */
+    @Bean
+    org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory emailListenerFactory(
+            org.springframework.boot.autoconfigure.amqp.SimpleRabbitListenerContainerFactoryConfigurer configurer,
+            org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory) {
+        var factory = new org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory();
+        configurer.configure(factory, connectionFactory);
+        factory.setDefaultRequeueRejected(false);
+        factory.setAdviceChain(org.springframework.amqp.rabbit.config.RetryInterceptorBuilder.stateless()
+                .maxAttempts(3)
+                .backOffOptions(1000, 2.0, 10000)
+                .recoverer(new org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer())
+                .build());
+        return factory;
     }
 
     @Bean
@@ -112,13 +164,45 @@ public class MessagingConfig {
     }
 
     @Bean
-    Binding quizPublishedBinding(Queue notificationQueue, TopicExchange oepExchange) {
-        return BindingBuilder.bind(notificationQueue).to(oepExchange).with(MessagingConstants.RK_QUIZ_PUBLISHED);
+    Binding scoreSyncBinding(Queue scoreSyncQueue, TopicExchange oepExchange) {
+        return BindingBuilder.bind(scoreSyncQueue).to(oepExchange).with(MessagingConstants.RK_SCORE_SYNC);
+    }
+
+    // ---- Mass Exam async submission pipeline (W01) -----------------------------------------------------------------------
+    @Bean
+    Queue examSubmissionQueue() {
+        return QueueBuilder.durable(MessagingConstants.QUEUE_EXAM_SUBMISSION)
+                .deadLetterExchange(MessagingConstants.DLX)
+                .deadLetterRoutingKey(MessagingConstants.DLQ_EXAM_SUBMISSION_KEY)
+                .build();
     }
 
     @Bean
-    Binding scoreSyncBinding(Queue scoreSyncQueue, TopicExchange oepExchange) {
-        return BindingBuilder.bind(scoreSyncQueue).to(oepExchange).with(MessagingConstants.RK_SCORE_SYNC);
+    Queue examSubmissionDeadLetterQueue() {
+        return QueueBuilder.durable(MessagingConstants.QUEUE_EXAM_SUBMISSION_DLQ).build();
+    }
+
+    @Bean
+    Binding examSubmissionBinding(Queue examSubmissionQueue, TopicExchange oepExchange) {
+        return BindingBuilder.bind(examSubmissionQueue).to(oepExchange).with(MessagingConstants.RK_EXAM_SUBMISSION);
+    }
+
+    @Bean
+    Binding examSubmissionDeadLetterBinding(Queue examSubmissionDeadLetterQueue, DirectExchange deadLetterExchange) {
+        return BindingBuilder.bind(examSubmissionDeadLetterQueue).to(deadLetterExchange)
+                .with(MessagingConstants.DLQ_EXAM_SUBMISSION_KEY);
+    }
+
+    @Bean
+    org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory examSubmissionListenerFactory(
+            org.springframework.boot.autoconfigure.amqp.SimpleRabbitListenerContainerFactoryConfigurer configurer,
+            org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory) {
+        var factory = new org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory();
+        configurer.configure(factory, connectionFactory);
+        factory.setConcurrentConsumers(4);
+        factory.setMaxConcurrentConsumers(8);
+        factory.setPrefetchCount(10);
+        return factory;
     }
 
     @Bean

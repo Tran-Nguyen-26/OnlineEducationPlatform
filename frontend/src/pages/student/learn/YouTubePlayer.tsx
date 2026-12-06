@@ -6,11 +6,15 @@ function loadYouTubeApi(): Promise<any> {
   const w = window as any
   if (w.YT?.Player) return Promise.resolve(w.YT)
   if (!apiPromise) {
-    apiPromise = new Promise((resolve) => {
+    apiPromise = new Promise((resolve, reject) => {
       const prev = w.onYouTubeIframeAPIReady
       w.onYouTubeIframeAPIReady = () => { prev?.(); resolve(w.YT) }
       const tag = document.createElement('script')
       tag.src = 'https://www.youtube.com/iframe_api'
+      tag.onerror = () => {
+        apiPromise = null
+        reject(new Error('Failed to load YouTube IFrame API'))
+      }
       document.head.appendChild(tag)
     })
   }

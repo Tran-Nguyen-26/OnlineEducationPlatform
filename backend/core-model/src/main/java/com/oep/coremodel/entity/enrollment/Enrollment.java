@@ -21,7 +21,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @Entity
-@Table(name = "enrollments", uniqueConstraints = {@UniqueConstraint(name = "uq_enrollments_course_id_student_id", columnNames = {"course_id", "student_id"})}, indexes = {@Index(name = "idx_enrollments_student_id_status", columnList = "student_id, status"), @Index(name = "idx_enrollments_invite_code_id", columnList = "invite_code_id")})
+@Table(name = "enrollments", uniqueConstraints = {@UniqueConstraint(name = "uq_enrollments_course_id_student_id", columnNames = {"course_id", "student_id"})}, indexes = {@Index(name = "idx_enrollments_student_id_status", columnList = "student_id, status"), @Index(name = "idx_enrollments_invite_code_id", columnList = "invite_code_id"), @Index(name = "idx_enrollments_active_expires", columnList = "status, access_expires_at")})
 public class Enrollment extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -52,4 +52,21 @@ public class Enrollment extends BaseEntity {
 
     @Column(name = "removed_at", nullable = true)
     private Instant removedAt;
+
+    @Column(name = "access_expires_at", nullable = true)
+    private Instant accessExpiresAt;
+
+    @Column(name = "archived_at", nullable = true)
+    private Instant archivedAt;
+
+    public boolean isAccessExpired(Instant now) {
+        if (accessExpiresAt == null) return false;
+        Instant effectiveNow = now != null ? now : Instant.now();
+        return effectiveNow.isAfter(accessExpiresAt);
+    }
+
+    public boolean isEffectivelyArchived(Instant now) {
+        return status == EnrollmentStatus.ARCHIVED_STATIC
+                || (status == EnrollmentStatus.ACTIVE && isAccessExpired(now));
+    }
 }

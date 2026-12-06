@@ -2,6 +2,7 @@ package com.oep.corelms.controller;
 
 import com.oep.corelms.dto.admin.CreateLessonRequest;
 import com.oep.corelms.dto.admin.LessonResponse;
+import com.oep.corelms.dto.admin.ReorderRequest;
 import com.oep.corelms.dto.admin.UpdateLessonRequest;
 import com.oep.corelms.service.AdminLessonService;
 import com.oep.corelms.service.AuditLogService;
@@ -24,6 +25,7 @@ public class AdminLessonController {
     private final AuditLogService auditLogService;
 
     @PostMapping("/api/admin/modules/{moduleId}/lessons")
+    @org.springframework.transaction.annotation.Transactional
     public LessonResponse create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID moduleId,
                                   @Valid @RequestBody CreateLessonRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -37,7 +39,18 @@ public class AdminLessonController {
         return lessonService.list(moduleId);
     }
 
+    @PatchMapping("/api/admin/modules/{moduleId}/lessons/reorder")
+    @org.springframework.transaction.annotation.Transactional
+    public List<LessonResponse> reorder(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID moduleId,
+                                        @Valid @RequestBody ReorderRequest request) {
+        List<LessonResponse> response = lessonService.reorder(moduleId, request.orderedIds());
+        auditLogService.record(UUID.fromString(jwt.getSubject()), "REORDER_LESSONS", "MODULE", moduleId,
+                Map.of("count", response.size()));
+        return response;
+    }
+
     @PatchMapping("/api/admin/lessons/{lessonId}")
+    @org.springframework.transaction.annotation.Transactional
     public LessonResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId,
                                   @Valid @RequestBody UpdateLessonRequest request) {
         LessonResponse response = lessonService.update(lessonId, request);
@@ -46,6 +59,7 @@ public class AdminLessonController {
     }
 
     @DeleteMapping("/api/admin/lessons/{lessonId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId) {
         lessonService.delete(lessonId);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "DELETE_LESSON", "LESSON", lessonId, null);

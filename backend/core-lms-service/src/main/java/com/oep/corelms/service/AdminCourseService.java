@@ -35,6 +35,10 @@ public class AdminCourseService {
     private AiTutorIndexOutbox aiIndexOutbox;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LessonContentRepository lessonContents;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WaitlistService waitlistService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CoursePublishValidationService publishValidation;
 
     @Transactional
     public CourseResponse create(UUID adminId, CreateCourseRequest request) {
@@ -48,7 +52,8 @@ public class AdminCourseService {
         course.setCapacity(request.capacity());
         course.setStartAt(request.startAt());
         course.setEndAt(request.endAt());
-        course.setLearningMode(request.learningMode() == null ? LearningMode.FREE_NAVIGATION : request.learningMode());
+        course.setAccessPeriodDays(request.accessPeriodDays());
+        course.setLearningMode(request.learningMode() == null ? LearningMode.SEQUENTIAL : request.learningMode());
         course.setFeeAmount(request.feeAmount());
         if (request.quizWeightPercent() != null) course.setQuizWeightPercent(request.quizWeightPercent());
         course.setPassingPercent(request.passingPercent());
@@ -80,12 +85,14 @@ public class AdminCourseService {
         Subject subject = subjects.findById(request.subjectId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Subject not found"));
 
+        Integer previousCapacity = course.getCapacity();
         course.setSubject(subject);
         course.setTitle(request.title());
         course.setDescription(request.description());
         course.setCapacity(request.capacity());
         course.setStartAt(request.startAt());
         course.setEndAt(request.endAt());
+        course.setAccessPeriodDays(request.accessPeriodDays());
         course.setLearningMode(request.learningMode());
         course.setFeeAmount(request.feeAmount());
         if (request.quizWeightPercent() != null) course.setQuizWeightPercent(request.quizWeightPercent());
@@ -94,7 +101,13 @@ public class AdminCourseService {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Ngày kết thúc phải sau ngày bắt đầu");
         }
 
-        return CourseResponse.from(courses.saveAndFlush(course));
+        Course saved = courses.saveAndFlush(course);
+        boolean capacityExpanded = (request.capacity() == null && previousCapacity != null)
+                || (request.capacity() != null && previousCapacity != null && request.capacity() > previousCapacity);
+        if (capacityExpanded && waitlistService != null) {
+            waitlistService.promoteAvailable(id);
+        }
+        return CourseResponse.from(saved);
     }
 
     /** DRAFT is only ever the initial state; a published course is never sent back to DRAFT. */
@@ -105,10 +118,25 @@ public class AdminCourseService {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Cannot move a course back to DRAFT");
         }
         CourseLifecycleStatus previous = course.getLifecycleStatus();
-        if (target == CourseLifecycleStatus.PUBLISHED && course.getLifecycleStatus() == CourseLifecycleStatus.DRAFT) {
-            // BRD publish validation (simplified, no LO): an empty course must not reach learners.
-            if (lessons.countByCourseIds(List.of(id)).stream().mapToLong(r -> ((Number) r[1]).longValue()).sum() == 0) {
-                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Không thể phát hành: khóa học chưa có bài học nào");
+        if (target == CourseLifecycleStatus.PUBLISHED) {
+            if (publishValidation != null) {
+                var validation = publishValidation.validate(id);
+                if (!validation.valid()) {
+                    String msg = validation.errors().stream()
+                            .map(com.oep.corelms.dto.admin.PublishValidationItem::message)
+                            .findFirst()
+                            .orElse("Khóa học chưa đủ điều kiện phát hành");
+                    throw new BusinessException(
+                            ErrorCode.PUBLISH_VALIDATION_FAILED,
+                            msg,
+                            java.util.Map.of(
+                                    "errors", validation.errors(),
+                                    "warnings", validation.warnings(),
+                                    "items", validation.items()));
+                }
+            } else if (lessons.countByCourseIds(List.of(id)).stream().mapToLong(r -> ((Number) r[1]).longValue()).sum() == 0) {
+                // BRD publish validation fallback when validation service is not wired in unit tests.
+                throw new BusinessException(ErrorCode.PUBLISH_VALIDATION_FAILED, "Không thể phát hành: khóa học chưa có bài học nào");
             }
         }
         course.setLifecycleStatus(target);

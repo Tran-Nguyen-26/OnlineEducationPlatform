@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the five images and pushes them to the ECR repositories created by infra/aws/ecs-managed.
+# Builds the six images (4 Java services, frontend, ai-tutor) and pushes them to the ECR repositories created by infra/aws/ecs-managed.
 # Usage: scripts/push-ecr.sh <aws-region> [tag]     (needs: aws cli logged in, docker)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,4 +14,6 @@ for svc in core-lms-service assessment-service worker-service api-gateway; do
 done
 docker build -t "$REGISTRY/oep/frontend:$TAG" --build-arg VITE_API_BASE_URL= ../frontend
 docker push "$REGISTRY/oep/frontend:$TAG"
-echo "Pushed 5 images with tag $TAG. Now: aws ecs update-service --cluster oep-<env> --service <name> --force-new-deployment"
+docker build -t "$REGISTRY/oep/ai-tutor:$TAG" ../ai-tutor
+docker push "$REGISTRY/oep/ai-tutor:$TAG"
+echo "Pushed 6 images with tag $TAG. Now: aws ecs update-service --cluster oep-<env> --service <name> --force-new-deployment"

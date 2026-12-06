@@ -34,4 +34,12 @@ public class EventNotifier {
     public void send(UUID userId, String type, String title, String message, String dedupeKey, UUID courseId) {
         publish(new NotificationRequestedEvent(userId, type, title, message, dedupeKey, "COURSE", courseId, Instant.now()));
     }
+
+    /** Enqueues a security/transactional email directly to oep.worker.email via ACID Outbox (bypasses in-app preference). */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void sendEmailDirect(UUID userId, String type, String title, String message, String dedupeKey) {
+        NotificationRequestedEvent event = new NotificationRequestedEvent(
+                userId, type, title, message, dedupeKey, "USER", userId, Instant.now());
+        em.persist(OutboxEvents.email(event, mapper));
+    }
 }

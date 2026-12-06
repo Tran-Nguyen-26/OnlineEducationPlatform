@@ -24,8 +24,9 @@ public abstract class BaseEntity {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || Hibernate.getClass(this) != Hibernate.getClass(o)) return false;
+        UUID selfId = this.getId();
         UUID otherId = ((BaseEntity) o).getId();
-        return id != null && id.equals(otherId);
+        return selfId != null && selfId.equals(otherId);
     }
 
     @Override

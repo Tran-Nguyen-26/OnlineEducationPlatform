@@ -1,5 +1,17 @@
 # Thử AI Tutor trên máy này
 
+## Khởi động bằng một lệnh
+
+Trong thư mục `backend`, chạy `docker compose up -d --build`, sau đó mở
+<http://127.0.0.1:5173/>. Compose tự chạy migration M7, API, consumer, worker,
+bốn dịch vụ Java, frontend và hạ tầng. Theo dõi bằng `docker compose ps` hoặc
+`docker compose logs -f ai-tutor-api ai-index-worker core-lms-service`.
+Chạy `docker compose down` để dừng mà vẫn giữ dữ liệu. Giữ nguyên hai file
+`backend/.env` và `ai-tutor/.env.local` đang có trên máy này; cấu hình Compose
+dùng `OEP_DEV_DB_NAME` trong `backend/.env` để chọn database demo hiện hữu.
+Docker Desktop phải đang hoạt động. Phần khởi động nhiều terminal dưới đây
+chỉ dành cho trường hợp muốn chạy từng tiến trình trực tiếp trên Windows.
+
 ## Kết quả đã xác nhận
 
 Giao diện Student có tab **AI Tutor** trong trang học; Admin có mục **Tiến độ tài liệu AI Tutor** trong tab **Nội dung**. Ngày 22/11/2026, luồng thật qua gateway → core LMS → M7 → Jina → Groq đã trả lời câu hỏi về tài liệu Python, lưu lịch sử và trích dẫn đúng nguồn. Sau khi khởi động các dịch vụ dưới đây, mở <http://127.0.0.1:5173/>. Các tiến trình thử đã được dừng sau khi kiểm chứng theo yêu cầu của chủ dự án.
@@ -52,8 +64,8 @@ uv run --locked python -m oep_ai_tutor.migrate
 ```powershell
 # Cửa sổ API, sau khi nạp .env.local như trên:
 uv run --locked uvicorn oep_ai_tutor.app:create_app --factory --host 127.0.0.1 --port 8000
-# Cửa sổ consumer: uv run --locked python -m oep_ai_tutor.index_consumer
-# Cửa sổ worker:   uv run --locked python -m oep_ai_tutor.index_worker
+# Cửa sổ consumer: uv run --locked python -m oep_ai_tutor.indexing.consumer
+# Cửa sổ worker:   uv run --locked python -m oep_ai_tutor.indexing.worker
 ```
 
 Chạy **mỗi tiến trình ở cửa sổ riêng**, không chạy ba dòng cuối nối tiếp trong một cửa sổ. `http://127.0.0.1:8000/healthz` phải trả `{"status":"ok"}`.

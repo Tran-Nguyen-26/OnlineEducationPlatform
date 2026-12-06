@@ -1,174 +1,172 @@
 {
- "title": "OEP Overview",
- "uid": "oep-overview",
- "schemaVersion": 39,
- "refresh": "15s",
- "time": {
-  "from": "now-1h",
-  "to": "now"
- },
- "panels": [
-  {
-   "id": 1,
-   "type": "timeseries",
-   "title": "Requests / s by service",
-   "gridPos": {
-    "x": 0,
-    "y": 0,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "reqps"
-    }
-   },
-   "targets": [
-    {
-     "expr": "sum by (application) (rate(http_server_requests_seconds_count[1m]))",
-     "legendFormat": "{{application}} {{status}}",
-     "refId": "A"
-    }
-   ]
+  "title": "OEP Overview",
+  "uid": "oep-overview",
+  "schemaVersion": 39,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
   },
-  {
-   "id": 2,
-   "type": "timeseries",
-   "title": "5xx ratio",
-   "gridPos": {
-    "x": 12,
-    "y": 0,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percentunit"
-    }
-   },
-   "targets": [
+  "panels": [
     {
-     "expr": "sum by (application) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) / sum by (application) (rate(http_server_requests_seconds_count[5m]))",
-     "legendFormat": "{{application}} {{status}}",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "id": 3,
-   "type": "timeseries",
-   "title": "p95 latency",
-   "gridPos": {
-    "x": 0,
-    "y": 8,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "s"
-    }
-   },
-   "targets": [
+      "id": 1,
+      "type": "timeseries",
+      "title": "Requests / s by service",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "fieldConfig": { "defaults": { "unit": "reqps" } },
+      "targets": [
+        {
+          "expr": "sum by (application) (rate(http_server_requests_seconds_count[1m]))",
+          "legendFormat": "{{application}}",
+          "refId": "A"
+        }
+      ]
+    },
     {
-     "expr": "histogram_quantile(0.95, sum by (le, application) (rate(http_server_requests_seconds_bucket[5m])))",
-     "legendFormat": "{{application}} {{status}}",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "id": 4,
-   "type": "timeseries",
-   "title": "JVM heap used",
-   "gridPos": {
-    "x": 12,
-    "y": 8,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "bytes"
-    }
-   },
-   "targets": [
+      "id": 2,
+      "type": "timeseries",
+      "title": "5xx ratio (SLO < 0.5%)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "targets": [
+        {
+          "expr": "sum by (application) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) / sum by (application) (rate(http_server_requests_seconds_count[5m]))",
+          "legendFormat": "{{application}}",
+          "refId": "A"
+        }
+      ]
+    },
     {
-     "expr": "sum by (application) (jvm_memory_used_bytes{area=\"heap\"})",
-     "legendFormat": "{{application}} {{status}}",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "id": 5,
-   "type": "timeseries",
-   "title": "Outbox pending / failed",
-   "gridPos": {
-    "x": 0,
-    "y": 16,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short"
-    }
-   },
-   "targets": [
+      "id": 3,
+      "type": "timeseries",
+      "title": "p95 latency (SLO < 300ms)",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, application) (rate(http_server_requests_seconds_bucket[5m])))",
+          "legendFormat": "{{application}}",
+          "refId": "A"
+        }
+      ]
+    },
     {
-     "expr": "oep_outbox_pending",
-     "legendFormat": "{{application}} {{status}}",
-     "refId": "A"
-    }
-   ]
-  },
-  {
-   "id": 6,
-   "type": "timeseries",
-   "title": "Business: enrollments, quiz submits, logins",
-   "gridPos": {
-    "x": 12,
-    "y": 16,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prom"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short"
-    }
-   },
-   "targets": [
+      "id": 4,
+      "type": "timeseries",
+      "title": "JVM heap used",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "targets": [
+        {
+          "expr": "sum by (application) (jvm_memory_used_bytes{area=\"heap\"})",
+          "legendFormat": "{{application}}",
+          "refId": "A"
+        }
+      ]
+    },
     {
-     "expr": "sum by (type) (rate(oep_business_events_total[5m]))",
-     "legendFormat": "{{application}} {{status}}",
-     "refId": "A"
+      "id": 5,
+      "type": "timeseries",
+      "title": "Outbox pending / failed",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "targets": [
+        {
+          "expr": "oep_outbox_pending",
+          "legendFormat": "pending ({{application}})",
+          "refId": "A"
+        },
+        {
+          "expr": "oep_outbox_failed",
+          "legendFormat": "failed ({{application}})",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Business: enrollments, quiz submits, logins",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "targets": [
+        {
+          "expr": "sum by (status) (rate(oep_enrollment_created_total[5m]))",
+          "legendFormat": "enrollment ({{status}})",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (application) (rate(oep_quiz_submitted_total[5m]))",
+          "legendFormat": "quiz_submitted ({{application}})",
+          "refId": "B"
+        },
+        {
+          "expr": "sum by (type) (rate(oep_business_events_total[5m]))",
+          "legendFormat": "{{type}}",
+          "refId": "C"
+        },
+        {
+          "expr": "sum by (application) (rate(oep_outbox_published_total[5m]))",
+          "legendFormat": "outbox_published ({{application}})",
+          "refId": "D"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Media Pipeline: Multipart Uploads, HLS Transcode & Worker /tmp Free Space",
+      "gridPos": { "x": 0, "y": 24, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "targets": [
+        {
+          "expr": "sum by (action) (rate(oep_multipart_upload_total[5m]))",
+          "legendFormat": "multipart {{action}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (outcome) (rate(oep_video_transcode_total[5m]))",
+          "legendFormat": "transcode {{outcome}}",
+          "refId": "B"
+        },
+        {
+          "expr": "oep_worker_tmp_free_bytes / 1073741824",
+          "legendFormat": "worker /tmp free GiB",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "AI Tutor: Index Queue, Failures & Daily Spend (USD)",
+      "gridPos": { "x": 12, "y": 24, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "targets": [
+        {
+          "expr": "oep_ai_rabbit_pending",
+          "legendFormat": "index queue pending",
+          "refId": "A"
+        },
+        {
+          "expr": "oep_ai_recent_chat_requests{status=\"FAILED_RETRYABLE\"}",
+          "legendFormat": "chat failures (1h)",
+          "refId": "B"
+        },
+        {
+          "expr": "oep_ai_generation_spend_usd",
+          "legendFormat": "spend USD",
+          "refId": "C"
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

@@ -1,4 +1,6 @@
 package com.oep.assessment.dto;
 
-public record UploadUrlResponse(String uploadUrl, String objectKey, long expiresInSeconds) {
+import java.util.UUID;
+
+public record UploadUrlResponse(UUID fileId, String uploadUrl, String objectKey, long expiresInSeconds) {
 }

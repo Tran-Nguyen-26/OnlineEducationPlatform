@@ -48,4 +48,7 @@ public class Message extends BaseEntity {
 
     @Column(name = "deleted_at", nullable = true)
     private Instant deletedAt;
+
+    @Column(name = "video_timestamp_seconds", nullable = true)
+    private Integer videoTimestampSeconds;
 }

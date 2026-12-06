@@ -16,7 +16,8 @@ import static org.mockito.Mockito.mock;
 class OutboxRelayMessageIdTest {
     private final OutboxRelay relay = new OutboxRelay(
             mock(OutboxEventRepository.class), mock(RabbitTemplate.class),
-            mock(MeterRegistry.class), new ObjectMapper());
+            mock(MeterRegistry.class), new ObjectMapper(),
+            mock(org.springframework.transaction.support.TransactionTemplate.class));
 
     @Test
     void aiDeliveryUsesPayloadEventIdWhileOtherEventsUseOutboxRowId() {

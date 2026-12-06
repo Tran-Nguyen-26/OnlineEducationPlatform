@@ -27,7 +27,7 @@ public class AuditLogService {
     private final UserRepository users;
     private final ObjectMapper objectMapper;
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void record(UUID actorId, String action, String targetType, UUID targetId, Map<String, Object> metadata) {
         AuditLog entry = new AuditLog();
         entry.setActor(users.getReferenceById(actorId));
@@ -41,7 +41,13 @@ public class AuditLogService {
     /** Own transaction, so the entry survives when the caller's transaction rolls back (e.g. a rejected login). */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void recordIndependent(UUID actorId, String action, String targetType, UUID targetId, Map<String, Object> metadata) {
-        record(actorId, action, targetType, targetId, metadata);
+        AuditLog entry = new AuditLog();
+        entry.setActor(users.getReferenceById(actorId));
+        entry.setAction(action);
+        entry.setTargetType(targetType);
+        entry.setTargetId(targetId);
+        entry.setMetadata(toJson(metadata));
+        auditLogs.save(entry);
     }
 
     @Transactional(readOnly = true)

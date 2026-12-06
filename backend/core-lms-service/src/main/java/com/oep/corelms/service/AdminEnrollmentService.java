@@ -52,8 +52,7 @@ public class AdminEnrollmentService {
     }
 
     private String csvField(String value) {
-        if (value == null) return "";
-        return "\"" + value.replace("\"", "\"\"") + "\"";
+        return com.oep.coremodel.util.CsvSanitizer.escape(value);
     }
 
     /**
@@ -80,7 +79,10 @@ public class AdminEnrollmentService {
             case WITHDRAWN -> e.setWithdrawnAt(now);
             case REMOVED -> e.setRemovedAt(now);
             case COMPLETED -> e.setCompletedAt(now);
-            case ACTIVE -> { /* manual promotion from WAITLISTED, no extra timestamp */ }
+            case ACTIVE -> {
+                e.setAccessExpiresAt(e.getCourse().computeAccessExpiresAt(now));
+                e.setArchivedAt(null);
+            }
             default -> throw new IllegalStateException("Unreachable");
         }
         Enrollment saved = enrollments.save(e);
@@ -100,6 +102,7 @@ public class AdminEnrollmentService {
         java.math.BigDecimal totalPaid = tuitionPaymentService.totalPaid(e.getId());
         return new AdminEnrollmentResponse(e.getId(), student.getId(), student.getEmail(), fullName, e.getStatus(),
                 e.getEnrolledAt(), e.getCompletedAt(), e.getWithdrawnAt(), e.getRemovedAt(),
-                course.getFeeAmount(), totalPaid, tuitionPaymentService.status(course.getFeeAmount(), totalPaid));
+                course.getFeeAmount(), totalPaid, tuitionPaymentService.status(course.getFeeAmount(), totalPaid),
+                e.getAccessExpiresAt(), e.getArchivedAt(), e.isEffectivelyArchived(Instant.now()));
     }
 }

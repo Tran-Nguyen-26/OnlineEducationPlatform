@@ -12,5 +12,9 @@ public interface CourseInstructorRepository extends JpaRepository<CourseInstruct
 
     List<CourseInstructor> findByCourse_Id(UUID courseId);
 
+    List<CourseInstructor> findByCourse_Subject_Id(UUID subjectId);
+
     boolean existsByCourse_IdAndInstructor_Id(UUID courseId, UUID instructorId);
+
+    boolean existsByCourse_Subject_IdAndInstructor_Id(UUID subjectId, UUID instructorId);
 }

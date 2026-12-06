@@ -2,6 +2,7 @@ package com.oep.corelms.controller;
 
 import com.oep.corelms.dto.admin.AdminUserDetailResponse;
 import com.oep.corelms.dto.admin.AdminUserResponse;
+import com.oep.corelms.dto.admin.CreateAdminRequest;
 import com.oep.corelms.dto.admin.CreateStudentRequest;
 import com.oep.corelms.dto.admin.PageResponse;
 import com.oep.corelms.dto.student.ProfileResponse;
@@ -44,8 +45,35 @@ public class AdminUserController {
     private final AuditLogService auditLogService;
     private final ProfileService profileService;
     private final com.oep.corelms.service.DataPrivacyService dataPrivacyService;
+    private final com.oep.corelms.service.AccountPrivacyService accountPrivacy;
+
+    @GetMapping("/privacy-requests")
+    public PageResponse<com.oep.corelms.service.AccountPrivacyService.PrivacyRequestResponse> listPrivacyRequests(
+            @RequestParam(required = false) com.oep.coremodel.enums.PrivacyRequestStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return accountPrivacy.listForAdmin(status, page, size);
+    }
+
+    @PostMapping("/privacy-requests/{requestId}/approve")
+    public com.oep.corelms.service.AccountPrivacyService.PrivacyRequestResponse approvePrivacyDelete(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID requestId,
+            @RequestBody(required = false) com.oep.corelms.service.AccountPrivacyService.ProcessPrivacyRequest req) {
+        return accountPrivacy.approveDelete(requestId, UUID.fromString(jwt.getSubject()),
+                req == null ? null : req.adminNote());
+    }
+
+    @PostMapping("/privacy-requests/{requestId}/reject")
+    public com.oep.corelms.service.AccountPrivacyService.PrivacyRequestResponse rejectPrivacyDelete(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID requestId,
+            @Valid @RequestBody com.oep.corelms.service.AccountPrivacyService.ProcessPrivacyRequest req) {
+        return accountPrivacy.rejectDelete(requestId, UUID.fromString(jwt.getSubject()), req.adminNote());
+    }
 
     @PostMapping("/teachers")
+    @org.springframework.transaction.annotation.Transactional
     public CreateTeacherResponse createTeacher(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateTeacherRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
         CreateTeacherResponse response = adminUserService.createTeacher(request);
@@ -54,9 +82,19 @@ public class AdminUserController {
     }
 
     @PostMapping("/students")
+    @org.springframework.transaction.annotation.Transactional
     public CreateTeacherResponse createStudent(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateStudentRequest request) {
         CreateTeacherResponse response = adminUserService.createStudent(request);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "CREATE_STUDENT", "USER", response.userId(), Map.of("email", response.email()));
+        return response;
+    }
+
+    @PostMapping("/admins")
+    @org.springframework.transaction.annotation.Transactional
+    public CreateTeacherResponse createAdmin(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateAdminRequest request) {
+        UUID actingAdminId = UUID.fromString(jwt.getSubject());
+        CreateTeacherResponse response = adminUserService.createAdmin(request, actingAdminId);
+        auditLogService.record(actingAdminId, "CREATE_ADMIN", "USER", response.userId(), Map.of("email", response.email()));
         return response;
     }
 
@@ -75,6 +113,7 @@ public class AdminUserController {
     }
 
     @PatchMapping("/users/{id}/profile")
+    @org.springframework.transaction.annotation.Transactional
     public ProfileResponse updateUserProfile(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                               @Valid @RequestBody UpdateProfileRequest request) {
         ProfileResponse response = profileService.update(id, request);
@@ -90,6 +129,7 @@ public class AdminUserController {
 
     /** Right to erasure: removes identity data, keeps academic records. Irreversible. */
     @org.springframework.web.bind.annotation.PostMapping("/users/{id}/anonymize")
+    @org.springframework.transaction.annotation.Transactional
     public Map<String, String> anonymize(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         UUID adminId = UUID.fromString(jwt.getSubject());
         String placeholder = dataPrivacyService.anonymize(id, adminId);
@@ -98,6 +138,7 @@ public class AdminUserController {
     }
 
     @PatchMapping("/users/{id}/status")
+    @org.springframework.transaction.annotation.Transactional
     public AdminUserResponse updateUserStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                                @Valid @RequestBody UpdateUserStatusRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -107,6 +148,7 @@ public class AdminUserController {
     }
 
     @PostMapping("/users/{id}/reset-password-link")
+    @org.springframework.transaction.annotation.Transactional
     public ResetLinkResponse generateResetLink(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         ResetLinkResponse response = authService.adminGenerateResetToken(id);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "GENERATE_RESET_LINK", "USER", id, null);

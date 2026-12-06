@@ -27,13 +27,14 @@ import java.util.UUID;
 @ConditionalOnProperty(prefix = "oep.ai-tutor", name = "enabled", havingValue = "true")
 public class AiTutorContentDeletionService {
 
-    private record Scope(UUID courseId, UUID lessonId, int version) {}
+    private record Scope(UUID courseId, UUID lessonId, int version, String objectKey, String vttStorageKey, String hlsPrefix) {}
 
     private final LessonContentRepository contents;
     private final ContentChangeLogRepository changeLogs;
     private final AiTutorAssertionIssuer issuer;
     private final TransactionTemplate tx;
     private final RestClient client;
+    private final StorageService storageService;
 
     @Autowired
     public AiTutorContentDeletionService(LessonContentRepository contents,
@@ -41,8 +42,9 @@ public class AiTutorContentDeletionService {
                                          AiTutorAssertionIssuer issuer,
                                          PlatformTransactionManager txManager,
                                          RestClient.Builder builder,
-                                         @Value("${oep.ai-tutor.base-url:}") String baseUrl) {
-        this(contents, changeLogs, issuer, txManager, configuredClient(builder, baseUrl));
+                                         @Value("${oep.ai-tutor.base-url:}") String baseUrl,
+                                         StorageService storageService) {
+        this(contents, changeLogs, issuer, txManager, configuredClient(builder, baseUrl), storageService);
     }
 
     AiTutorContentDeletionService(LessonContentRepository contents,
@@ -50,11 +52,21 @@ public class AiTutorContentDeletionService {
                                   AiTutorAssertionIssuer issuer,
                                   PlatformTransactionManager txManager,
                                   RestClient client) {
+        this(contents, changeLogs, issuer, txManager, client, null);
+    }
+
+    AiTutorContentDeletionService(LessonContentRepository contents,
+                                  ContentChangeLogRepository changeLogs,
+                                  AiTutorAssertionIssuer issuer,
+                                  PlatformTransactionManager txManager,
+                                  RestClient client,
+                                  StorageService storageService) {
         this.contents = contents;
         this.changeLogs = changeLogs;
         this.issuer = issuer;
         this.tx = new TransactionTemplate(txManager);
         this.client = client;
+        this.storageService = storageService;
     }
 
     private static RestClient configuredClient(RestClient.Builder builder, String baseUrl) {
@@ -80,7 +92,8 @@ public class AiTutorContentDeletionService {
                 contents.saveAndFlush(content);
             }
             return new Scope(content.getLesson().getModule().getCourse().getId(),
-                    content.getLesson().getId(), content.getVersionNumber());
+                    content.getLesson().getId(), content.getVersionNumber(), content.getObjectKey(),
+                    content.getVttStorageKey(), content.getHlsPrefix());
         });
         UUID requestId = UUID.randomUUID();
         try {
@@ -110,5 +123,16 @@ public class AiTutorContentDeletionService {
             changeLogs.deleteByContent_Id(contentId);
             contents.delete(content);
         });
+        if (storageService != null) {
+            if (scope.objectKey() != null && !scope.objectKey().isBlank()) {
+                storageService.deleteObject(scope.objectKey());
+            }
+            if (scope.vttStorageKey() != null && !scope.vttStorageKey().isBlank()) {
+                storageService.deleteObject(scope.vttStorageKey());
+            }
+            if (scope.hlsPrefix() != null && scope.hlsPrefix().startsWith("hls/")) {
+                storageService.deletePrefix(scope.hlsPrefix());
+            }
+        }
     }
 }

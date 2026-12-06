@@ -1,17 +1,25 @@
 server:
   shutdown: graceful
   port: 8082
+  tomcat:
+    threads:
+      max: 300
+    accept-count: 500
+    max-connections: 2048
 
 spring:
   profiles:
     default: dev   # running without SPRING_PROFILES_ACTIVE means "dev"; Docker images activate "prod"
+  mvc:
+    servlet:
+      load-on-startup: 1
   lifecycle:
     timeout-per-shutdown-phase: 30s
   application:
     name: assessment-service
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: validate
     open-in-view: false
     properties:
       hibernate:
@@ -19,6 +27,13 @@ spring:
         jdbc.batch_size: 50
         order_inserts: true
         order_updates: true
+  data:
+    redis:
+      timeout: 500ms
+      connect-timeout: 500ms
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   rabbitmq:
     host: ${RABBIT_HOST:localhost}
     port: ${RABBIT_PORT:5673}
@@ -38,8 +53,8 @@ oep:
     primary:
       connection-timeout: 3000      # fail fast when the database is down (default 30 s)
       validation-timeout: 2000
-      minimum-idle: 5               # do not hold the whole pool open: connection budget = replicas x (primary + replica pool)
-      maximum-pool-size: 20
+      minimum-idle: 10              # do not hold the whole pool open: connection budget = replicas x (primary + replica pool)
+      maximum-pool-size: 40
       jdbc-url: ${DB_URL:jdbc:postgresql://localhost:5432/oep}
       username: ${DB_USER:oep}
       password: ${DB_PASSWORD:oep}

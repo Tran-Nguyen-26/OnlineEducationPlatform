@@ -41,6 +41,9 @@ public class AdminQuizQuestionService {
     private final com.oep.corelms.repository.QuestionBankRepository banks;
     private final com.oep.corelms.repository.QuizRepository quizRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AdminLearningOutcomeService learningOutcomeService;
+
     @Transactional
     public QuizQuestionResponse addQuestion(UUID quizId, UUID adminId, AddQuestionRequest request) {
         Quiz quiz = quizService.findOrThrow(quizId);
@@ -53,6 +56,10 @@ public class AdminQuizQuestionService {
         newQuestion.setQuestionType(request.questionType());
         newQuestion.setQuestionText(request.questionText());
         newQuestion.setKeywordAnswer(request.keywordAnswer());
+        if (learningOutcomeService != null && request.learningOutcomeId() != null) {
+            newQuestion.setLearningOutcome(learningOutcomeService.resolveForCourse(quiz.getCourse().getId(), request.learningOutcomeId()));
+        }
+        newQuestion.setBloomLevel(request.bloomLevel());
         newQuestion.setCreatedBy(users.getReferenceById(adminId));
         newQuestion.setQuestionBank(bankFor(quiz));
         Question question = questions.save(newQuestion);
@@ -84,6 +91,10 @@ public class AdminQuizQuestionService {
 
     @Transactional
     public void removeQuestion(UUID quizId, UUID questionId) {
+        Quiz quiz = quizService.findOrThrow(quizId);
+        if (quiz.isLocked()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Quiz is locked");
+        }
         QuizQuestion link = quizQuestions.findByQuiz_IdAndQuestion_Id(quizId, questionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Question not found in this quiz"));
         // Unlink only: the question stays in the course bank (it may be reused, and past attempts reference it).
@@ -107,8 +118,20 @@ public class AdminQuizQuestionService {
         }
         return banks.findFirstByCourse_IdOrderByCreatedAtAsc(courseId)
                 .map(b -> questions.findByQuestionBank_IdOrderByCreatedAtDesc(b.getId()).stream()
-                        .map(q -> new com.oep.corelms.dto.admin.BankQuestionResponse(q.getId(), q.getQuestionType(), q.getQuestionText(),
-                                q.getKeywordAnswer(), optionsOf(q.getId()), quizQuestions.countByQuestion_Id(q.getId()), q.getCreatedAt()))
+                        .map(q -> {
+                            var lo = q.getLearningOutcome();
+                            return new com.oep.corelms.dto.admin.BankQuestionResponse(
+                                    q.getId(),
+                                    q.getQuestionType(),
+                                    q.getQuestionText(),
+                                    q.getKeywordAnswer(),
+                                    optionsOf(q.getId()),
+                                    quizQuestions.countByQuestion_Id(q.getId()),
+                                    q.getCreatedAt(),
+                                    lo == null ? null : lo.getId(),
+                                    lo == null ? null : lo.getCode(),
+                                    q.getBloomLevel());
+                        })
                         .toList())
                 .orElse(List.of());
     }
@@ -173,11 +196,16 @@ public class AdminQuizQuestionService {
 
     private void validate(AddQuestionRequest request) {
         if (CHOICE_TYPES.contains(request.questionType())) {
-            if (request.options() == null || request.options().isEmpty()) {
-                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "options are required for this question type");
+            if (request.options() == null || request.options().size() < 2) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "at least 2 options are required for this question type");
             }
-            if (request.options().stream().noneMatch(OptionInput::correct)) {
+            long correctCount = request.options().stream().filter(OptionInput::correct).count();
+            if (correctCount == 0) {
                 throw new BusinessException(ErrorCode.VALIDATION_FAILED, "at least one option must be marked correct");
+            }
+            if ((request.questionType() == QuestionType.SINGLE_CHOICE || request.questionType() == QuestionType.TRUE_FALSE)
+                    && correctCount > 1) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "SINGLE_CHOICE and TRUE_FALSE allow exactly one correct option");
             }
         } else if (request.questionType() == QuestionType.KEYWORD_FILL
                 && (request.keywordAnswer() == null || request.keywordAnswer().isBlank())) {

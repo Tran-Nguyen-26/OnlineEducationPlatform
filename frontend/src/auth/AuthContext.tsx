@@ -1,13 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { apiClient } from '../lib/apiClient'
+import { getDeviceId } from '../lib/deviceId'
 import { tokenStore } from '../lib/tokenStore'
-import type { AuthResponse, MeResponse } from '../types/api'
+import type { AuthResponse, MeResponse, RegisterResponse } from '../types/api'
 
 interface AuthContextValue {
   user: MeResponse | null
   loading: boolean
-  login: (email: string, password: string) => Promise<MeResponse>
-  register: (email: string, password: string, fullName: string) => Promise<MeResponse>
+  login: (email: string, password: string, confirmExamHandover?: boolean) => Promise<MeResponse>
+  register: (email: string, password: string, fullName: string) => Promise<RegisterResponse>
+  completeAuth: (auth: AuthResponse) => Promise<MeResponse>
   logout: () => void
   refreshMe: () => Promise<MeResponse>
 }
@@ -37,28 +39,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false))
   }, [])
 
-  async function login(email: string, password: string): Promise<MeResponse> {
-    const { data } = await apiClient.post<AuthResponse>('/api/auth/login', { email, password })
+  async function completeAuth(data: AuthResponse): Promise<MeResponse> {
     tokenStore.setTokens(data.accessToken, data.refreshToken)
     return refreshMe()
   }
 
-  async function register(email: string, password: string, fullName: string): Promise<MeResponse> {
-    const { data } = await apiClient.post<AuthResponse>('/api/auth/register', { email, password, fullName, consent: true })
-    tokenStore.setTokens(data.accessToken, data.refreshToken)
-    return refreshMe()
+  async function login(email: string, password: string, confirmExamHandover = false): Promise<MeResponse> {
+    const { data } = await apiClient.post<AuthResponse>('/api/auth/login', {
+      email,
+      password,
+      deviceId: getDeviceId(),
+      confirmExamHandover,
+    })
+    return completeAuth(data)
+  }
+
+  async function register(email: string, password: string, fullName: string): Promise<RegisterResponse> {
+    const { data } = await apiClient.post<RegisterResponse>('/api/auth/register', {
+      email,
+      password,
+      fullName,
+      consent: true,
+    })
+    return data
   }
 
   function logout() {
+    const accessToken = tokenStore.getAccessToken()
     const refreshToken = tokenStore.getRefreshToken()
-    if (refreshToken) {
-      apiClient.post('/api/auth/logout', { refreshToken }).catch(() => undefined)
+    if (refreshToken && accessToken) {
+      apiClient
+        .post('/api/auth/logout', { refreshToken }, { headers: { Authorization: `Bearer ${accessToken}` } })
+        .catch(() => undefined)
     }
     tokenStore.clear()
     setUser(null)
   }
 
-  return <AuthContext.Provider value={{ user, loading, login, register, logout, refreshMe }}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={{ user, loading, login, register, completeAuth, logout, refreshMe }}>
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth(): AuthContextValue {

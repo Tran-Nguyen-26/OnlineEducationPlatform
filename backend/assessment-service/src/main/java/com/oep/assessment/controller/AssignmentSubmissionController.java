@@ -38,8 +38,14 @@ public class AssignmentSubmissionController {
 
     @PostMapping("/api/assignments/{assignmentId}/submissions")
     public MySubmissionResponse submit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID assignmentId,
-                                        @RequestBody SubmitTextRequest request) {
+                                        @Valid @RequestBody SubmitTextRequest request) {
         return submissionService.submitText(assignmentId, UUID.fromString(jwt.getSubject()), request.textContent());
+    }
+
+    @GetMapping("/api/submission-files/{fileId}/view-url")
+    public java.util.Map<String, String> fileViewUrl(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID fileId) {
+        String url = submissionService.getFileViewUrl(fileId, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("role"));
+        return java.util.Map.of("viewUrl", url);
     }
 
     @PostMapping("/api/submissions/{submissionId}/files/upload-url")

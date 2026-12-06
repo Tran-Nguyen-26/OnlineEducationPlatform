@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Paperclip, Upload } from 'lucide-react'
+import { Lock, Paperclip, Upload } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { MySubmissionResponse, StudentAssignmentResponse, UploadUrlResponse } from '../../../types/api'
+import type { MySubmissionResponse, RubricCriterionResponse, StudentAssignmentResponse, UploadUrlResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Badge } from '../../../components/Badge'
 import { AppealModal } from '../../../components/AppealModal'
+import { Markdown } from '../../../lib/markdown'
+import { MarkdownEditor } from '../../../components/MarkdownEditor'
 
-export function AssignmentRow({ courseId, assignment }: { courseId: string; assignment: StudentAssignmentResponse }) {
+export function AssignmentRow({ courseId, assignment, readOnly }: { courseId: string; assignment: StudentAssignmentResponse; readOnly?: boolean }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [appealing, setAppealing] = useState(false)
 
   const invalidate = () => {
@@ -30,21 +33,13 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
     enabled: open,
   })
 
-  const submitMutation = useMutation({
-    mutationFn: () => apiClient.post<MySubmissionResponse>(`/api/assignments/${assignment.id}/submissions`, { textContent: text }),
-    onSuccess: () => {
-      invalidate()
-      setText('')
-    },
-    onError: (err) => setError(getApiErrorMessage(err)),
+  const rubricQuery = useQuery({
+    queryKey: ['assignment-rubric', assignment.id],
+    queryFn: () => apiClient.get<RubricCriterionResponse[]>(`/api/assignments/${assignment.id}/rubric`).then((r) => r.data),
+    enabled: open,
   })
 
-  async function handleFileUpload(file: File) {
-    const submissionId = mySubmissionQuery.data?.id;
-    if (!submissionId) {
-      setError('Hãy nộp nội dung văn bản trước (có thể để trống) để tạo bài nộp, rồi đính file.')
-      return
-    }
+  async function uploadToSubmission(submissionId: string, file: File) {
     setUploading(true)
     setError(null)
     try {
@@ -56,8 +51,11 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
       })
       const putResponse = await fetch(data.uploadUrl, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: file })
       if (!putResponse.ok) throw new Error(`Tải file lên thất bại (HTTP ${putResponse.status})`)
-      const files = (await apiClient.get<MySubmissionResponse>(`/api/assignments/${assignment.id}/my-submission`)).data.files
-      const fileId = files.find((f) => f.fileName === file.name && f.uploadStatus === 'PENDING')?.id
+      let fileId = data.fileId
+      if (!fileId) {
+        const files = (await apiClient.get<MySubmissionResponse>(`/api/assignments/${assignment.id}/my-submission`)).data.files
+        fileId = files.find((f) => f.fileName === file.name && f.uploadStatus === 'PENDING')?.id
+      }
       if (fileId) {
         await apiClient.post(`/api/submission-files/${fileId}/complete-upload`, { fileSize: file.size })
       }
@@ -68,6 +66,39 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
       setUploading(false)
     }
   }
+
+  const submitMutation = useMutation({
+    mutationFn: async () => {
+      const { data } = await apiClient.post<MySubmissionResponse>(`/api/assignments/${assignment.id}/submissions`, { textContent: text })
+      if (pendingFile) {
+        await uploadToSubmission(data.id, pendingFile)
+        setPendingFile(null)
+      }
+      return data
+    },
+    onSuccess: () => {
+      setError(null)
+      invalidate()
+      setText('')
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
+  })
+
+  async function handleFileUpload(file: File) {
+    if (file.size > 20 * 1024 * 1024) {
+      setError('Tệp bài nộp tối đa 20 MiB.')
+      return
+    }
+    const submissionId = mySubmissionQuery.data?.id
+    if (!submissionId) {
+      setPendingFile(file)
+      return
+    }
+    await uploadToSubmission(submissionId, file)
+  }
+
+  const submission = mySubmissionQuery.data
+  const isClaimed = submission?.status === 'CLAIMED'
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -88,19 +119,122 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
 
       {open && (
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
-          {mySubmissionQuery.data && (
+          {rubricQuery.data && rubricQuery.data.length > 0 && (
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">Tiêu chí chấm điểm (Rubric)</div>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-1.5 pr-3 font-medium">Tiêu chí</th>
+                    <th className="py-1.5 pr-3 font-medium">Mô tả</th>
+                    <th className="py-1.5 text-right font-medium">Điểm tối đa</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rubricQuery.data.map((c) => (
+                    <tr key={c.id} className="border-b border-slate-100 last:border-0">
+                      <td className="py-1.5 pr-3 font-medium text-slate-800">{c.title}</td>
+                      <td className="py-1.5 pr-3 text-slate-600">{c.description ?? '—'}</td>
+                      <td className="py-1.5 text-right font-semibold text-slate-800">{c.maxPoints}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {submission && (
             <div className="rounded-md bg-slate-50 p-3 text-sm">
-              <p className="font-medium text-slate-700">Bài đã nộp (lần {mySubmissionQuery.data.submissionCount}):</p>
-              {mySubmissionQuery.data.textContent && <p className="mt-1 whitespace-pre-wrap text-slate-600">{mySubmissionQuery.data.textContent}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium text-slate-700">Bài đã nộp (lần {submission.submissionCount}):</p>
+                <Badge status={submission.status} />
+              </div>
+
+              {isClaimed && (
+                <div
+                  role="status"
+                  className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                >
+                  <Lock size={14} className="mt-0.5 shrink-0 text-amber-700" />
+                  <div>
+                    <div className="font-semibold">Bài nộp đang được giảng viên nhận chấm — tạm khóa nộp lại</div>
+                    {(submission.claimedByName || submission.claimExpiresAt) && (
+                      <div className="mt-0.5 text-amber-800">
+                        {submission.claimedByName && <span>Giảng viên: {submission.claimedByName}</span>}
+                        {submission.claimedByName && submission.claimExpiresAt && ' · '}
+                        {submission.claimExpiresAt && (
+                          <span>Khóa đến: {new Date(submission.claimExpiresAt).toLocaleString('vi-VN')}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {submission.textContent && (
+                <div className="mt-2 rounded border border-slate-200 bg-white px-3 py-2">
+                  <Markdown text={submission.textContent} idPrefix={`submitted-${submission.id}`} />
+                </div>
+              )}
+
               <ul className="mt-2 space-y-1">
-                {mySubmissionQuery.data.files.map((f) => (
-                  <li key={f.id} className="flex items-center gap-1 text-xs text-slate-500">
-                    <Paperclip size={12} /> {f.fileName} <Badge status={f.uploadStatus} />
+                {submission.files.map((f) => (
+                  <li key={f.id} className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <Paperclip size={12} />
+                    {f.uploadStatus === 'AVAILABLE' ? (
+                      <button
+                        type="button"
+                        className="text-blue-600 hover:underline"
+                        onClick={async () => {
+                          const { data } = await apiClient.get<{ viewUrl: string }>(`/api/submission-files/${f.id}/view-url`)
+                          window.open(data.viewUrl, '_blank', 'noopener,noreferrer')
+                        }}
+                      >
+                        {f.fileName}
+                      </button>
+                    ) : (
+                      <span>{f.fileName}</span>
+                    )}
+                    <Badge status={f.uploadStatus} />
+                    {(f.extractedWordCount != null || f.extractedCharCount != null) && (
+                      <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        {f.extractedWordCount ?? 0} từ · {f.extractedCharCount ?? 0} ký tự
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
-              {mySubmissionQuery.data.feedback && (
-                <p className="mt-2 text-xs text-slate-500">Nhận xét: {mySubmissionQuery.data.feedback}</p>
+
+              {submission.rubricScores && submission.rubricScores.length > 0 && (
+                <div className="mt-3 rounded-md border border-emerald-200 bg-white p-2.5">
+                  <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-800">
+                    Chi tiết điểm Rubric
+                  </div>
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500">
+                        <th className="py-1 pr-3 font-medium">Tiêu chí</th>
+                        <th className="py-1 pr-3 font-medium">Ghi chú</th>
+                        <th className="py-1 text-right font-medium">Điểm</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {submission.rubricScores.map((r, idx) => (
+                        <tr key={r.criterionId ?? `${r.criterionTitle}-${idx}`} className="border-b border-slate-100 last:border-0">
+                          <td className="py-1 pr-3 font-medium text-slate-800">{r.criterionTitle}</td>
+                          <td className="py-1 pr-3 text-slate-600">{r.comment ?? '—'}</td>
+                          <td className="py-1 text-right font-semibold text-emerald-700">
+                            {r.awardedPoints}/{r.maxPoints}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {submission.feedback && (
+                <p className="mt-2 text-xs text-slate-500">Nhận xét: {submission.feedback}</p>
               )}
               {assignment.graded && (
                 <button className="mt-2 text-xs text-blue-600 hover:underline" onClick={() => setAppealing(true)}>Yêu cầu phúc khảo điểm</button>
@@ -108,36 +242,48 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
             </div>
           )}
 
-          {assignment.canSubmit ? (
+          {readOnly ? (
+            <p className="text-sm text-slate-500">Khóa học đang ở chế độ chỉ đọc — không thể nộp bài tập.</p>
+          ) : isClaimed ? null : assignment.canSubmit ? (
             <>
               {assignment.allowText && (
-                <textarea
+                <MarkdownEditor
                   value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  rows={4}
+                  onChange={setText}
                   placeholder="Nhập nội dung bài làm..."
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  idPrefix={`student-essay-${assignment.id}`}
+                  disabled={submitMutation.isPending}
                 />
               )}
-              {assignment.allowFiles && mySubmissionQuery.data && (
-                <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-dashed border-slate-300 px-2 py-1 text-xs text-slate-500 hover:border-slate-400">
-                  <Upload size={12} />
-                  {uploading ? 'Đang tải lên...' : 'Đính kèm file'}
-                  <input
-                    type="file"
-                    className="hidden"
-                    disabled={uploading}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      if (f) handleFileUpload(f)
-                    }}
-                  />
-                </label>
+              {assignment.allowFiles && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-dashed border-slate-300 px-2 py-1 text-xs text-slate-500 hover:border-slate-400">
+                    <Upload size={12} />
+                    {uploading ? 'Đang tải lên...' : 'Đính kèm file'}
+                    <input
+                      type="file"
+                      accept=".pdf,.docx"
+                      className="hidden"
+                      disabled={uploading || submitMutation.isPending}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) void handleFileUpload(f)
+                        e.target.value = ''
+                      }}
+                    />
+                  </label>
+                  <span className="text-xs text-slate-500">
+                    Hỗ trợ .pdf, .docx có văn bản tìm kiếm được (≥ 50 từ, ≥ 300 ký tự).
+                  </span>
+                  {pendingFile && !submission && (
+                    <span className="text-xs text-slate-600">Sẽ tải kèm: {pendingFile.name}</span>
+                  )}
+                </div>
               )}
               {error && <p className="text-sm text-red-600">{error}</p>}
               <div>
                 <Button size="sm" disabled={submitMutation.isPending} onClick={() => submitMutation.mutate()}>
-                  {submitMutation.isPending ? 'Đang nộp...' : mySubmissionQuery.data ? 'Nộp lại' : 'Nộp bài'}
+                  {submitMutation.isPending ? 'Đang nộp...' : submission ? 'Nộp lại' : 'Nộp bài'}
                 </Button>
               </div>
             </>
@@ -146,12 +292,12 @@ export function AssignmentRow({ courseId, assignment }: { courseId: string; assi
           )}
         </div>
       )}
-      {appealing && mySubmissionQuery.data && <AppealModal targetType="ASSIGNMENT_SUBMISSION" targetId={mySubmissionQuery.data.id} title={assignment.title} onClose={() => setAppealing(false)} />}
+      {appealing && submission && <AppealModal targetType="ASSIGNMENT_SUBMISSION" targetId={submission.id} title={assignment.title} onClose={() => setAppealing(false)} />}
     </div>
   )
 }
 
-export function AssignmentsTab({ courseId }: { courseId: string }) {
+export function AssignmentsTab({ courseId, readOnly }: { courseId: string; readOnly?: boolean }) {
   const assignmentsQuery = useQuery({
     queryKey: ['student', 'assignments', courseId],
     queryFn: () => apiClient.get<StudentAssignmentResponse[]>(`/api/assignments?courseId=${courseId}`).then((r) => r.data),
@@ -162,7 +308,7 @@ export function AssignmentsTab({ courseId }: { courseId: string }) {
       {assignmentsQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
       {assignmentsQuery.data?.length === 0 && <p className="text-slate-400">Chưa có bài tập nào trong khóa học này.</p>}
       {assignmentsQuery.data?.map((assignment) => (
-        <AssignmentRow key={assignment.id} courseId={courseId} assignment={assignment} />
+        <AssignmentRow key={assignment.id} courseId={courseId} assignment={assignment} readOnly={readOnly} />
       ))}
     </div>
   )

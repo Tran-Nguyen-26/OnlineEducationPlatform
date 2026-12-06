@@ -39,17 +39,22 @@ export function GradebookView({ courseId }: { courseId: string }) {
     ])
   }
 
-  if (query.isLoading) return <p className="text-slate-400">Đang tải...</p>
-  if (query.isError) return <p className="text-red-600">{getApiErrorMessage(query.error)}</p>
+  if (query.isLoading) return <p role="status" className="surface p-6 text-sm text-slate-600">Đang tải bảng điểm...</p>
+  if (query.isError && !data) return (
+    <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+      Không thể tải bảng điểm: {getApiErrorMessage(query.error)}
+      <Button type="button" variant="secondary" size="sm" className="mt-3 flex" onClick={() => void query.refetch()}>Thử lại</Button>
+    </div>
+  )
   if (!data) return null
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between">
-        <p className="text-sm text-slate-500">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm leading-6 text-slate-600">
           Điểm quiz theo chính sách của từng quiz. Tổng kết = quiz {data.quizWeightPercent}% + bài tập {100 - data.quizWeightPercent}% (mục chưa làm tính 0, mục được miễn trừ bị loại){data.passingPercent != null ? `; đạt từ ${data.passingPercent}%` : ''}.
         </p>
-        <Button size="sm" variant="secondary" onClick={exportCsv} disabled={data.rows.length === 0}>
+        <Button size="sm" variant="secondary" onClick={exportCsv} disabled={data.rows.length === 0} className="self-start sm:shrink-0">
           Xuất CSV
         </Button>
       </div>

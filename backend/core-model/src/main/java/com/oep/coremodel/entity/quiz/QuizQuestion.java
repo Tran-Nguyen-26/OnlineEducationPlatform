@@ -30,4 +30,18 @@ public class QuizQuestion {
 
     @Column(name = "points", nullable = false, precision = 5, scale = 2)
     private BigDecimal points = BigDecimal.ONE;
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || org.hibernate.Hibernate.getClass(this) != org.hibernate.Hibernate.getClass(o)) return false;
+        QuizQuestionId selfId = this.getId();
+        QuizQuestionId otherId = ((QuizQuestion) o).getId();
+        return selfId != null && selfId.equals(otherId);
+    }
+
+    @Override
+    public int hashCode() {
+        return org.hibernate.Hibernate.getClass(this).hashCode();
+    }
 }

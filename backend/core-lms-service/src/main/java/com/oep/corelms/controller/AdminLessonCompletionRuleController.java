@@ -27,16 +27,18 @@ public class AdminLessonCompletionRuleController {
     }
 
     @PutMapping("/api/admin/lessons/{lessonId}/completion-rule")
+    @org.springframework.transaction.annotation.Transactional
     public LessonCompletionRuleResponse upsert(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId,
                                                 @Valid @RequestBody LessonCompletionRuleRequest request) {
         LessonCompletionRuleResponse response = ruleService.upsert(lessonId, request);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "SET_LESSON_COMPLETION_RULE", "LESSON", lessonId,
                 Map.of("minimumTimeSeconds", request.minimumTimeSeconds(), "requireQuiz", request.requireQuiz(),
-                        "requireAssignment", request.requireAssignment()));
+                        "requireAssignment", request.requireAssignment(), "requireDocRead", request.requireDocRead()));
         return response;
     }
 
     @DeleteMapping("/api/admin/lessons/{lessonId}/completion-rule")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId) {
         ruleService.delete(lessonId);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "DELETE_LESSON_COMPLETION_RULE", "LESSON", lessonId, null);

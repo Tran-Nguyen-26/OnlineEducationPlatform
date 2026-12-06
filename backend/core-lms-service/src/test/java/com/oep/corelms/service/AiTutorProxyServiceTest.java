@@ -182,6 +182,27 @@ class AiTutorProxyServiceTest {
     }
 
     @Test
+    void mapsPrivateHourlyQuestionLimitToPublic429() {
+        UUID conversationId = UUID.randomUUID();
+        UUID key = UUID.randomUUID();
+        when(policy.requireAuthorizedLessonScope(userId, "STUDENT", courseId))
+                .thenReturn(new AiTutorAccessPolicy.AuthorizedLessonScope(userId, courseId, List.of()));
+        String path = "http://m7.internal:8000/internal/v1/ai/courses/" + courseId
+                + "/conversations/" + conversationId + "/messages";
+        server.expect(once(), requestTo(path))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":{\"code\":\"AI_RATE_LIMITED\"}}"));
+        BusinessException limited = assertThrows(BusinessException.class,
+                () -> proxy.sendMessage(userId, "STUDENT", courseId, requestId,
+                        conversationId, key, "Question"));
+        assertEquals(ErrorCode.AI_RATE_LIMITED, limited.getCode());
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, limited.getCode().status());
+        server.verify();
+    }
+
+    @Test
     void enabledProxyRequiresAnExplicitPrivateServiceUrl() {
         assertThrows(IllegalArgumentException.class, () -> new AiTutorProxyService(
                 policy, issuer, RestClient.builder(), new ObjectMapper(), ""));

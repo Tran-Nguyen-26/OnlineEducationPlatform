@@ -53,9 +53,10 @@ public class QuizGradingService {
                     BigDecimal points = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId()).stream()
                             .filter(qq -> qq.getQuestion().getId().equals(a.getQuestion().getId()))
                             .map(QuizQuestion::getPoints).findFirst().orElse(BigDecimal.ONE);
+                    var masked = BlindGradingHelper.mask(true, role, at.getId(), name, st.getEmail());
                     return new QuizGradingDtos.PendingEssay(a.getId(), at.getId(), quiz.getId(), quiz.getTitle(), quiz.getCourse().getId(),
-                            quiz.getCourse().getTitle(), name, st.getEmail(), a.getQuestion().getQuestionText(), points,
-                            a.getTextAnswer(), at.getSubmittedAt());
+                            quiz.getCourse().getTitle(), masked.displayName(), masked.email(), a.getQuestion().getQuestionText(), points,
+                            a.getTextAnswer(), at.getSubmittedAt(), masked.anonymous());
                 }).toList();
     }
 
@@ -63,7 +64,14 @@ public class QuizGradingService {
     public void gradeEssay(UUID answerId, UUID userId, String role, QuizGradingDtos.GradeEssayRequest req) {
         QuizAnswer answer = quizAnswers.findById(answerId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Answer not found"));
+        if (answer.getQuestion().getQuestionType() != com.oep.coremodel.enums.QuestionType.ESSAY) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Chỉ câu tự luận mới được chấm thủ công tại đây");
+        }
         QuizAttempt attempt = answer.getAttempt();
+        if (attempt.getStatus() == com.oep.coremodel.enums.QuizAttemptStatus.IN_PROGRESS
+                || attempt.getStatus() == com.oep.coremodel.enums.QuizAttemptStatus.QUEUED) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Không thể chấm bài đang làm dở");
+        }
         Quiz quiz = attempt.getQuiz();
         requireGrader(quiz.getCourse().getId(), userId, role);
 
@@ -76,14 +84,18 @@ public class QuizGradingService {
         answer.setAwardedScore(req.score());
         answer.setCorrect(req.score().compareTo(max) >= 0);
         answer.setFeedback(req.feedback());
+        answer.setGradedBy(users.getReferenceById(userId));
         quizAnswers.saveAndFlush(answer);
-        audit.record(userId, "ESSAY_GRADE", "QUIZ_ANSWER", answerId, java.util.Map.of("role", role));
+        audit.record(userId, "ESSAY_GRADE", "QUIZ_ANSWER", answerId,
+                java.util.Map.of("role", role, "score", req.score().toPlainString()));
 
         QuizResult result = quizResults.findByAttempt_Id(attempt.getId()).orElse(null);
-        if (result != null && result.getAdjustedBy() == null) {
+        if (result != null) {
             BigDecimal total = quizAttemptService.recomputeScore(attempt, quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId()));
             result.setAutoScore(total);
-            result.setFinalScore(total);
+            if (result.getAdjustedBy() == null) {
+                result.setFinalScore(total);
+            }
             quizResults.save(result);
         }
         if (!quizAnswers.hasPendingEssay(attempt.getId())) {
@@ -92,31 +104,38 @@ public class QuizGradingService {
             notifications.send(studentId, "QUIZ_GRADED", "Quiz đã được chấm — " + quiz.getCourse().getTitle(),
                     "Quiz \"" + quiz.getTitle() + "\" (lần " + attempt.getAttemptNumber() + ") đã chấm xong"
                             + (fin != null ? ": " + fin.stripTrailingZeros().toPlainString() + " điểm" : ""),
-                    "quiz-graded:" + attempt.getId(), quiz.getCourse().getId());
+                    "quiz-graded:" + attempt.getId() + ":" + System.currentTimeMillis(), quiz.getCourse().getId());
         }
     }
 
     @Transactional
     public void adjustScore(UUID attemptId, UUID userId, String role, QuizGradingDtos.AdjustScoreRequest req) {
-        QuizAttempt attempt = attempts.findById(attemptId)
+        QuizAttempt attempt = attempts.findByIdForUpdate(attemptId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Attempt not found"));
         Quiz quiz = attempt.getQuiz();
         requireGrader(quiz.getCourse().getId(), userId, role);
+        List<QuizQuestion> qs = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId());
+        boolean hasEssay = qs.stream().anyMatch(qq -> qq.getQuestion().getQuestionType() == com.oep.coremodel.enums.QuestionType.ESSAY);
+        if (!hasEssay) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Không được chỉnh sửa điểm thủ công cho bài thi thuần trắc nghiệm tự động chấm");
+        }
         QuizResult result = quizResults.findByAttempt_Id(attemptId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Attempt has no result yet"));
-        BigDecimal max = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId()).stream()
-                .map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal max = qs.stream().map(QuizQuestion::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (req.finalScore().compareTo(max) > 0) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Score exceeds the quiz maximum (" + max + ")");
         }
         if (req.reason() == null || req.reason().isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "A reason is required when adjusting a score");
         }
+        BigDecimal oldScore = result.getFinalScore();
         result.setFinalScore(req.finalScore());
         result.setAdjustedBy(users.getReferenceById(userId));
         result.setAdjustmentReason(req.reason().trim());
         quizResults.save(result);
-        audit.record(userId, "QUIZ_SCORE_ADJUST", "QUIZ_ATTEMPT", attemptId, java.util.Map.of("role", role));
+        audit.record(userId, "QUIZ_SCORE_ADJUST", "QUIZ_ATTEMPT", attemptId,
+                java.util.Map.of("role", role, "oldScore", String.valueOf(oldScore),
+                        "newScore", req.finalScore().toPlainString(), "reason", req.reason().trim()));
         notifications.send(attempt.getEnrollment().getStudent().getId(), "QUIZ_SCORE_ADJUSTED",
                 "Điểm quiz được điều chỉnh — " + quiz.getCourse().getTitle(),
                 "Quiz \"" + quiz.getTitle() + "\" (lần " + attempt.getAttemptNumber() + "): "

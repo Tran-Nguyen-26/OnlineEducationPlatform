@@ -20,7 +20,8 @@ public record AssignmentResponse(
         BigDecimal maxScore,
         String createdByEmail,
         Instant createdAt,
-        boolean blindGrading) {
+        boolean blindGrading,
+        BigDecimal weightPercent) {
 
     public static AssignmentResponse from(Assignment assignment) {
         return new AssignmentResponse(
@@ -37,6 +38,7 @@ public record AssignmentResponse(
                 assignment.getMaxScore(),
                 assignment.getCreatedBy() == null ? null : assignment.getCreatedBy().getEmail(),
                 assignment.getCreatedAt(),
-                assignment.isBlindGrading());
+                assignment.isBlindGrading(),
+                assignment.getWeightPercent());
     }
 }

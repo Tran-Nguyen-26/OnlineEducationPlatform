@@ -18,6 +18,8 @@ import java.util.UUID;
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByEmailIgnoreCase(String email);
+
     boolean existsByRole(UserRole role);
 
     List<User> findByRoleAndAccountStatus(UserRole role, AccountStatus accountStatus);
@@ -37,4 +39,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             + "where (:role is null or u.role = :role) and (:status is null or u.accountStatus = :status) "
             + "and (lower(u.email) like :q or lower(coalesce(p.fullName, '')) like :q)")
     Page<User> search(@Param("role") UserRole role, @Param("status") AccountStatus status, @Param("q") String q, Pageable pageable);
+
+    @Query("select u from User u where u.accountStatus = com.oep.coremodel.enums.AccountStatus.ACTIVE "
+            + "and u.rootAdmin = false and coalesce(u.lastLoginAt, u.createdAt) < :cutoff")
+    List<User> findDormantCandidates(@Param("cutoff") java.time.Instant cutoff);
 }

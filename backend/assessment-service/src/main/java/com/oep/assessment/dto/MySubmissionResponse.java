@@ -16,5 +16,10 @@ public record MySubmissionResponse(
         boolean late,
         List<SubmissionFileResponse> files,
         BigDecimal score,
-        String feedback) {
+        String feedback,
+        UUID claimedBy,
+        String claimedByName,
+        Instant claimedAt,
+        Instant claimExpiresAt,
+        List<GradeRubricScoreItem> rubricScores) {
 }

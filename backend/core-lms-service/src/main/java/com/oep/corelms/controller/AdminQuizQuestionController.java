@@ -24,6 +24,7 @@ public class AdminQuizQuestionController {
     private final AuditLogService auditLogService;
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public QuizQuestionResponse add(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID quizId,
                                      @Valid @RequestBody AddQuestionRequest request) {
         UUID adminId = UUID.fromString(jwt.getSubject());
@@ -38,6 +39,7 @@ public class AdminQuizQuestionController {
     }
 
     @DeleteMapping("/{questionId}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> remove(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID quizId, @PathVariable UUID questionId) {
         quizQuestionService.removeQuestion(quizId, questionId);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "REMOVE_QUESTION", "QUIZ_QUESTION", questionId,
@@ -46,6 +48,7 @@ public class AdminQuizQuestionController {
     }
 
     @PostMapping("/from-bank")
+    @org.springframework.transaction.annotation.Transactional
     public QuizQuestionResponse addFromBank(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID quizId,
                                              @Valid @RequestBody com.oep.corelms.dto.admin.AddFromBankRequest request) {
         QuizQuestionResponse response = quizQuestionService.addFromBank(quizId, request);

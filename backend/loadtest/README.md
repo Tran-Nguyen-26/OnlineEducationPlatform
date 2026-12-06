@@ -6,7 +6,7 @@ Runs against the **production-like Docker stack** (`docker-compose.prod.yml`, pr
 ```bash
 scripts/gen-secrets.sh && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 set -a; source .env.prod; set +a
-docker exec -i oep-prod-postgres-1 psql -U oep -d oep -v n=300 < loadtest/seed-users.sql   # 300 students loadNNNN@oep.load (demo password)
+docker exec -i oep-prod-postgres-1 psql -U oep -d oep -v n=300 < loadtest/seed-users.sql   # 300 students loadNNNN@oep.load (demo password); use -v n=500 for mass-exam-500
 ```
 
 ## Scenarios (k6 in Docker, inside the compose network)
@@ -14,6 +14,7 @@ docker exec -i oep-prod-postgres-1 psql -U oep -d oep -v n=300 < loadtest/seed-u
 |---|---|---|
 | `PEAK_VUS=200 loadtest/run.sh read-mix` | 200 concurrent students browsing (enrolments, catalogue, outline, notifications) for ~3 min | p95 < 500 ms, p99 < 1.5 s, errors < 1 % |
 | `STUDENTS=300 loadtest/run.sh quiz-spike` | exam start: N students log in, start the quiz within seconds, think 5–15 s, submit | start p95 < 1.5 s, submit p95 < 2 s, ≥ 99 % complete, 0 errors |
+| `USERS=500 STUDENTS=500 loadtest/run.sh mass-exam-500` | 500 CCU Mass Exam: login warmup, synchronized start (Redis prewarm hit), `PUT /draft`, 0–10 s jitter, `200`/`202` submit + `/status` poll | start/submit p95 < 1.5 s, draft/status p95 < 500 ms, ≥ 99 % graded, < 1 % errors |
 | `loadtest/run.sh login-nat` | 100 students behind ONE public IP log in at the same instant | most get in via `Retry-After` retries |
 | `psql … < loadtest/cleanup.sql` | removes the load users' quiz attempts so `quiz-spike` can run again | — |
 

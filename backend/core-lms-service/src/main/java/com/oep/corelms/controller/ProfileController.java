@@ -22,6 +22,44 @@ public class ProfileController {
 
     private final ProfileService profileService;
     private final com.oep.corelms.service.DataPrivacyService dataPrivacyService;
+    private final com.oep.corelms.service.AuthService authService;
+    private final com.oep.corelms.service.AccountPrivacyService accountPrivacy;
+
+    @org.springframework.web.bind.annotation.PostMapping("/api/users/me/privacy-requests")
+    public com.oep.corelms.service.AccountPrivacyService.PrivacyRequestResponse submitPrivacyRequest(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody com.oep.corelms.service.AccountPrivacyService.SubmitPrivacyRequest req) {
+        return accountPrivacy.submit(UUID.fromString(jwt.getSubject()), req);
+    }
+
+    @GetMapping("/api/users/me/privacy-requests")
+    public List<com.oep.corelms.service.AccountPrivacyService.PrivacyRequestResponse> myPrivacyRequests(
+            @AuthenticationPrincipal Jwt jwt) {
+        return accountPrivacy.myRequests(UUID.fromString(jwt.getSubject()));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/api/users/me/privacy-requests/{requestId}")
+    public org.springframework.http.ResponseEntity<Void> cancelPrivacyRequest(
+            @AuthenticationPrincipal Jwt jwt,
+            @org.springframework.web.bind.annotation.PathVariable UUID requestId) {
+        accountPrivacy.cancel(UUID.fromString(jwt.getSubject()), requestId);
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/users/me/devices")
+    public List<com.oep.corelms.dto.auth.DeviceSessionResponse> myDevices(
+            @AuthenticationPrincipal Jwt jwt,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Device-Id", required = false) String deviceId) {
+        return authService.listDevices(UUID.fromString(jwt.getSubject()), jwt.getId(), deviceId);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/api/users/me/devices/{tokenId}")
+    public org.springframework.http.ResponseEntity<Void> revokeDevice(
+            @AuthenticationPrincipal Jwt jwt,
+            @org.springframework.web.bind.annotation.PathVariable UUID tokenId) {
+        authService.revokeDevice(UUID.fromString(jwt.getSubject()), tokenId);
+        return org.springframework.http.ResponseEntity.noContent().build();
+    }
 
     @GetMapping("/api/users/me/profile")
     public ProfileResponse profile(@AuthenticationPrincipal Jwt jwt) {
@@ -43,8 +81,8 @@ public class ProfileController {
     public record ConfirmAvatarRequest(String objectKey) {}
 
     @org.springframework.web.bind.annotation.PostMapping("/api/users/me/avatar/upload-url")
-    public ProfileService.AvatarUpload avatarUploadUrl(@RequestBody AvatarRequest r) {
-        return profileService.requestAvatarUpload(r.fileName(), r.mimeType(), r.fileSize());
+    public ProfileService.AvatarUpload avatarUploadUrl(@AuthenticationPrincipal Jwt jwt, @RequestBody AvatarRequest r) {
+        return profileService.requestAvatarUpload(UUID.fromString(jwt.getSubject()), r.fileName(), r.mimeType(), r.fileSize());
     }
 
     @org.springframework.web.bind.annotation.PostMapping("/api/users/me/avatar/confirm")

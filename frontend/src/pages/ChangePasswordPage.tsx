@@ -51,7 +51,7 @@ export function ChangePasswordPage() {
           className="mb-4"
         />
 
-        <label className="mb-1 block text-sm font-medium text-slate-700">Mật khẩu mới (tối thiểu 8 ký tự)</label>
+        <label className="mb-1 block text-sm font-medium text-slate-700">Mật khẩu mới (ít nhất 8 ký tự, gồm cả chữ và số)</label>
         <Input
           type="password"
           required

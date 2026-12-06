@@ -27,7 +27,7 @@ public class AdminLessonCompletionRuleService {
     public LessonCompletionRuleResponse get(UUID lessonId) {
         return rules.findByLesson_Id(lessonId)
                 .map(this::toResponse)
-                .orElseGet(() -> new LessonCompletionRuleResponse(lessonId, false, 0, BigDecimal.ZERO, false, false));
+                .orElseGet(() -> new LessonCompletionRuleResponse(lessonId, false, 0, BigDecimal.ZERO, false, false, false));
     }
 
     @Transactional
@@ -43,6 +43,7 @@ public class AdminLessonCompletionRuleService {
         rule.setMinVideoPercentage(request.minVideoPercentage());
         rule.setRequireQuiz(request.requireQuiz());
         rule.setRequireAssignment(request.requireAssignment());
+        rule.setRequireDocRead(request.requireDocRead());
         return toResponse(rules.saveAndFlush(rule));
     }
 
@@ -53,6 +54,6 @@ public class AdminLessonCompletionRuleService {
 
     private LessonCompletionRuleResponse toResponse(LessonCompletionRule r) {
         return new LessonCompletionRuleResponse(r.getLesson().getId(), true, r.getMinimumTimeSeconds(),
-                r.getMinVideoPercentage(), r.isRequireQuiz(), r.isRequireAssignment());
+                r.getMinVideoPercentage(), r.isRequireQuiz(), r.isRequireAssignment(), r.isRequireDocRead());
     }
 }

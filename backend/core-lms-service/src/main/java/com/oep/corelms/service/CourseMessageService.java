@@ -64,11 +64,30 @@ public class CourseMessageService {
 
     @Transactional
     public MessageResponse post(UUID courseId, UUID userId, String role, String content, UUID lessonId) {
+        return post(courseId, userId, role, content, lessonId, null);
+    }
+
+    @Transactional
+    public MessageResponse post(UUID courseId, UUID userId, String role, String content, UUID lessonId, Integer videoTimestampSeconds) {
         requireAccess(courseId, userId, role, true);
+        if (videoTimestampSeconds != null) {
+            if (videoTimestampSeconds < 0) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "videoTimestampSeconds phải >= 0");
+            }
+            if (lessonId == null) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "videoTimestampSeconds bắt buộc phải gắn với lessonId");
+            }
+        }
         Course course = courses.findById(courseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Course not found"));
-        Lesson lesson = lessonId == null ? null : lessons.findById(lessonId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Lesson not found"));
+        Lesson lesson = null;
+        if (lessonId != null) {
+            lesson = lessons.findById(lessonId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Lesson not found"));
+            if (!lesson.getModule().getCourse().getId().equals(courseId)) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Lesson does not belong to this course");
+            }
+        }
 
         CourseChannel channel = channels.findByCourse_Id(courseId).orElseGet(() -> {
             CourseChannel c = new CourseChannel();
@@ -81,6 +100,7 @@ public class CourseMessageService {
         message.setSender(users.getReferenceById(userId));
         message.setLesson(lesson);
         message.setContent(content);
+        message.setVideoTimestampSeconds(videoTimestampSeconds);
         Message saved = messages.saveAndFlush(message);
 
         notifyOtherSide(course, userId, role, saved);
@@ -108,17 +128,44 @@ public class CourseMessageService {
         }
     }
 
-    /** Reading old Q&A stays open to COMPLETED students (archived read-only mode, BRD); posting needs an ACTIVE enrollment. */
+    /** Reading old Q&A stays open to COMPLETED and ARCHIVED_STATIC students; posting needs an active unexpired enrollment & open course. */
     private void requireAccess(UUID courseId, UUID userId, String role, boolean write) {
-        boolean allowed = switch (role) {
-            case "ADMIN" -> true;
-            case "INSTRUCTOR" -> courseInstructors.existsByCourse_IdAndInstructor_Id(courseId, userId);
-            default -> enrollments.findByCourseIdAndStudentId(courseId, userId)
-                    .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE || (!write && e.getStatus() == EnrollmentStatus.COMPLETED))
-                    .isPresent();
-        };
-        if (!allowed) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion");
+        if ("ADMIN".equals(role)) return;
+        Course course = courses.findById(courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Course not found"));
+        if ("INSTRUCTOR".equals(role)) {
+            if (!courseInstructors.existsByCourse_IdAndInstructor_Id(courseId, userId)) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion");
+            }
+            return;
+        }
+        if (course.getLifecycleStatus() != com.oep.coremodel.enums.CourseLifecycleStatus.PUBLISHED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Course is not published");
+        }
+        var phase = course.currentPhase();
+        if (phase == com.oep.coremodel.enums.CoursePhase.UPCOMING) {
+            throw new BusinessException(ErrorCode.COURSE_NOT_OPEN, "Course has not opened yet");
+        }
+        Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion"));
+        if (write) {
+            if (enrollment.isEffectivelyArchived(Instant.now())) {
+                throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                        "Thời hạn truy cập khóa học đã kết thúc — thảo luận ở chế độ chỉ đọc");
+            }
+            if (phase == com.oep.coremodel.enums.CoursePhase.ENDED) {
+                throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Course has ended; discussion is read-only");
+            }
+            if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion");
+            }
+        } else {
+            boolean readable = enrollment.getStatus() == EnrollmentStatus.ACTIVE
+                    || enrollment.getStatus() == EnrollmentStatus.COMPLETED
+                    || enrollment.getStatus() == EnrollmentStatus.ARCHIVED_STATIC;
+            if (!readable) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "You do not have access to this course's discussion");
+            }
         }
     }
 
@@ -129,7 +176,8 @@ public class CourseMessageService {
         var attachments = attachmentRepo.findByMessage_Id(message.getId()).stream()
                 .map(a -> new MessageResponse.Attachment(a.getId(), a.getFileName(), a.getFileType(), a.getFileSize(), storageService.presignView(a.getObjectKey())))
                 .toList();
-        return new MessageResponse(message.getId(), sender.getId(), name, sender.getRole(), lessonId, message.getContent(), message.getCreatedAt(), attachments);
+        return new MessageResponse(message.getId(), sender.getId(), name, sender.getRole(), lessonId,
+                message.getContent(), message.getCreatedAt(), attachments, message.getVideoTimestampSeconds());
     }
 
     private static final long MAX_ATTACHMENT_BYTES = 10L * 1024 * 1024;
@@ -153,7 +201,7 @@ public class CourseMessageService {
         if (attachmentRepo.countByMessage_Id(m.getId()) >= MAX_ATTACHMENTS) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tối đa " + MAX_ATTACHMENTS + " file cho mỗi tin nhắn");
         }
-        String key = storageService.newObjectKey(fileName).replaceFirst("^lesson-contents/", "message-attachments/");
+        String key = storageService.newObjectKey(fileName).replaceFirst("^lesson-contents/", "message-attachments/" + courseId + "/" + messageId + "/");
         String type = mimeType == null || mimeType.isBlank() ? "application/octet-stream" : mimeType;
         return new AttachmentUpload(storageService.presignUpload(key, type), key);
     }
@@ -161,21 +209,46 @@ public class CourseMessageService {
     @Transactional
     public MessageResponse confirmAttachment(UUID courseId, UUID messageId, UUID userId, String role, String objectKey, String fileName, String mimeType, long fileSize) {
         requireAccess(courseId, userId, role, true);
-        Message m = ownMessage(courseId, messageId, userId);
-        if (objectKey == null || !objectKey.startsWith("message-attachments/")) {
+        Message m = ownMessageForUpdate(courseId, messageId, userId);
+        String expectedPrefix = "message-attachments/" + courseId + "/" + messageId + "/";
+        if (objectKey == null || !objectKey.startsWith(expectedPrefix) || objectKey.contains("..")) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Invalid attachment key");
         }
+        String ext = fileName == null || !fileName.contains(".") ? "" : fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
+        if (BLOCKED_EXT.contains(ext)) {
+            storageService.deleteObject(objectKey);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Loại file này không được phép đính kèm");
+        }
+        StorageService.StoredObjectInfo info;
+        try {
+            info = storageService.inspectObject(objectKey);
+        } catch (RuntimeException e) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tệp đính kèm chưa được tải lên thành công");
+        }
+        if (info.sizeBytes() <= 0 || info.sizeBytes() > MAX_ATTACHMENT_BYTES) {
+            storageService.deleteObject(objectKey);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "File đính kèm tối đa 10MB");
+        }
         if (attachmentRepo.countByMessage_Id(m.getId()) >= MAX_ATTACHMENTS) {
+            storageService.deleteObject(objectKey);
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Tối đa " + MAX_ATTACHMENTS + " file cho mỗi tin nhắn");
         }
         com.oep.coremodel.entity.social.MessageAttachment a = new com.oep.coremodel.entity.social.MessageAttachment();
         a.setMessage(m);
         a.setObjectKey(objectKey);
         a.setFileName(fileName);
-        a.setFileType(mimeType);
-        a.setFileSize(fileSize);
+        a.setFileType(info.mimeType() != null && !info.mimeType().isBlank() ? info.mimeType() : mimeType);
+        a.setFileSize(info.sizeBytes());
         attachmentRepo.save(a);
         return toResponse(m);
+    }
+
+    private Message ownMessageForUpdate(UUID courseId, UUID messageId, UUID userId) {
+        Message m = messages.findByIdForUpdate(messageId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Message not found"));
+        if (!m.getChannel().getCourse().getId().equals(courseId) || !m.getSender().getId().equals(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Chỉ người gửi mới đính kèm file vào tin nhắn");
+        }
+        return m;
     }
 
     private Message ownMessage(UUID courseId, UUID messageId, UUID userId) {

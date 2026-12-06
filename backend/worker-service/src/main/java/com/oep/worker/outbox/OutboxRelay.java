@@ -6,27 +6,28 @@ import com.oep.coremodel.constant.MessagingConstants;
 import com.oep.coremodel.entity.system.OutboxEvent;
 import com.oep.coremodel.enums.OutboxStatus;
 import com.oep.worker.repository.OutboxEventRepository;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
- * Publishes pending outbox rows to RabbitMQ. Each row is sent on a confirm-enabled channel and only marked PROCESSED
- * after the broker acknowledged it; otherwise it is retried with exponential backoff, and parked as FAILED after
- * {@value #MAX_ATTEMPTS} attempts (visible and retryable from the admin "Vận hành" page).
- * Delivery is at-least-once; the notification consumer is idempotent (dedupeKey), so duplicates are harmless.
+ * Publishes pending outbox rows to RabbitMQ with per-item short transactions, publisher confirm + return checks
+ * so unroutable events never get marked PROCESSED and broker calls never hold a DB connection across 100 items.
  */
 @Slf4j
 @Component
@@ -40,51 +41,66 @@ public class OutboxRelay {
     private final RabbitTemplate rabbit;
     private final io.micrometer.core.instrument.MeterRegistry meters;
     private final ObjectMapper mapper;
+    private final TransactionTemplate tx;
 
-    @jakarta.annotation.PostConstruct
-    void registerGauges() {
+    @PostConstruct
+    void init() {
         meters.gauge("oep.outbox.pending", outbox, r -> r.countByStatus(OutboxStatus.PENDING));
         meters.gauge("oep.outbox.failed", outbox, r -> r.countByStatus(OutboxStatus.FAILED));
     }
 
     @Scheduled(fixedDelayString = "${oep.outbox.poll-ms:1000}")
-    @Transactional
     public void relay() {
-        List<OutboxEvent> due = outbox.lockDueBatch(BATCH);
-        if (due.isEmpty()) return;
+        List<UUID> dueIds = tx.execute(s -> outbox.lockDueBatch(BATCH).stream().map(OutboxEvent::getId).toList());
+        if (dueIds == null || dueIds.isEmpty()) return;
+
         int sent = 0;
-        for (OutboxEvent e : due) {
+        for (UUID eventId : dueIds) {
+            OutboxEvent e = tx.execute(s -> outbox.findById(eventId).orElse(null));
+            if (e == null || e.getStatus() != OutboxStatus.PENDING) continue;
             try {
                 Message m = MessageBuilder.withBody(e.getPayload().getBytes(StandardCharsets.UTF_8))
                         .setContentType("application/json")
                         .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
                         .setMessageId(messageIdFor(e))
                         .build();
-                Boolean confirmed = rabbit.invoke(ops -> {
-                    ops.send(MessagingConstants.EXCHANGE, e.getEventType(), m);
-                    return ops.waitForConfirms(5000);
-                });
-                if (!Boolean.TRUE.equals(confirmed)) throw new IllegalStateException("broker did not confirm the message");
+                CorrelationData cd = new CorrelationData(e.getId().toString());
+                rabbit.send(MessagingConstants.EXCHANGE, e.getEventType(), m, cd);
+                CorrelationData.Confirm confirm = cd.getFuture().get(5, TimeUnit.SECONDS);
+                if (confirm == null || !confirm.isAck()) {
+                    throw new IllegalStateException("Broker NACKed outbox event: " + (confirm == null ? "null" : confirm.getReason()));
+                }
+                if (cd.getReturned() != null) {
+                    throw new IllegalStateException("Unroutable outbox event (returned: " + cd.getReturned().getReplyText() + ")");
+                }
+                tx.executeWithoutResult(s -> outbox.findById(eventId).ifPresent(row -> {
+                    row.setStatus(OutboxStatus.PROCESSED);
+                    row.setProcessedAt(Instant.now());
+                    row.setLastError(null);
+                    outbox.save(row);
+                }));
                 meters.counter("oep.outbox.published").increment();
-                e.setStatus(OutboxStatus.PROCESSED);
-                e.setProcessedAt(Instant.now());
-                e.setLastError(null);
                 sent++;
             } catch (Exception ex) {
-                int attempts = e.getRetryCount() + 1;
-                e.setRetryCount(attempts);
-                e.setLastError(String.valueOf(ex.getMessage()));
-                if (attempts >= MAX_ATTEMPTS) {
-                    e.setStatus(OutboxStatus.FAILED);
-                    log.error("Outbox event {} parked as FAILED after {} attempts: {}", e.getId(), attempts, ex.getMessage());
-                } else {
-                    e.setNextAttemptAt(Instant.now().plus(Duration.ofSeconds(Math.min(300, 1L << attempts))));
+                tx.executeWithoutResult(s -> outbox.findById(eventId).ifPresent(row -> {
+                    int attempts = row.getRetryCount() + 1;
+                    row.setRetryCount(attempts);
+                    row.setLastError(String.valueOf(ex.getMessage()));
+                    if (attempts >= MAX_ATTEMPTS) {
+                        row.setStatus(OutboxStatus.FAILED);
+                        log.error("Outbox event {} parked as FAILED after {} attempts: {}", row.getId(), attempts, ex.getMessage());
+                    } else {
+                        row.setNextAttemptAt(Instant.now().plus(Duration.ofSeconds(Math.min(300, 1L << attempts))));
+                    }
+                    outbox.save(row);
+                }));
+                if (ex instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
                 }
-                // the broker is unavailable: stop the batch, later rows would fail the same way
-                if (ex instanceof org.springframework.amqp.AmqpException) break;
+                // Stop batch immediately on broker/confirm/timeout failure
+                break;
             }
         }
-        outbox.saveAll(due);
         if (sent > 0) log.debug("Outbox relay published {} event(s)", sent);
     }
 
@@ -98,7 +114,7 @@ public class OutboxRelay {
             if (!id.toString().equals(raw)) throw new IllegalArgumentException("Invalid AI event ID");
             return raw;
         } catch (JsonProcessingException | IllegalArgumentException exception) {
-            throw new IllegalArgumentException("Invalid AI index event payload", exception);
+            throw new IllegalArgumentException("Invalid AI index outbox payload for event " + event.getId(), exception);
         }
     }
 }

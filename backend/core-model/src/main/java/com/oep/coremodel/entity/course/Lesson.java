@@ -37,6 +37,10 @@ public class Lesson extends BaseEntity {
     @Column(name = "is_required", nullable = false)
     private boolean required = true;
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "learning_outcome_id", nullable = true)
+    private LearningOutcome learningOutcome;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
