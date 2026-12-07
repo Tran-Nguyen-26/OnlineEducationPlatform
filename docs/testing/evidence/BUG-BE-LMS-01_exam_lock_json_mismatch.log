@@ -1,0 +1,36 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-BE-LMS-01 (Critical / High)
+Module: M1/M4 - Active Exam Lock Redis JSON Contract (assessment-service <-> core-lms-service <-> worker-service)
+Files:
+  - backend/core-model/src/main/java/com/oep/coremodel/exam/ActiveExamLock.java:20-23
+  - backend/assessment-service/src/main/java/com/oep/assessment/service/ActiveExamLockPublisher.java:29-45
+  - backend/core-lms-service/src/main/java/com/oep/corelms/service/ExamLockCheckService.java:48-65, 106-142
+  - backend/assessment-service/src/main/java/com/oep/assessment/service/ActiveExamLockService.java:41-76, 122-131
+  - backend/worker-service/src/main/java/com/oep/worker/listener/ExamSubmissionListener.java:82, 210
+Verified By:
+  - ExamLockAndMistakeServiceUnitTest#bugBeLms01ActiveExamLockSnakeCaseDeserializesNullFields
+  - AssessmentDefectCharacterizationQaTest#bugSnakeCaseActiveExamLockCausesNullFieldsAndFalseDeviceLockout
+================================================================================
+
+[ROOT CAUSE]
+`ActiveExamLock` record annotates every field with snake_case `@JsonProperty`:
+  `attempt_id`, `quiz_type`, `device_id`, `expires_at`
+When `ActiveExamLockPublisher.started()` publishes an active exam lock to Redis key `active_exam:{studentId}`,
+Jackson serializes:
+  {"attempt_id":"<uuid>","quiz_type":"PRE_TEST","device_id":"dev-chrome-1","expires_at":"2026-12-07T07:00:00Z"}
+
+However, ALL THREE readers deserialize that exact same Redis key using unannotated camelCase records:
+  1. `ExamLockCheckService.ActiveExamInfo(UUID attemptId, String quizType, String deviceId, String expiresAt)`
+  2. `ActiveExamLockService.ActiveExamPayload(UUID attemptId, String quizType, String deviceId, String expiresAt)`
+  3. `ExamSubmissionListener.ActiveExamLockView(UUID attemptId)`
+
+With `FAIL_ON_UNKNOWN_PROPERTIES = false`, Jackson silently produces an instance where EVERY field is `null`!
+
+[OBSERVED IMPACT]
+1. False Device Lockout: Re-logging in or starting a timed quiz from the SAME device (`dev-chrome-1`) compares
+   `existing.deviceId()` (`null`) != `"dev-chrome-1"`, throwing `409 EXAM_LOCKED_OTHER_DEVICE`.
+2. Handover Audit Crash: Confirming exam device handover (`confirmExamHandover=true`) invokes
+   `audit.record(userId, "DEVICE_HANDOVER", "QUIZ_ATTEMPT", info.attemptId(), ...)` with `targetId == null`,
+   violating PostgreSQL `audit_logs.target_id NOT NULL` (`V1__baseline.sql:113`)!
+3. Cross-Service Lock Cleanup Mismatch: `ExamSubmissionListener.clearActiveExamLockIfOwned()` sees
+   `lock.attemptId() == null`, unconditionally deleting `active_exam:{studentId}` even if owned by a newer attempt.

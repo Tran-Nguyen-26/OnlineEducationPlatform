@@ -1,0 +1,40 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-AI-02 — Mistake-Explain Endpoint Bypasses Signed Lesson Scope
+================================================================================
+Date: 2026-12-06
+Branch: dev-2
+Component: ai-tutor (oep_ai_tutor.analytics_routes)
+Severity: High (Authorization / Locked Course Content Exfiltration)
+Characterization Test: ai-tutor/tests/test_qa_ops_and_defects.py::test_bug_ai_02_characterization_mistake_explain_lesson_scope_bypass
+
+1. ROOT CAUSE & SOURCE LOCATIONS
+--------------------------------------------------------------------------------
+- `POST /internal/v1/ai/mistake-explain` (`ai-tutor/src/oep_ai_tutor/analytics_routes.py:143-168`) accepts either an `ai:index` service token or an `ai:student` token via `Depends(require_student_or_index_assertion)`.
+- When `identity` is a `StudentAssertion` (`analytics_routes.py:149-168`), the handler verifies `identity.course_id == body.course_id` and checks `ai_course_access`, but NEVER calls `identity.require_lesson_scope(...)` (nor requires `readable_lesson_ids` on `MistakeExplainRequest`).
+- Immediately afterward, `_optional_course_evidence()` (`analytics_routes.py:117-122`) passes the caller-controlled `body.lesson_id` directly as the authorized scope to `retrieve()`:
+    return retrieve(
+        connection, store=store, embedding=embedding,
+        course_id=body.course_id, lesson_ids=(body.lesson_id,),
+        space_key=space_key, query=body.question_text,
+        preferred_lesson_id=body.lesson_id, limit=3,
+    )
+- Consequently, a student assertion cryptographically restricted via `lesson_scope_sha256` to `unlocked_lesson` can pass any locked/unreleased `lesson_id` in the same course and retrieve verbatim excerpts (including in deterministic `_mistake_fallback_explanation` output when LLM is unavailable/open-circuit).
+
+2. REPRODUCTION & CHARACTERIZATION EVIDENCE
+--------------------------------------------------------------------------------
+Command:
+  pytest tests/test_qa_ops_and_defects.py -k test_bug_ai_02 -v
+
+Test Scenario:
+  - Mint `ai:student` JWT with `lesson_scope_sha256 = sha256(str(unlocked_lesson))`.
+  - Send `POST /internal/v1/ai/mistake-explain` with `"lesson_id": str(locked_lesson)`.
+
+Observed Result:
+  - HTTP Status: `200 OK` (expected `401` or `403 AI_LESSON_ACCESS_DENIED`).
+  - `retrieve()` invoked with `lesson_ids=(locked_lesson,)`.
+  - Response JSON `explanation` embeds verbatim text from `Locked Final Exam Key`:
+    `Phương án bạn chọn ("Selection sort") cần được đối chiếu lại với tài liệu "Locked Final Exam Key": "Secret exam rubric explanation."...`
+
+3. RECOMMENDED FIX
+--------------------------------------------------------------------------------
+Include `readable_lesson_ids: list[str]` on `MistakeExplainRequest` (or enforce `require_signed_lesson_scope(identity, body.readable_lesson_ids)` whenever `isinstance(identity, StudentAssertion)`), and reject `body.lesson_id not in authorized_lesson_ids` with `AiTutorError("AI_LESSON_ACCESS_DENIED", 403, ...)`.

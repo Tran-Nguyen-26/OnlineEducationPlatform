@@ -1,0 +1,23 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-BE-LMS-02 (High - Security / Academic Integrity)
+Module: M7/M4 - MistakeExplanationService & ExamPanicModeFilter
+Files:
+  - backend/core-lms-service/src/main/java/com/oep/corelms/service/MistakeExplanationService.java:76, 220-262, 367-415, 538-549
+  - backend/api-gateway/src/main/java/com/oep/gateway/config/ExamPanicModeFilter.java:56
+Verified By:
+  - ExamLockAndMistakeServiceUnitTest#bugBeLms02MistakeExplanationLeaksAnswersDuringExamAndWithoutAttemptId
+================================================================================
+
+[STEPS TO REPRODUCE & VERIFIED BEHAVIOR]
+1. Cache-Hit Mid-Exam Bypass (`MistakeExplanationService.java:220-262`):
+   - Redis (`mistake:v1:{qId}:{optId}`) and PostgreSQL (`ai_mistake_explanations`) cache lookups return immediately
+     at lines 224-250 BEFORE `checkNoBlockingExam(userId, enrollment.getId(), courseId)` is invoked at line 261.
+   - Furthermore, `ExamPanicModeFilter.java:56` explicitly allowlists `/api/courses/*/mistakes/explain` during Mass Exam
+     Panic Mode. A student actively taking a `MASS_EXAM` or `POST_TEST` receives HTTP 200 cached explanations mid-exam.
+2. Optional `attemptId` Visibility Bypass (`MistakeExplanationService.java:76, 367`):
+   - Sending `{"questionId":"...","selectedOptionId":"..."}` with `attemptId = null` completely skips
+     `enforcePostTestVisibility(...)`, allowing students who scored <70% with remaining attempts (or on quizzes with
+     `showCorrectAnswers = false` / open `MASS_EXAM` window) to query mistake explanations.
+3. Verbatim Answer Leak in Deterministic Fallback (`MistakeExplanationService.java:538-549`):
+   - When `oep.ai-tutor.enabled=false` (default local/fallback mode), `buildDeterministicFallback()` appends
+     `ctx.correctOptionText()` verbatim into the returned explanation string.

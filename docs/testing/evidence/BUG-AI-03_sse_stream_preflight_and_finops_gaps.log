@@ -1,0 +1,52 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-AI-03 — SSE Stream Preflight Lesson-Scope Gap & Missing FinOps Telemetry
+================================================================================
+Date: 2026-12-06
+Branch: dev-2
+Component: ai-tutor (oep_ai_tutor.chat.stream / oep_ai_tutor.analytics_routes)
+Severity: Medium-High (Quota burn + HTTP status contract violation + broken FinOps latency/audit metrics)
+Characterization Test: ai-tutor/tests/test_qa_ops_and_defects.py::test_bug_ai_03_characterization_sse_preflight_and_finops_gaps
+
+1. ROOT CAUSE & SOURCE LOCATIONS
+--------------------------------------------------------------------------------
+Gap A — Missing Preflight `body.lesson_id` Scope Check in SSE (`chat/stream.py:69-143`):
+- Sync `send_message` (`chat/routes.py:267-268`) validates:
+    if body.lesson_id is not None and body.lesson_id not in lesson_ids:
+        raise AiTutorError("AI_LESSON_ACCESS_DENIED", 403, "Lesson is outside authorized scope")
+  before opening a DB connection or claiming a request.
+- Streaming `_turn` (`chat/stream.py:71-136`) omits this check. When `body.lesson_id` is outside `lesson_ids`:
+  1. `claim_chat_request(...)` executes and inserts an `ai_chat_requests` row (consuming the student's daily question quota).
+  2. `yield _frame("start", ...)` runs on `first = next(events)` (`stream.py:241`), committing HTTP `200 OK` SSE headers instead of returning HTTP `403`.
+  3. `retrieve()` raises `ValueError("Preferred lesson is outside the signed lesson scope")`, which `_safe_error` maps to `event: error` with code `AI_TUTOR_UNAVAILABLE`.
+
+Gap B — Missing FinOps & Audit Columns on Streamed Turns (`chat/stream.py:139-203`):
+- Sync `send_message` passes `latency_ms`, `prompt_version=PROMPT_VERSION`, `ephemeral_session_hash=session_hash`, and `video_timestamp_seconds=body.video_timestamp_seconds` to every `finish_chat_request(...)` call (`chat/routes.py:335-396`).
+- All 5 `finish_chat_request(...)` calls in `chat/stream.py` (lines 139, 167, 184, 191, 198) omit those 4 keyword arguments, persisting `NULL` into `ai_tutor.ai_messages`.
+- Because `AiTutorPanel.tsx` uses `/messages/stream` as the primary learner chat transport, `GET /internal/v1/ai/courses/{courseId}/finops` (`analytics_routes.py:222-224`) reports `avgLatencyMs = 0.0` and `p95LatencyMs = 0.0` for streamed turns, and `prompt_version` / `video_timestamp_seconds` / `ephemeral_session_hash` are lost.
+
+2. REPRODUCTION & CHARACTERIZATION EVIDENCE
+--------------------------------------------------------------------------------
+Command:
+  pytest tests/test_qa_ops_and_defects.py -k test_bug_ai_03 -v
+
+Observed Results (Verified in Test):
+  - Part A (`POST .../messages/stream` with `lesson_id = locked_lesson`):
+      HTTP Status: `200 OK` (`text/event-stream`)
+      Quota Claimed: `bad_key in claims_made` -> `True`
+      SSE Body:
+        event: start
+        data: {"request_id":"..."}
+
+        event: error
+        data: {"code":"AI_TUTOR_UNAVAILABLE","message":"AI Tutor is unavailable","request_id":"..."}
+  - Part B (`POST .../messages/stream` valid grounded turn with `video_timestamp_seconds=75`):
+      Captured `finish_chat_request` kwargs:
+        `latency_ms`: `None`
+        `prompt_version`: `None`
+        `ephemeral_session_hash`: `None`
+        `video_timestamp_seconds`: `None`
+
+3. RECOMMENDED FIX
+--------------------------------------------------------------------------------
+1. Add `if body.lesson_id is not None and body.lesson_id not in lesson_ids: raise AiTutorError("AI_LESSON_ACCESS_DENIED", 403, ...)` at line 72 of `chat/stream.py` before `claim_chat_request` and before `yield _frame("start", ...)`.
+2. Track `started_at = time.monotonic()` and `session_hash = compute_ephemeral_session_hash(...)` in `chat/stream.py:_turn`, and pass `latency_ms`, `prompt_version=PROMPT_VERSION`, `ephemeral_session_hash=session_hash`, and `video_timestamp_seconds=body.video_timestamp_seconds` to every `finish_chat_request(...)` call.
