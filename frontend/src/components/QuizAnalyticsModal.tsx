@@ -6,6 +6,7 @@ import type { QuizAnalyticsResponse } from '../types/api'
 import { useAuth } from '../auth/AuthContext'
 import { Modal } from './ui/Modal'
 import { Button } from './ui/Button'
+import { Tooltip } from './ui/Tooltip'
 
 const STATUS: Record<string, string> = { IN_PROGRESS: 'Đang làm', SUBMITTED: 'Đã nộp', EXPIRED: 'Hết giờ', TIMED_OUT: 'Hết giờ', GRADED: 'Đã chấm' }
 
@@ -92,7 +93,7 @@ export function QuizAnalyticsModal({ courseId, quizId, onClose }: { courseId: st
                     <td>{a.attemptNumber}/{d.maxAttempts}</td>
                     <td>{STATUS[a.status] ?? a.status}</td>
                     <td>{fmtDuration(a.durationSeconds)}</td>
-                    <td>{a.finalScore ?? '—'}{a.adjustmentReason ? <span title={a.adjustmentReason} className="text-amber-600"> *</span> : null}</td>
+                    <td>{a.finalScore ?? '—'}{a.adjustmentReason ? <Tooltip content={a.adjustmentReason}><span className="text-amber-600"> *</span></Tooltip> : null}</td>
                     <td className="text-right">{a.finalScore !== null && user?.role === 'INSTRUCTOR' && d.questions.some((q) => q.type === 'ESSAY') && <button className="text-xs text-blue-600 hover:underline" onClick={() => { setAdjustError(null); setAdjusting({ attemptId: a.attemptId, score: String(a.finalScore), reason: '' }) }}>Sửa điểm</button>}</td>
                   </tr>
                 ))}

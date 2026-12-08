@@ -124,14 +124,14 @@ export function ProfilePage() {
   }
 
   return (
-    <div className={isStudent ? 'mx-auto max-w-2xl' : 'max-w-xl'}>
+    <div className="mx-auto w-full max-w-4xl">
       {isStudent && <p className="mb-1 text-xs font-bold tracking-[0.12em] text-indigo-700 uppercase">Tài khoản</p>}
       <h1 className={isStudent ? 'mb-5 text-3xl font-extrabold tracking-tight text-slate-950' : 'mb-4 text-2xl font-extrabold tracking-tight text-slate-900'}>Hồ sơ cá nhân</h1>
-      <div className={isStudent ? 'mb-4 flex flex-wrap items-center gap-4 rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm' : 'mb-4 flex items-center gap-4 rounded-lg border border-slate-200 bg-white p-5'}>
+      <div className={isStudent ? 'mb-5 flex flex-wrap items-center gap-4 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm sm:p-5' : 'mb-5 flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5'}>
         <Avatar size={72} name={user?.fullName} />
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="mb-2 text-sm font-medium text-slate-800">Ảnh đại diện</div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <label className={isStudent ? 'inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-indigo-50 px-3 text-sm font-semibold text-indigo-900 hover:bg-indigo-100 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-indigo-600' : 'inline-flex h-8 cursor-pointer items-center rounded-md bg-slate-100 px-3 text-sm font-medium text-slate-900 hover:bg-slate-200'}>
               {avatarBusy ? 'Đang tải lên...' : 'Chọn ảnh'}
               <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" disabled={avatarBusy}
@@ -142,8 +142,8 @@ export function ProfilePage() {
           <p className="mt-1 text-xs text-slate-400">PNG, JPG, WEBP hoặc GIF, tối đa 2MB.</p>
         </div>
       </div>
-      <form onSubmit={handleSubmit} className={isStudent ? 'space-y-4 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm sm:p-6' : 'space-y-4 rounded-lg border border-slate-200 bg-white p-6'}>
-        <div>
+      <form onSubmit={handleSubmit} className={isStudent ? 'grid grid-cols-1 gap-x-6 gap-y-4 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm sm:grid-cols-2 sm:p-6' : 'grid grid-cols-1 gap-x-6 gap-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 sm:p-6'}>
+        <div className="sm:col-span-2">
           <label className="mb-1 block text-sm font-medium text-slate-700">Email (không đổi được)</label>
           <Input value={query.data?.email ?? ''} disabled />
         </div>
@@ -163,12 +163,12 @@ export function ProfilePage() {
           <label className="mb-1 block text-sm font-medium text-slate-700">Trường / đơn vị</label>
           <Input value={organization} onChange={(e) => setOrganization(e.target.value)} />
         </div>
-        <div>
+        <div className="sm:col-span-2">
           <label className="mb-1 block text-sm font-medium text-slate-700">Giới thiệu</label>
           <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} className={isStudent ? 'w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100' : 'w-full rounded-md border border-slate-300 px-3 py-2 text-sm'} />
         </div>
-        {message && <p className={`text-sm ${message.ok ? 'text-green-700' : 'text-red-600'}`}>{message.text}</p>}
-        <div className={isStudent ? 'flex flex-wrap items-center justify-between gap-3' : 'flex items-center justify-between'}>
+        {message && <p className={`text-sm sm:col-span-2 ${message.ok ? 'text-green-700' : 'text-red-600'}`}>{message.text}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
           <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}</Button>
           <Link to="/change-password" className="text-sm text-blue-600 hover:underline">Đổi mật khẩu</Link>
         </div>

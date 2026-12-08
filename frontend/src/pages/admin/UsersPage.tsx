@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Badge } from '../../components/Badge'
 import { Modal } from '../../components/ui/Modal'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const PAGE_SIZE = 15
 const ROLE_LABEL: Record<UserRole, string> = { ADMIN: 'Admin', INSTRUCTOR: 'Giáo viên', STUDENT: 'Học sinh' }
@@ -190,16 +191,22 @@ export function UsersPage() {
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <Link to={`/admin/users/${user.id}`} title={user.fullName ?? user.email} className="truncate font-semibold text-slate-900 hover:text-indigo-600 hover:underline">
-                          {user.fullName ?? user.email}
-                        </Link>
+                        <Tooltip content={user.fullName ?? user.email} wrapperClassName="inline-flex min-w-0">
+                          <Link to={`/admin/users/${user.id}`} className="truncate font-semibold text-slate-900 hover:text-indigo-600 hover:underline">
+                            {user.fullName ?? user.email}
+                          </Link>
+                        </Tooltip>
                         {user.isRootAdmin && (
                           <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
                             Root Admin
                           </span>
                         )}
                       </div>
-                      {user.fullName && <span title={user.email} className="mt-0.5 block truncate text-xs text-slate-500">{user.email}</span>}
+                      {user.fullName && (
+                        <Tooltip content={user.email} wrapperClassName="mt-0.5 block min-w-0">
+                          <span className="block truncate text-xs text-slate-500">{user.email}</span>
+                        </Tooltip>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -210,9 +217,9 @@ export function UsersPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
+                    <Tooltip content="Tạo link đặt lại mật khẩu">
                     <button
                       type="button"
-                      title="Tạo link đặt lại mật khẩu"
                       aria-label={`Tạo link đặt lại mật khẩu cho ${user.fullName ?? user.email}`}
                       disabled={resetLinkMutation.isPending}
                       onClick={() => resetLinkMutation.mutate(user)}
@@ -220,10 +227,11 @@ export function UsersPage() {
                     >
                       <KeyRound size={17} aria-hidden="true" />
                     </button>
+                    </Tooltip>
                     {user.id !== currentUser?.id && !user.isRootAdmin && user.accountStatus !== 'PENDING_VERIFICATION' && (user.role !== 'ADMIN' || currentUser?.isRootAdmin) && (
+                      <Tooltip content={user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'}>
                       <button
                         type="button"
-                        title={user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'}
                         aria-label={`${user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'} ${user.fullName ?? user.email}`}
                         disabled={toggleStatusMutation.isPending}
                         onClick={() => toggleStatusMutation.mutate({ id: user.id, newStatus: user.accountStatus === 'ACTIVE' ? 'DISABLED' : 'ACTIVE' })}
@@ -231,6 +239,7 @@ export function UsersPage() {
                       >
                         {user.accountStatus === 'ACTIVE' ? <Ban size={17} aria-hidden="true" /> : <CircleCheck size={17} aria-hidden="true" />}
                       </button>
+                      </Tooltip>
                     )}
                   </div>
                 </td>

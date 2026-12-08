@@ -3,6 +3,7 @@ import { BarChart3, Bot, Compass, MessageSquareHeart, TrendingUp } from 'lucide-
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import type { CourseAnalyticsResponse, CourseSurveyCommentItem } from '../../../types/api'
 import { Badge } from '../../../components/Badge'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { MistakeCachePanel } from './MistakeCachePanel'
 
 function clampPct(value: number | null | undefined): number {
@@ -276,9 +277,9 @@ export function AnalyticsTab({ courseId }: { courseId: string }) {
             <span>Detractor (0–6): <strong>{csatNps?.detractors ?? 0}</strong> ({detractorPct}%)</span>
           </div>
           <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
-            {promoterPct > 0 && <div className="bg-emerald-500" style={{ width: `${promoterPct}%` }} title={`Promoter ${promoterPct}%`} />}
-            {passivePct > 0 && <div className="bg-amber-400" style={{ width: `${passivePct}%` }} title={`Passive ${passivePct}%`} />}
-            {detractorPct > 0 && <div className="bg-rose-500" style={{ width: `${detractorPct}%` }} title={`Detractor ${detractorPct}%`} />}
+            {promoterPct > 0 && <Tooltip content={`Promoter ${promoterPct}%`} wrapperClassName="inline-flex h-full shrink-0" wrapperStyle={{ width: `${promoterPct}%` }}><div className="h-full w-full bg-emerald-500" /></Tooltip>}
+            {passivePct > 0 && <Tooltip content={`Passive ${passivePct}%`} wrapperClassName="inline-flex h-full shrink-0" wrapperStyle={{ width: `${passivePct}%` }}><div className="h-full w-full bg-amber-400" /></Tooltip>}
+            {detractorPct > 0 && <Tooltip content={`Detractor ${detractorPct}%`} wrapperClassName="inline-flex h-full shrink-0" wrapperStyle={{ width: `${detractorPct}%` }}><div className="h-full w-full bg-rose-500" /></Tooltip>}
           </div>
         </div>
 

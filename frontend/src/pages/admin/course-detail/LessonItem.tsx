@@ -41,6 +41,7 @@ import type {
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { ContentHistoryModal } from './ContentHistoryModal'
 import { ContentPreviewModal } from './ContentPreviewModal'
 import { Badge } from '../../../components/Badge'
@@ -497,22 +498,24 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
           Nội dung ({orderedContents.length})
         </button>
         <div className="flex items-center gap-1 pr-2">
-          <button
-            type="button"
-            onClick={() => navigate(`?tab=quizzes&lessonId=${lesson.id}`)}
-            className="rounded border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
-            title="Tạo quiz gắn với bài học này"
-          >
-            + Quiz
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`?tab=assignments&lessonId=${lesson.id}`)}
-            className="rounded border border-emerald-200 bg-emerald-50/70 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
-            title="Tạo bài tập gắn với bài học này"
-          >
-            + Bài tập
-          </button>
+          <Tooltip content="Tạo quiz gắn với bài học này">
+            <button
+              type="button"
+              onClick={() => navigate(`?tab=quizzes&lessonId=${lesson.id}`)}
+              className="rounded border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+            >
+              + Quiz
+            </button>
+          </Tooltip>
+          <Tooltip content="Tạo bài tập gắn với bài học này">
+            <button
+              type="button"
+              onClick={() => navigate(`?tab=assignments&lessonId=${lesson.id}`)}
+              className="rounded border border-emerald-200 bg-emerald-50/70 px-2 py-1 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+            >
+              + Bài tập
+            </button>
+          </Tooltip>
           <button
             onClick={() => {
               setRuleError(null)
@@ -554,9 +557,11 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-slate-700">
-                    <span className="cursor-grab text-slate-300 hover:text-slate-500" title="Kéo để sắp xếp">
-                      <GripVertical size={13} />
-                    </span>
+                    <Tooltip content="Kéo để sắp xếp">
+                      <span className="cursor-grab text-slate-300 hover:text-slate-500">
+                        <GripVertical size={13} />
+                      </span>
+                    </Tooltip>
                     <Icon size={14} className="text-slate-400" />
                     <span className="font-medium">{content.title || `(${TYPE_LABEL[content.contentType]})`}</span>
                     <span className="text-xs text-slate-400">{TYPE_LABEL[content.contentType]}</span>
@@ -567,12 +572,11 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
                     )}
                     {isFileBased && <Badge status={content.uploadStatus} />}
                     {content.contentType === 'VIDEO' && content.transcodeStatus && (
-                      <span
-                        title="Chuyển mã sang HLS để phát thích ứng theo đường truyền"
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${content.transcodeStatus === 'READY' ? 'bg-emerald-100 text-emerald-700' : content.transcodeStatus === 'FAILED' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}
-                      >
-                        {{ PENDING: 'HLS: chờ', PROCESSING: 'HLS: đang chuyển mã', READY: 'HLS sẵn sàng', FAILED: 'HLS lỗi' }[content.transcodeStatus]}
-                      </span>
+                      <Tooltip content="Chuyển mã sang HLS để phát thích ứng theo đường truyền">
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${content.transcodeStatus === 'READY' ? 'bg-emerald-100 text-emerald-700' : content.transcodeStatus === 'FAILED' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                          {{ PENDING: 'HLS: chờ', PROCESSING: 'HLS: đang chuyển mã', READY: 'HLS sẵn sàng', FAILED: 'HLS lỗi' }[content.transcodeStatus]}
+                        </span>
+                      </Tooltip>
                     )}
                     {content.contentType === 'VIDEO' && content.transcodeStatus === 'FAILED' && (
                       <button
@@ -585,14 +589,15 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
                   </div>
                   <div className="flex items-center gap-1">
                     {canPreview && (
-                      <button
-                        type="button"
-                        onClick={() => setPreviewFor(content)}
-                        className="inline-flex items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
-                        title="Xem trước"
-                      >
-                        <Eye size={12} /> Xem trước
-                      </button>
+                      <Tooltip content="Xem trước nội dung">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewFor(content)}
+                          className="inline-flex items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
+                        >
+                          <Eye size={12} /> Xem trước
+                        </button>
+                      </Tooltip>
                     )}
                     <button
                       type="button"
@@ -612,9 +617,11 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
                     >
                       <ArrowDown size={12} />
                     </button>
-                    <button onClick={() => setHistoryFor(content)} className="p-1 text-slate-400 hover:text-slate-700" aria-label="Lịch sử" title="Lịch sử chỉnh sửa">
-                      <History size={13} />
-                    </button>
+                    <Tooltip content="Lịch sử chỉnh sửa">
+                      <button onClick={() => setHistoryFor(content)} className="p-1 text-slate-400 hover:text-slate-700" aria-label="Lịch sử">
+                        <History size={13} />
+                      </button>
+                    </Tooltip>
                     <button onClick={() => openEdit(content)} className="p-1 text-slate-400 hover:text-slate-700" aria-label="Sửa">
                       <Pencil size={13} />
                     </button>

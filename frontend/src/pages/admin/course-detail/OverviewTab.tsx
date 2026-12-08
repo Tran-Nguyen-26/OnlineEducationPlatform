@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Ban, Download, FileSpreadsheet, ListChecks, Pencil, Plus, QrCode, RefreshCw, Settings2, Ticket, Trash2, UsersRound } from 'lucide-react'
 import QRCode from 'qrcode'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { downloadCsv } from '../../../lib/csv'
 import type {
   AdminUserResponse,
@@ -707,17 +708,18 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQrCopied(false)
-                          setQrCodeTarget(code)
-                        }}
-                        className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
-                        title="Xem mã QR"
-                      >
-                        <QrCode size={13} /> QR
-                      </button>
+                      <Tooltip content="Xem mã QR">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQrCopied(false)
+                            setQrCodeTarget(code)
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                        >
+                          <QrCode size={13} /> QR
+                        </button>
+                      </Tooltip>
                       {code.active && (
                         <button
                           type="button"

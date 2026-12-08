@@ -4,6 +4,7 @@ import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
 import { downloadCsv } from '../../lib/csv'
 import type { ReportOverview } from '../../types/api'
 import { Button } from '../../components/ui/Button'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const pct = (n: number | null) => (n === null ? '—' : `${n}%`)
 const th = 'px-4 py-3 font-medium'
@@ -59,8 +60,12 @@ export function ReportsPage() {
             {d.months.map((m) => (
               <div key={m.month} className="flex flex-1 flex-col items-center gap-1">
                 <div className="flex h-32 w-full items-end justify-center gap-1">
-                  <div className="w-1/3 rounded-t bg-slate-800" style={{ height: `${(m.enrollments / maxMonth) * 100}%` }} title={`Ghi danh: ${m.enrollments}`} />
-                  <div className="w-1/3 rounded-t bg-emerald-500" style={{ height: `${(m.completions / maxMonth) * 100}%` }} title={`Hoàn thành: ${m.completions}`} />
+                  <Tooltip content={`Ghi danh: ${m.enrollments}`} wrapperClassName="inline-flex h-full w-1/3 items-end" wrapperStyle={{ height: `${(m.enrollments / maxMonth) * 100}%` }}>
+                    <div className="h-full w-full rounded-t bg-slate-800" />
+                  </Tooltip>
+                  <Tooltip content={`Hoàn thành: ${m.completions}`} wrapperClassName="inline-flex h-full w-1/3 items-end" wrapperStyle={{ height: `${(m.completions / maxMonth) * 100}%` }}>
+                    <div className="h-full w-full rounded-t bg-emerald-500" />
+                  </Tooltip>
                 </div>
                 <div className="text-xs text-slate-500">{m.month}</div>
                 <div className="text-xs text-slate-400">{m.enrollments} / {m.completions}</div>

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Bold, Code, Heading2, Italic, List } from 'lucide-react'
 import { Markdown } from '../lib/markdown'
 import { cn } from '../lib/cn'
+import { Tooltip } from './ui/Tooltip'
 
 export const ESSAY_MIN_WORDS = 50
 export const ESSAY_MIN_CHARS = 300
@@ -170,56 +171,61 @@ export function MarkdownEditor({
     <div className="overflow-hidden rounded-md border border-slate-300 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-2 py-1.5">
         <div className="flex flex-wrap items-center gap-0.5" role="toolbar" aria-label="Công cụ định dạng Markdown">
+          <Tooltip content="In đậm (**)">
           <button
             type="button"
             className={toolbarBtn}
             disabled={disabled || tab === 'preview'}
             aria-label="In đậm"
-            title="In đậm (**)"
             onClick={() => handleFormat('bold')}
           >
             <Bold size={13} />
           </button>
+          </Tooltip>
+          <Tooltip content="In nghiêng (*)">
           <button
             type="button"
             className={toolbarBtn}
             disabled={disabled || tab === 'preview'}
             aria-label="In nghiêng"
-            title="In nghiêng (*)"
             onClick={() => handleFormat('italic')}
           >
             <Italic size={13} />
           </button>
+          </Tooltip>
+          <Tooltip content="Tiêu đề (## )">
           <button
             type="button"
             className={toolbarBtn}
             disabled={disabled || tab === 'preview'}
             aria-label="Tiêu đề"
-            title="Tiêu đề (## )"
             onClick={() => handleFormat('heading')}
           >
             <Heading2 size={13} />
           </button>
+          </Tooltip>
+          <Tooltip content="Danh sách (- )">
           <button
             type="button"
             className={toolbarBtn}
             disabled={disabled || tab === 'preview'}
             aria-label="Danh sách"
-            title="Danh sách (- )"
             onClick={() => handleFormat('bullet')}
           >
             <List size={13} />
           </button>
+          </Tooltip>
+          <Tooltip content="Khối mã (```)">
           <button
             type="button"
             className={toolbarBtn}
             disabled={disabled || tab === 'preview'}
             aria-label="Khối mã"
-            title="Khối mã (```)"
             onClick={() => handleFormat('code')}
           >
             <Code size={13} />
           </button>
+          </Tooltip>
         </div>
         <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-xs" role="tablist">
           <button

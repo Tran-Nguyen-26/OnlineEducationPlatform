@@ -6,6 +6,7 @@ import type { BloomLevel, LearningOutcomeResponse, QuestionType, QuizQuestionRes
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { Badge } from '../../../components/Badge'
 import { QuestionBankModal } from './QuestionBankModal'
 import { QuizFormModal } from './QuizFormModal'
@@ -176,14 +177,15 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
         <div className="flex items-center gap-2">
           {!quiz.locked && <button onClick={() => setEditOpen(true)} className="px-1 text-xs text-blue-600 hover:underline">Sửa</button>}
           {quiz.locked && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Đã khóa</span>}
-          <button
-            onClick={() => lockMutation.mutate(!quiz.locked)}
-            className="p-1 text-slate-400 hover:text-slate-700"
-            aria-label={quiz.locked ? 'Mở khóa' : 'Khóa'}
-            title={quiz.locked ? 'Mở khóa quiz để sửa' : 'Khóa quiz'}
-          >
-            {quiz.locked ? <Unlock size={16} /> : <Lock size={16} />}
-          </button>
+          <Tooltip content={quiz.locked ? 'Mở khóa quiz để sửa' : 'Khóa quiz'}>
+            <button
+              onClick={() => lockMutation.mutate(!quiz.locked)}
+              className="p-1 text-slate-400 hover:text-slate-700"
+              aria-label={quiz.locked ? 'Mở khóa' : 'Khóa'}
+            >
+              {quiz.locked ? <Unlock size={16} /> : <Lock size={16} />}
+            </button>
+          </Tooltip>
           <button onClick={() => deleteQuizMutation.mutate()} className="p-1 text-slate-400 hover:text-red-600" aria-label="Xóa quiz">
             <Trash2 size={16} />
           </button>

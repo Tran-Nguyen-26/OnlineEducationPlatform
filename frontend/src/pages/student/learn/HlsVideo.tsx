@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import Hls from 'hls.js'
 import { AlertTriangle, Maximize2 } from 'lucide-react'
 import { API_BASE_URL } from '../../../lib/apiClient'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { tokenStore } from '../../../lib/tokenStore'
 import { DynamicWatermark } from './DynamicWatermark'
 import { useStreamHeartbeat, type ArchivedQuotaInfo } from './useStreamHeartbeat'
@@ -192,9 +193,9 @@ export function HlsVideo({
 
       <DynamicWatermark text={watermarkText} />
 
+      <Tooltip content="Toàn màn hình (giữ lớp bảo vệ)" wrapperClassName="absolute top-2 right-2 z-20 inline-flex">
       <button
         type="button"
-        title="Toàn màn hình (giữ lớp bảo vệ)"
         aria-label="Toàn màn hình"
         onClick={() => {
           if (document.fullscreenElement) {
@@ -203,10 +204,11 @@ export function HlsVideo({
             containerRef.current?.requestFullscreen?.().catch(() => undefined)
           }
         }}
-        className="absolute top-2 right-2 z-20 rounded bg-black/50 p-1.5 text-white/80 hover:bg-black/80 hover:text-white"
+        className="rounded bg-black/50 p-1.5 text-white/80 hover:bg-black/80 hover:text-white"
       >
         <Maximize2 size={14} />
       </button>
+      </Tooltip>
 
       <StreamQuotaBanners
         quotaWarning={heartbeat.archivedQuotaWarning}
