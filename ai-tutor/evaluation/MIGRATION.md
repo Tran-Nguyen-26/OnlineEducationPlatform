@@ -6,7 +6,7 @@ The new schema, ten approved ML records, ten approved DSA records and ten approv
 
 - The candidate schema now permits `manual` and `llm_assisted` in the pilot split. Other conditional rules are unchanged.
 - The valid test fixtures in `tests/evaluation/test_dataset_validator.py` and `tests/evaluation/test_prepare_fixtures.py` now use `schema_version` 0.2.1. The smoke checker still tests v0.2.0 as an outdated version and accepts LLM-assisted pilot cases.
-- The design, annotation guidelines and validation documentation now describe v0.2.1 and the LLM-assisted 30-case pilot. All 30 pilot cases are LLM-assisted; to retain the provisional 90 manual/210 LLM-assisted target, the 270 non-pilot cases must contain 90 manual and 180 LLM-assisted cases.
+- The design, annotation guidelines and validation documentation now describe v0.2.1 and the LLM-assisted 30-case pilot. The original 90 manual/210 LLM-assisted target was provisional; Milestone 4.1 supersedes it with 300 LLM-assisted cases and project-owner review of every accepted case.
 - Keep original corpus, registry and import plan unchanged.
 
 ## Verification

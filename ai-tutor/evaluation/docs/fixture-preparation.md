@@ -49,4 +49,4 @@ A successful check validates offline consistency, not that injection reached the
 - Generate the registry and import plan locally; all 18 checksums must match.
 - Review the logical lesson design, access assumptions and synthetic scenarios; approve the separate source if appropriate.
 - Run check with --require-approved and tests; keep runtime provisioning explicitly pending.
-- The next step is 10 manually authored ML pilot cases using actual source evidence. No real questions, benchmark score, runtime IDs, course provisioning, or retrieval result is produced by this milestone.
+- This milestone produced logical fixtures and no benchmark score, runtime IDs, course provisioning or retrieval result. The later frozen pilot contains ten owner-approved LLM-assisted ML cases; Milestone 4.1 applies the same authoring and owner-review policy to the remaining dataset.

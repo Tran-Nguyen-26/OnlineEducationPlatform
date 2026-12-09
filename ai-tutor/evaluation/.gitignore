@@ -1,6 +1,7 @@
 # Evaluation temporary data
 /datasets/raw/*
 !/datasets/raw/.gitkeep
+/datasets/reviewed/
 /datasets/v1/*.jsonl
 
 # Generated evaluation results
