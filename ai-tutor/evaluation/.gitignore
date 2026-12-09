@@ -1,0 +1,18 @@
+# Evaluation temporary data
+/datasets/raw/*
+!/datasets/raw/.gitkeep
+/datasets/v1/*.jsonl
+
+# Generated evaluation results
+/results/*
+!/results/.gitkeep
+
+# Temporary evaluation files
+/.cache/
+/logs/
+
+# Corpus, pilot records and provisioned fixtures stay in the private snapshot.
+/corpus/
+/fixtures/registry.json
+/fixtures/import-plan.json
+/fixtures/sources/

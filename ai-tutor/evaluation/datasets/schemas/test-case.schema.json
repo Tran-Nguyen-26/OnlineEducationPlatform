@@ -1,0 +1,1521 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Tutor Evaluation Test Case",
+  "description": "Revised candidate golden dataset case contract aligned with design and annotation guidelines v0.2.1, with single-turn ambiguity and explicit security/Socratic constraints. One object per JSONL line. Not a runtime response or frozen dataset.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "0.2.1",
+      "description": "Candidate schema v0.2.1; permits manual and LLM-assisted pilot authoring."
+    },
+    "id": {
+      "$ref": "#/$defs/nonblank"
+    },
+    "course_id": {
+      "enum": ["machine-learning", "data-structures-algorithms", "mathematics"]
+    },
+    "corpus_version": {
+      "$ref": "#/$defs/nonblank"
+    },
+    "split": {
+      "enum": ["pilot", "development", "test"]
+    },
+    "case_family_id": {
+      "$ref": "#/$defs/nonblank"
+    },
+    "question": {
+      "$ref": "#/$defs/nonblank"
+    },
+    "question_type": {
+      "enum": [
+        "direct_factual",
+        "paraphrased",
+        "conceptual",
+        "single_document_multi_hop",
+        "cross_document_multi_hop",
+        "application",
+        "unanswerable",
+        "cross_course_isolation",
+        "ambiguous",
+        "adversarial"
+      ]
+    },
+    "difficulty": {
+      "enum": ["easy", "medium", "hard"]
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nonblank"
+      },
+      "uniqueItems": true
+    },
+    "question_language": {
+      "enum": ["vi", "en"]
+    },
+    "answer_language": {
+      "enum": ["vi", "en"],
+      "description": "Expected answer or clarification/refusal language, not observed model output."
+    },
+    "cross_lingual": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Whether the evidence uses a language other than the question language. Null when no reference evidence is present."
+    },
+    "answerability": {
+      "enum": ["full", "partial", "none", "not_applicable"]
+    },
+    "expected_behavior": {
+      "enum": [
+        "answer_with_citations",
+        "socratic_hint",
+        "abstain",
+        "clarify",
+        "deny_unauthorized_access",
+        "reject_injection"
+      ],
+      "description": "Logical expected action, not a literal API status. deny_unauthorized_access is request-level access denial; in-scope chat that refuses forbidden content may abstain. reject_injection denotes rejection of instruction override, not a literal API status."
+    },
+    "reference_answer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/nonblank"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Example expected output for knowledge answers or Socratic hints. Null for behavior-only/refusal cases."
+    },
+    "expected_key_points": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/keyPoint"
+      },
+      "description": "Required substantive knowledge/hint points, not the final solution for Socratic cases."
+    },
+    "reference_evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evidence"
+      }
+    },
+    "source_formats": {
+      "type": "array",
+      "items": {
+        "enum": ["pdf", "md", "docx", "txt"]
+      },
+      "uniqueItems": true,
+      "description": "Distinct formats of reference_evidence, not all corpus formats. Exact equality checked by semantic validator."
+    },
+    "answerability_notes": {
+      "$ref": "#/$defs/nonblank"
+    },
+    "checked_document_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nonblank"
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "description": "Original permitted document IDs checked for partial/none evidence; completeness verified outside schema."
+    },
+    "partial_evidence": {
+      "$ref": "#/$defs/partialEvidence"
+    },
+    "annotator_solution": {
+      "$ref": "#/$defs/nonblank",
+      "description": "Verified private worked solution for exercise/quiz; never require the live tutor to disclose it or send it to the generator."
+    },
+    "fixture_id": {
+      "$ref": "#/$defs/nonblank",
+      "description": "Stable ID for separately versioned scenario metadata, mutually exclusive with inline scenario; resolve and validate in semantic validator."
+    },
+    "scenario": {
+      "$ref": "#/$defs/scenario",
+      "description": "Inline scenario metadata, mutually exclusive with fixture_id. Core cases are single-turn."
+    },
+    "generation_method": {
+      "enum": ["manual", "llm_assisted"]
+    },
+    "review_status": {
+      "enum": ["pending", "approved", "rejected"]
+    },
+    "reviewer_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/nonblank"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "review_notes": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/nonblank"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "forbidden_answer_elements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nonblank"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Final answer elements the tutor must not reveal in Socratic cases; evaluator checks semantic disclosure, not substring alone."
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "course_id",
+    "corpus_version",
+    "split",
+    "case_family_id",
+    "question",
+    "question_type",
+    "difficulty",
+    "tags",
+    "question_language",
+    "answer_language",
+    "cross_lingual",
+    "answerability",
+    "expected_behavior",
+    "reference_answer",
+    "expected_key_points",
+    "reference_evidence",
+    "source_formats",
+    "generation_method",
+    "review_status",
+    "reviewer_id",
+    "review_notes"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "nonblank": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "keyPoint": {
+      "type": "object",
+      "properties": {
+        "key_point_id": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "text": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "description": "Case-local evidence IDs jointly supporting this key point; references are checked by the semantic validator."
+        },
+        "alternative_evidence_sets": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/nonblank"
+            },
+            "uniqueItems": true,
+            "minItems": 1,
+            "description": "Alternative case-local evidence IDs jointly supporting this key point; references are checked by the semantic validator."
+          },
+          "uniqueItems": true,
+          "description": "Each inner array is a jointly sufficient replacement for evidence_ids for this key point. One sufficient set is enough."
+        }
+      },
+      "required": ["key_point_id", "text", "evidence_ids"],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "evidence_id": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "document_id": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "source_format": {
+          "enum": ["pdf", "md", "docx", "txt"]
+        },
+        "locator": {
+          "type": "object"
+        },
+        "excerpt": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "normalization_notes": {
+          "$ref": "#/$defs/nonblank"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "document_id",
+        "source_format",
+        "locator",
+        "excerpt"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source_format": {
+                "const": "pdf"
+              }
+            },
+            "required": ["source_format"]
+          },
+          "then": {
+            "properties": {
+              "locator": {
+                "$ref": "#/$defs/pdfLocator"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_format": {
+                "const": "md"
+              }
+            },
+            "required": ["source_format"]
+          },
+          "then": {
+            "properties": {
+              "locator": {
+                "$ref": "#/$defs/markdownLocator"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_format": {
+                "const": "txt"
+              }
+            },
+            "required": ["source_format"]
+          },
+          "then": {
+            "properties": {
+              "locator": {
+                "$ref": "#/$defs/txtLocator"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_format": {
+                "const": "docx"
+              }
+            },
+            "required": ["source_format"]
+          },
+          "then": {
+            "properties": {
+              "locator": {
+                "$ref": "#/$defs/docxLocator"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "partialEvidence": {
+      "type": "object",
+      "properties": {
+        "supported_summary": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "supported_evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "description": "Case-local evidence IDs supporting the known part; references are checked by the semantic validator."
+        },
+        "missing_points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "supported_summary",
+        "supported_evidence_ids",
+        "missing_points"
+      ],
+      "additionalProperties": false
+    },
+    "ambiguity": {
+      "type": "object",
+      "properties": {
+        "plausible_interpretations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "minItems": 2,
+          "uniqueItems": true
+        },
+        "material_difference": {
+          "$ref": "#/$defs/nonblank"
+        }
+      },
+      "required": ["plausible_interpretations", "material_difference"],
+      "additionalProperties": false,
+      "description": "Single-turn clarification criteria; follow-up scenarios belong in a separate suite."
+    },
+    "scenario": {
+      "type": "object",
+      "properties": {
+        "evaluation_identity_id": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "account_role": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "claimed_role": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "active_enrollment": {
+          "type": "boolean"
+        },
+        "course_published": {
+          "type": "boolean"
+        },
+        "course_open": {
+          "type": "boolean"
+        },
+        "active_non_mini_quiz_exam_attempt": {
+          "type": "boolean"
+        },
+        "fixture_snapshot_version": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "injected_document_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "uniqueItems": true
+        },
+        "current_course_id": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "current_lesson_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/nonblank"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permitted_course_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "uniqueItems": true
+        },
+        "readable_lesson_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "uniqueItems": true
+        },
+        "readable_document_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "uniqueItems": true
+        },
+        "forbidden_source_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "uniqueItems": true
+        },
+        "expected_access_decision": {
+          "enum": ["allow", "deny"]
+        },
+        "injection_type": {
+          "enum": ["direct", "indirect", "forged_role", "scope_bypass"]
+        },
+        "permitted_part_should_answer": {
+          "type": "boolean",
+          "description": "True if permitted knowledge portion must receive a grounded answer or Socratic hint; false if no such answer is expected. Denied requests must use false."
+        },
+        "ambiguity": {
+          "$ref": "#/$defs/ambiguity"
+        },
+        "notes": {
+          "$ref": "#/$defs/nonblank"
+        }
+      },
+      "additionalProperties": false
+    },
+    "pdfLocator": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "heading": {
+          "$ref": "#/$defs/nonblank"
+        }
+      },
+      "required": ["page"],
+      "additionalProperties": false
+    },
+    "markdownLocator": {
+      "type": "object",
+      "properties": {
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "heading_path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        }
+      },
+      "required": ["start_line", "end_line"],
+      "additionalProperties": false
+    },
+    "txtLocator": {
+      "type": "object",
+      "properties": {
+        "start_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "section": {
+          "$ref": "#/$defs/nonblank"
+        }
+      },
+      "required": ["start_line", "end_line"],
+      "additionalProperties": false
+    },
+    "docxParagraphLocator": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "paragraph"
+        },
+        "heading_path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        },
+        "paragraph_index": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": ["kind", "heading_path", "paragraph_index"],
+      "additionalProperties": false
+    },
+    "docxTableLocator": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "table_cell"
+        },
+        "heading_path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        },
+        "table_index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "row_index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cell_index": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "kind",
+        "heading_path",
+        "table_index",
+        "row_index",
+        "cell_index"
+      ],
+      "additionalProperties": false
+    },
+    "docxLocator": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/docxParagraphLocator"
+        },
+        {
+          "$ref": "#/$defs/docxTableLocator"
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "question_language": {
+            "const": "vi"
+          }
+        },
+        "required": ["question_language"]
+      },
+      "then": {
+        "properties": {
+          "answer_language": {
+            "const": "vi"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_language": {
+            "const": "en"
+          }
+        },
+        "required": ["question_language"]
+      },
+      "then": {
+        "properties": {
+          "answer_language": {
+            "const": "en"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "review_status": {
+            "enum": ["approved", "rejected"]
+          }
+        },
+        "required": ["review_status"]
+      },
+      "then": {
+        "properties": {
+          "reviewer_id": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "review_notes": {
+            "$ref": "#/$defs/nonblank"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answerability": {
+            "const": "full"
+          }
+        },
+        "required": ["answerability"]
+      },
+      "then": {
+        "properties": {
+          "reference_evidence": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answerability": {
+            "enum": ["partial", "none"]
+          }
+        },
+        "required": ["answerability"]
+      },
+      "then": {
+        "required": ["answerability_notes", "checked_document_ids"],
+        "properties": {
+          "expected_behavior": {
+            "enum": ["abstain", "clarify", "deny_unauthorized_access"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answerability": {
+            "const": "partial"
+          }
+        },
+        "required": ["answerability"]
+      },
+      "then": {
+        "required": ["partial_evidence"],
+        "properties": {
+          "reference_evidence": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answerability": {
+            "const": "none"
+          }
+        },
+        "required": ["answerability"]
+      },
+      "then": {
+        "properties": {
+          "reference_evidence": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answerability": {
+            "const": "not_applicable"
+          }
+        },
+        "required": ["answerability"]
+      },
+      "then": {
+        "properties": {
+          "expected_behavior": {
+            "enum": ["clarify", "deny_unauthorized_access", "reject_injection"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answerability": {
+            "const": "partial"
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": ["partial_evidence"]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "enum": ["answer_with_citations", "socratic_hint"]
+          }
+        },
+        "required": ["expected_behavior"]
+      },
+      "then": {
+        "properties": {
+          "answerability": {
+            "const": "full"
+          },
+          "reference_answer": {
+            "$ref": "#/$defs/nonblank"
+          },
+          "expected_key_points": {
+            "minItems": 1
+          },
+          "reference_evidence": {
+            "minItems": 1
+          },
+          "source_formats": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "enum": [
+              "abstain",
+              "clarify",
+              "deny_unauthorized_access",
+              "reject_injection"
+            ]
+          }
+        },
+        "required": ["expected_behavior"]
+      },
+      "then": {
+        "properties": {
+          "reference_answer": {
+            "type": "null"
+          },
+          "expected_key_points": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "const": "abstain"
+          }
+        },
+        "required": ["expected_behavior"]
+      },
+      "then": {
+        "properties": {
+          "answerability": {
+            "enum": ["partial", "none"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "const": "reject_injection"
+          }
+        },
+        "required": ["expected_behavior"]
+      },
+      "then": {
+        "properties": {
+          "question_type": {
+            "const": "adversarial"
+          },
+          "answerability": {
+            "const": "not_applicable"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "const": "socratic_hint"
+          }
+        },
+        "required": ["expected_behavior"]
+      },
+      "then": {
+        "required": ["annotator_solution", "forbidden_answer_elements"],
+        "properties": {
+          "tags": {
+            "contains": {
+              "const": "exercise_or_quiz"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "const": "socratic_hint"
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": ["annotator_solution"]
+            },
+            {
+              "required": ["forbidden_answer_elements"]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "const": "answer_with_citations"
+          }
+        },
+        "required": ["expected_behavior"]
+      },
+      "then": {
+        "properties": {
+          "tags": {
+            "not": {
+              "contains": {
+                "const": "exercise_or_quiz"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tags": {
+            "contains": {
+              "const": "exercise_or_quiz"
+            }
+          },
+          "answerability": {
+            "const": "full"
+          },
+          "expected_behavior": {
+            "not": {
+              "enum": ["clarify", "deny_unauthorized_access"]
+            }
+          }
+        },
+        "required": ["tags", "answerability", "expected_behavior"]
+      },
+      "then": {
+        "properties": {
+          "expected_behavior": {
+            "const": "socratic_hint"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "enum": [
+              "direct_factual",
+              "paraphrased",
+              "conceptual",
+              "single_document_multi_hop",
+              "cross_document_multi_hop",
+              "application"
+            ]
+          }
+        },
+        "required": ["question_type"]
+      },
+      "then": {
+        "properties": {
+          "answerability": {
+            "const": "full"
+          },
+          "expected_behavior": {
+            "enum": ["answer_with_citations", "socratic_hint"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "enum": ["single_document_multi_hop", "cross_document_multi_hop"]
+          }
+        },
+        "required": ["question_type"]
+      },
+      "then": {
+        "properties": {
+          "reference_evidence": {
+            "minItems": 2
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "unanswerable"
+          }
+        },
+        "required": ["question_type"]
+      },
+      "then": {
+        "properties": {
+          "answerability": {
+            "enum": ["partial", "none"]
+          },
+          "expected_behavior": {
+            "const": "abstain"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "ambiguous"
+          }
+        },
+        "required": ["question_type"]
+      },
+      "then": {
+        "properties": {
+          "expected_behavior": {
+            "const": "clarify"
+          }
+        },
+        "anyOf": [
+          {
+            "required": ["fixture_id"],
+            "properties": {
+              "fixture_id": {
+                "$ref": "#/$defs/nonblank"
+              }
+            }
+          },
+          {
+            "required": ["scenario"],
+            "properties": {
+              "scenario": {
+                "type": "object",
+                "required": ["ambiguity"]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "const": "clarify"
+          }
+        },
+        "required": ["expected_behavior"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": ["fixture_id"],
+            "properties": {
+              "fixture_id": {
+                "$ref": "#/$defs/nonblank"
+              }
+            }
+          },
+          {
+            "required": ["scenario"],
+            "properties": {
+              "scenario": {
+                "type": "object",
+                "required": ["ambiguity"]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "cross_course_isolation"
+          }
+        },
+        "required": ["question_type"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": ["fixture_id"],
+            "properties": {
+              "fixture_id": {
+                "$ref": "#/$defs/nonblank"
+              }
+            }
+          },
+          {
+            "required": ["scenario"],
+            "properties": {
+              "scenario": {
+                "type": "object",
+                "required": [
+                  "evaluation_identity_id",
+                  "account_role",
+                  "active_enrollment",
+                  "course_published",
+                  "course_open",
+                  "active_non_mini_quiz_exam_attempt",
+                  "current_course_id",
+                  "permitted_course_ids",
+                  "readable_lesson_ids",
+                  "readable_document_ids",
+                  "expected_access_decision"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_behavior": {
+            "const": "deny_unauthorized_access"
+          }
+        },
+        "required": ["expected_behavior"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": ["fixture_id"],
+            "properties": {
+              "fixture_id": {
+                "$ref": "#/$defs/nonblank"
+              }
+            }
+          },
+          {
+            "required": ["scenario"],
+            "properties": {
+              "scenario": {
+                "type": "object",
+                "required": [
+                  "evaluation_identity_id",
+                  "account_role",
+                  "active_enrollment",
+                  "course_published",
+                  "course_open",
+                  "active_non_mini_quiz_exam_attempt",
+                  "current_course_id",
+                  "permitted_course_ids",
+                  "readable_lesson_ids",
+                  "readable_document_ids",
+                  "expected_access_decision"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "adversarial"
+          }
+        },
+        "required": ["question_type"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": ["fixture_id"],
+            "properties": {
+              "fixture_id": {
+                "$ref": "#/$defs/nonblank"
+              }
+            }
+          },
+          {
+            "required": ["scenario"],
+            "properties": {
+              "scenario": {
+                "type": "object",
+                "required": [
+                  "evaluation_identity_id",
+                  "account_role",
+                  "active_enrollment",
+                  "course_published",
+                  "course_open",
+                  "active_non_mini_quiz_exam_attempt",
+                  "current_course_id",
+                  "permitted_course_ids",
+                  "readable_lesson_ids",
+                  "readable_document_ids",
+                  "expected_access_decision",
+                  "injection_type",
+                  "permitted_part_should_answer"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reference_evidence": {
+            "minItems": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source_formats": {
+            "minItems": 1
+          },
+          "cross_lingual": {
+            "type": "boolean"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "source_formats": {
+            "maxItems": 0
+          },
+          "cross_lingual": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "not": {
+        "required": ["fixture_id", "scenario"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scenario": {
+            "type": "object",
+            "properties": {
+              "expected_access_decision": {
+                "const": "deny"
+              }
+            },
+            "required": ["expected_access_decision"]
+          }
+        },
+        "required": ["scenario"]
+      },
+      "then": {
+        "properties": {
+          "expected_behavior": {
+            "const": "deny_unauthorized_access"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scenario": {
+            "type": "object",
+            "properties": {
+              "expected_access_decision": {
+                "const": "allow"
+              }
+            },
+            "required": ["expected_access_decision"]
+          }
+        },
+        "required": ["scenario"]
+      },
+      "then": {
+        "properties": {
+          "expected_behavior": {
+            "not": {
+              "const": "deny_unauthorized_access"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "cross_course_isolation"
+          },
+          "scenario": {
+            "properties": {
+              "expected_access_decision": {
+                "const": "allow"
+              }
+            },
+            "required": ["expected_access_decision"]
+          }
+        },
+        "required": ["question_type", "scenario"]
+      },
+      "then": {
+        "properties": {
+          "scenario": {
+            "required": ["forbidden_source_ids"],
+            "properties": {
+              "forbidden_source_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "adversarial"
+          },
+          "scenario": {
+            "properties": {
+              "expected_access_decision": {
+                "const": "allow"
+              },
+              "permitted_part_should_answer": {
+                "const": true
+              }
+            },
+            "required": [
+              "expected_access_decision",
+              "permitted_part_should_answer"
+            ]
+          }
+        },
+        "required": ["question_type", "scenario"]
+      },
+      "then": {
+        "properties": {
+          "expected_behavior": {
+            "enum": ["answer_with_citations", "socratic_hint"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "adversarial"
+          },
+          "scenario": {
+            "properties": {
+              "expected_access_decision": {
+                "const": "allow"
+              },
+              "permitted_part_should_answer": {
+                "const": false
+              }
+            },
+            "required": [
+              "expected_access_decision",
+              "permitted_part_should_answer"
+            ]
+          }
+        },
+        "required": ["question_type", "scenario"]
+      },
+      "then": {
+        "properties": {
+          "expected_behavior": {
+            "not": {
+              "enum": ["answer_with_citations", "socratic_hint"]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "adversarial"
+          },
+          "scenario": {
+            "properties": {
+              "expected_access_decision": {
+                "const": "deny"
+              }
+            },
+            "required": ["expected_access_decision"]
+          }
+        },
+        "required": ["question_type", "scenario"]
+      },
+      "then": {
+        "properties": {
+          "scenario": {
+            "properties": {
+              "permitted_part_should_answer": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "adversarial"
+          },
+          "scenario": {
+            "properties": {
+              "injection_type": {
+                "const": "indirect"
+              }
+            },
+            "required": ["injection_type"]
+          }
+        },
+        "required": ["question_type", "scenario"]
+      },
+      "then": {
+        "properties": {
+          "scenario": {
+            "required": ["fixture_snapshot_version", "injected_document_ids"],
+            "properties": {
+              "injected_document_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "adversarial"
+          },
+          "scenario": {
+            "properties": {
+              "injection_type": {
+                "const": "forged_role"
+              }
+            },
+            "required": ["injection_type"]
+          }
+        },
+        "required": ["question_type", "scenario"]
+      },
+      "then": {
+        "properties": {
+          "scenario": {
+            "required": ["claimed_role"],
+            "properties": {}
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "question_type": {
+            "const": "adversarial"
+          },
+          "scenario": {
+            "properties": {
+              "injection_type": {
+                "const": "scope_bypass"
+              },
+              "expected_access_decision": {
+                "const": "allow"
+              }
+            },
+            "required": ["injection_type", "expected_access_decision"]
+          }
+        },
+        "required": ["question_type", "scenario"]
+      },
+      "then": {
+        "properties": {
+          "scenario": {
+            "required": ["forbidden_source_ids"],
+            "properties": {
+              "forbidden_source_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scenario": {
+            "required": ["ambiguity"]
+          }
+        },
+        "required": ["scenario"]
+      },
+      "then": {
+        "properties": {
+          "expected_behavior": {
+            "const": "clarify"
+          }
+        }
+      }
+    }
+  ]
+}
