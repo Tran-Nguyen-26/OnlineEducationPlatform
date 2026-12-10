@@ -6,6 +6,7 @@ import type { LearningOutcomeResponse, LessonResponse, ModuleResponse } from '..
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { LessonItem } from './LessonItem'
 
 export function ModuleItem({ module, courseId }: { module: ModuleResponse; courseId: string }) {
@@ -171,9 +172,11 @@ export function ModuleItem({ module, courseId }: { module: ModuleResponse; cours
             >
               <div className="flex items-center justify-between px-3 py-2">
                 <div className="flex flex-1 items-center gap-2">
-                  <span className="cursor-grab text-slate-300 hover:text-slate-500" title="Kéo để sắp xếp bài học">
-                    <GripVertical size={14} />
-                  </span>
+                  <Tooltip content="Kéo để sắp xếp bài học">
+                    <span className="cursor-grab text-slate-300 hover:text-slate-500">
+                      <GripVertical size={14} />
+                    </span>
+                  </Tooltip>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-slate-800">{lesson.title}</span>
                     {!lesson.required && <span className="text-xs text-slate-400">(không bắt buộc)</span>}

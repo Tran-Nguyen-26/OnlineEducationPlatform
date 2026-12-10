@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookOpen, Clock, Loader2, MessageSquarePlus, Send, Trash2, X } from 'lucide-react'
 import { API_BASE_URL, apiClient, getApiErrorCode, getApiErrorMessage, uuidV4 } from '../../../lib/apiClient'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { getDeviceId } from '../../../lib/deviceId'
 import { tokenStore } from '../../../lib/tokenStore'
 import {
@@ -606,15 +607,16 @@ export function AiTutorPanel({
                               )}
                             </button>
                             {citation.start_seconds != null && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenCitation(citation)}
-                                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 hover:bg-indigo-200"
-                                title={`Mở tại mốc ${formatVideoTimestamp(citation.start_seconds)}`}
-                              >
-                                <Clock size={11} />
-                                {formatVideoTimestamp(citation.start_seconds)}
-                              </button>
+                              <Tooltip content={`Mở tại mốc ${formatVideoTimestamp(citation.start_seconds)}`}>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenCitation(citation)}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 hover:bg-indigo-200"
+                                >
+                                  <Clock size={11} />
+                                  {formatVideoTimestamp(citation.start_seconds)}
+                                </button>
+                              </Tooltip>
                             )}
                           </div>
                         </div>

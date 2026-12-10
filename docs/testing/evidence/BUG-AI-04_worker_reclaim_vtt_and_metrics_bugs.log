@@ -1,0 +1,47 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-AI-04 — Worker Stale-Processing Infinite Reclaim, VTT Cue/Timestamp Bugs, /metrics 503 Crash & FALLBACK Replay Status
+================================================================================
+Date: 2026-12-06
+Branch: dev-2
+Component: ai-tutor (indexing.worker, indexing.parsing, metrics, chat.routes)
+Severity: Medium-High (Reliability / DoS / Observability / API Contract)
+Characterization Test: ai-tutor/tests/test_qa_ops_and_defects.py::test_bug_ai_04_characterization_worker_vtt_metrics_and_fallback_replay
+
+1. ROOT CAUSES & SOURCE LOCATIONS
+--------------------------------------------------------------------------------
+Sub-bug 4a — Unbounded Poison-Job Reclaim Loop (`indexing/worker.py:57-65`):
+- `claim_next_job` caps `FAILED` retries with `AND attempt_count < %s` (`MAX_ATTEMPTS = 4`), but the stale `PROCESSING` recovery clause at line 61:
+    OR (status = 'PROCESSING' AND updated_at < now() - interval '15 minutes')
+  omits `AND attempt_count < %s`.
+- If a worker process is repeatedly OOM-killed or segfaults while parsing a poison PDF/DOCX, the job stays `PROCESSING` and is reclaimed every 15 minutes forever (`attempt_count = 5, 6, ..., 100+`).
+
+Sub-bug 4b — `parse_vtt` Un-grouped Micro-Cues & Duplicate Citation Timestamps (`indexing/parsing.py:333-365`, `chat/routes.py:108`):
+- Unlike `parse_srt` (`parsing.py:384`), which calls `_group_cues(cues)` to merge short subtitle cues into ~45-second passages with en-dash headings (`01:30–01:34`), `parse_vtt` emits 1 `Passage` per 2-second VTT cue and sets `heading=start` (`"00:01:30.000"`).
+- `_format_evidence_location` (`chat/routes.py:108`) checks `not (item.heading and "\u2013" in item.heading)`; because VTT headings lack an en-dash, it appends `01:30–01:32` after `00:01:30.000`, producing `"00:01:30.000, 01:30–01:32"`.
+
+Sub-bug 4c — `/metrics` Crashes with HTTP 503 When `AI_TUTOR_SPEND_MODEL` Is Set Without Price Vars (`metrics.py:48-55`, `app.py:77-83`):
+- `metrics.render()` checks `if model:` (`AI_TUTOR_SPEND_MODEL`) and unconditionally evaluates:
+    float(os.environ.get("AI_TUTOR_SPEND_INPUT_USD_PER_MILLION", ""))
+  When the price or budget env vars are unset/blank, `float("")` raises `ValueError`, which `app.py:81` converts into HTTP `503 AI Tutor metrics unavailable`, dropping ALL Prometheus metrics (index jobs, chat requests, RabbitMQ queues).
+
+Sub-bug 4d — Sync Idempotent Replay of `FALLBACK` Turn Returns `201` Instead of `200` (`chat/routes.py:317-318`):
+- `send_message` checks `if saved.get("answer_status") == "FALLBACK": response.status_code = 200`.
+- However, `replay_chat_request` (`chat/requests.py:278-280`) nests `answer_status` inside `saved["assistant_message"]["answer_status"]`. Top-level `saved.get("answer_status")` is always `None`, so replaying a `FALLBACK` turn returns `201 Created` instead of `200 OK`.
+
+2. REPRODUCTION & CHARACTERIZATION EVIDENCE
+--------------------------------------------------------------------------------
+Command:
+  pytest tests/test_qa_ops_and_defects.py -k test_bug_ai_04 -v
+
+Verified Runtime Outputs:
+  - (4a) Stale `PROCESSING` job with `attempt_count=99` reclaimed as `attempt_count=100`; `skip_locked_sql.count("attempt_count < %s") == 1`.
+  - (4b) Identical 2-cue transcript -> `len(parse_srt(...)) == 1` vs `len(parse_vtt(...)) == 2`, and `_format_evidence_location(ev_vtt) == "00:01:30.000, 01:30–01:32"`.
+  - (4c) With `AI_TUTOR_SPEND_MODEL=gpt-4o-mini` and unset `AI_TUTOR_SPEND_INPUT_USD_PER_MILLION`, `GET /metrics` -> HTTP `503`.
+  - (4d) Replay of `FALLBACK` turn -> `rep.json()["assistant_message"]["answer_status"] == "FALLBACK"` with `rep.status_code == 201`.
+
+3. RECOMMENDED FIX
+--------------------------------------------------------------------------------
+- (4a) Add `AND attempt_count < %s` to the stale `PROCESSING` branch in `indexing/worker.py:61` (and transition exhausted stale jobs to `FAILED` / `INDEX_FAILED`).
+- (4b) Collect `(int(start_s), int(end_s), content)` in `parse_vtt` and return `_group_cues(cues)` matching `parse_srt`.
+- (4c) Guard spend gauge rendering in `metrics.py:48-55` on all 4 env vars being non-empty valid floats.
+- (4d) Check `saved.get("assistant_message", {}).get("answer_status") == "FALLBACK"` in `chat/routes.py:317`.

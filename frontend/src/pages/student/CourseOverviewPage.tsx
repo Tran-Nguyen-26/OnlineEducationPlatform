@@ -35,7 +35,7 @@ export function CourseOverviewPage() {
   })
 
   if (query.isLoading) return <div className="mx-auto max-w-[1200px]"><div className="h-64 animate-pulse rounded-3xl bg-white" /><div className="mt-5 grid gap-5 lg:grid-cols-[1fr_340px]"><div className="h-96 animate-pulse rounded-3xl bg-white" /><div className="h-72 animate-pulse rounded-3xl bg-white" /></div></div>
-  if (query.isError || !query.data) return <div className="mx-auto max-w-3xl rounded-3xl border border-rose-200 bg-rose-50 p-6 text-rose-900"><p className="font-semibold">{query.isError ? getApiErrorMessage(query.error) : 'Không tìm thấy khóa học.'}</p><Link to="/student/explore" className="mt-3 inline-flex min-h-10 items-center gap-2 font-semibold text-indigo-800 hover:underline"><ArrowLeft size={16} /> Quay lại danh mục khóa học</Link></div>
+  if (query.isError || !query.data) return <div className="mx-auto max-w-3xl rounded-3xl border border-rose-200 bg-rose-50 p-6 text-rose-900"><p className="font-semibold">{query.isError ? getApiErrorMessage(query.error) : 'Không tìm thấy khóa học.'}</p><Link to="/student/my-courses" className="mt-3 inline-flex min-h-10 items-center gap-2 font-semibold text-indigo-800 hover:underline"><ArrowLeft size={16} /> Quay lại danh mục khóa học</Link></div>
 
   const c = query.data
   const mine = c.myStatus
@@ -44,7 +44,7 @@ export function CourseOverviewPage() {
 
   return (
     <div className="mx-auto max-w-[1240px]">
-      <Link to="/student/explore" className="mb-4 inline-flex min-h-10 items-center gap-2 rounded-lg px-1 text-sm font-semibold text-slate-600 hover:text-indigo-800 focus-visible:outline-2 focus-visible:outline-indigo-600"><ArrowLeft size={16} /> Khám phá khóa học</Link>
+      <Link to="/student/my-courses" className="mb-4 inline-flex min-h-10 items-center gap-2 rounded-lg px-1 text-sm font-semibold text-slate-600 hover:text-indigo-800 focus-visible:outline-2 focus-visible:outline-indigo-600"><ArrowLeft size={16} /> Danh sách khóa học</Link>
 
       <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-indigo-800 via-indigo-700 to-violet-700 p-5 text-white shadow-[0_16px_40px_rgb(55_48_163/0.2)] sm:p-8 lg:p-10">
         <div className="pointer-events-none absolute -top-24 right-[-2rem] h-72 w-72 rounded-full bg-violet-300/20 blur-3xl" />

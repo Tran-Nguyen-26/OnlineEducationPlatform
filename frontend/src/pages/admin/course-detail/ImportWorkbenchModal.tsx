@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BlobReader, Uint8ArrayWriter, ZipReader, type Entry } from '@zip.js/zip.js'
 import {
@@ -618,14 +619,15 @@ export function ImportWorkbenchModal({
                     className="h-8 flex-1 text-sm font-semibold"
                     aria-label="Tên chương"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setModules((prev) => prev.filter((x) => x.id !== m.id))}
-                    className="p-1 text-slate-400 hover:text-rose-600"
-                    title="Xóa chương khỏi bản import"
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  <Tooltip content="Xóa chương khỏi bản import">
+                    <button
+                      type="button"
+                      onClick={() => setModules((prev) => prev.filter((x) => x.id !== m.id))}
+                      className="p-1 text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </Tooltip>
                 </div>
 
                 <div className="space-y-2 pl-3">
@@ -699,6 +701,7 @@ export function ImportWorkbenchModal({
                           />
                           Bắt buộc
                         </label>
+                        <Tooltip content="Xóa bài học">
                         <button
                           type="button"
                           onClick={() =>
@@ -711,10 +714,10 @@ export function ImportWorkbenchModal({
                             )
                           }
                           className="p-1 text-slate-400 hover:text-rose-600"
-                          title="Xóa bài học"
                         >
                           <Trash2 size={14} />
                         </button>
+                        </Tooltip>
                       </div>
 
                       <ul className="space-y-1 text-xs text-slate-600">
@@ -801,14 +804,15 @@ export function ImportWorkbenchModal({
                     >
                       Chuyển vào bài
                     </Button>
+                    <Tooltip content="Bỏ qua tệp">
                     <button
                       type="button"
                       onClick={() => setUnassigned((prev) => prev.filter((x) => x.id !== u.id))}
                       className="text-slate-400 hover:text-rose-600"
-                      title="Bỏ qua tệp"
                     >
                       <Trash2 size={13} />
                     </button>
+                    </Tooltip>
                   </div>
                 </div>
               ))}

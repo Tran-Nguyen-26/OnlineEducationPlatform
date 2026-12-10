@@ -5,6 +5,7 @@ import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import { Markdown } from '../../../lib/markdown'
 import type { ContentType, OutlineContent, ViewUrlResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { YouTubePlayer } from './YouTubePlayer'
 import { HlsVideo, StreamQuotaBanners, type VideoPlayerController } from './HlsVideo'
 import { DynamicWatermark } from './DynamicWatermark'
@@ -275,9 +276,9 @@ export function LessonContent({
             {subtitleUrl && <track kind="subtitles" src={subtitleUrl} srcLang="vi" label="Tiếng Việt" default />}
           </video>
           <DynamicWatermark text={watermarkText} />
+          <Tooltip content="Toàn màn hình (giữ lớp bảo vệ)" wrapperClassName="absolute top-2 right-2 z-20 inline-flex">
           <button
             type="button"
-            title="Toàn màn hình (giữ lớp bảo vệ)"
             aria-label="Toàn màn hình"
             onClick={() => {
               if (document.fullscreenElement) {
@@ -286,10 +287,11 @@ export function LessonContent({
                 containerRef.current?.requestFullscreen?.().catch(() => undefined)
               }
             }}
-            className="absolute top-2 right-2 z-20 rounded bg-black/50 p-1.5 text-white/80 hover:bg-black/80 hover:text-white"
+            className="rounded bg-black/50 p-1.5 text-white/80 hover:bg-black/80 hover:text-white"
           >
             <Maximize2 size={14} />
           </button>
+          </Tooltip>
           <StreamQuotaBanners
             quotaWarning={fallbackHeartbeat.archivedQuotaWarning}
             watchedSeconds={fallbackHeartbeat.archivedMonthlyWatchedSeconds}

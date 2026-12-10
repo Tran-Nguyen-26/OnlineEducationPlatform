@@ -8,7 +8,7 @@ import { buildSampleCourseZip, downloadSampleCourseZip } from '../lib/sampleCour
 import * as uploadHelper from '../lib/uploadWithProgress'
 import { parseImportEntries } from '../pages/admin/course-detail/ContentTab'
 import { ImportWorkbenchModal } from '../pages/admin/course-detail/ImportWorkbenchModal'
-import { CataloguePage } from '../pages/student/CataloguePage'
+import { StudentCoursesPage } from '../pages/student/StudentCoursesPage'
 import { CourseViewerPage } from '../pages/student/CourseViewerPage'
 import { LessonView } from '../pages/student/learn/LessonView'
 import { HlsVideo, type VideoPlayerController } from '../pages/student/learn/HlsVideo'
@@ -327,11 +327,11 @@ describe('Wave 2 frontend features', () => {
     expect(await screen.findByText(/Đã gửi báo lỗi nội dung cho Admin xử lý/)).toBeInTheDocument()
   })
 
-  it('(e) CataloguePage reads ?courseId=&code= deep-link and displays ARCHIVED_STATIC badge', async () => {
+  it('(e) StudentCoursesPage reads ?courseId=&code= deep-link and displays ARCHIVED_STATIC badge', async () => {
     const courses: StudentCourseResponse[] = [
       {
         id: 'c1',
-        title: 'Khóa thường',
+        title: 'Khóa QR Deep Link',
         description: null,
         subjectName: 'Toán',
         capacity: null,
@@ -349,13 +349,13 @@ describe('Wave 2 frontend features', () => {
       },
       {
         id: 'c2',
-        title: 'Khóa QR Deep Link',
+        title: 'Khóa đã lưu trữ',
         description: null,
         subjectName: 'CNTT',
         capacity: null,
         learningMode: 'SEQUENTIAL',
         feeAmount: null,
-        enrolled: false,
+        enrolled: true,
         waitlisted: false,
         completed: false,
         archivedStatic: true,
@@ -366,17 +366,19 @@ describe('Wave 2 frontend features', () => {
         instructors: [],
       },
     ]
-    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: courses })
+    vi.spyOn(apiClient, 'get').mockImplementation((url: string) =>
+      Promise.resolve({ data: url === '/api/enrollments/progress' ? [] : courses }) as never,
+    )
 
     render(
       <QueryClientProvider client={makeClient()}>
-        <MemoryRouter initialEntries={['/student/explore?courseId=c2&code=qr2026']}>
-          <CataloguePage />
+        <MemoryRouter initialEntries={['/student/my-courses?courseId=c1&code=qr2026']}>
+          <StudentCoursesPage />
         </MemoryRouter>
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText(/Lưu trữ tĩnh \(ARCHIVED_STATIC\)/)).toBeInTheDocument()
+    expect(await screen.findByText(/Lưu trữ \(chỉ đọc\)/)).toBeInTheDocument()
     expect(await screen.findByText('Nhập mã khóa học: Khóa QR Deep Link')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('VD: KB7GJ4FE')).toHaveValue('QR2026')
   })

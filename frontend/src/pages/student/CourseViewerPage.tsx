@@ -158,7 +158,7 @@ export function CourseViewerPage() {
     return (
       <div className="p-8">
         <p className="mb-3 text-red-600">{outlineQuery.isError ? getApiErrorMessage(outlineQuery.error) : 'Không thể tải khóa học.'}</p>
-        <Link to="/student/explore" className="text-sm text-blue-600 hover:underline">Về danh mục khóa học</Link>
+        <Link to="/student/my-courses" className="text-sm text-blue-600 hover:underline">Về danh mục khóa học</Link>
       </div>
     )
   }

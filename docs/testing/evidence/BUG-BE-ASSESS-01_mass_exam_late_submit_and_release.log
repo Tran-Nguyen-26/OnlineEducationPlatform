@@ -1,0 +1,31 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-BE-ASSESS-01 (High - Exam Integrity & Answer Release)
+Module: M4 - Assessment Engine (`QuizAttemptService`)
+Files:
+  - backend/assessment-service/src/main/java/com/oep/assessment/service/QuizAttemptService.java:540-600, 967-970, 1190-1212, 1280-1297
+Verified By:
+  - AssessmentDefectCharacterizationQaTest#bugMassExamLateSubmissionBypassAcceptsExpiredAnswers
+  - AssessmentDefectCharacterizationQaTest#bugMassExamEndTimeWithoutDeadlineNeverReleasesCorrectAnswers
+  - AssessmentDefectCharacterizationQaTest#bugPostTestReviewLeaksEssayFeedbackWhileWindowStillOpen
+================================================================================
+
+[DEFECT 1: MASS_EXAM Late Submission Cutoff Bypass (`submitMassExamAsync`, lines 540-600)]
+- Regular `submitAttempt()` (lines 452-470) and `syncDraft()` (lines 329-342) enforce `effectiveEnd + 30s`
+  (`LATE_GRACE_SECONDS`), rejecting or auto-timing-out expired submissions.
+- `submitMassExamAsync()` omits the `effectiveEnd + LATE_GRACE_SECONDS` check completely! A student whose personal
+  `timeLimitSeconds` expired 10 minutes ago (or after `quiz.endTime` before the 15s `MassExamAutoFinalizeScheduler`
+  tick) can POST final answers to `/api/attempts/{id}/submit`, merging them into `exam:draft:{attemptId}` and
+  receiving full score (`202 QUEUED` -> `GRADED`).
+- Furthermore, `mergeDraftAnswers()` (lines 967-970) catches and swallows Redis exceptions (`log.warn`) without
+  persisting fallback `QuizAnswer` rows or embedding answers in `ExamSubmissionQueuedEvent`, causing 0-score grading
+  on transient Redis write failure.
+
+[DEFECT 2: MASS_EXAM `canReleaseCorrectAnswers` Ignores `endTime` (lines 1284-1286)]
+- `canReleaseCorrectAnswers()` checks `quiz.getDeadline() != null && !now.isBefore(quiz.getDeadline())` for `MASS_EXAM`
+  instead of `quiz.getEndTime()`. Because `AdminQuizService` creates `MASS_EXAM` quizzes with `startTime` + `endTime`
+  and `deadline == null`, correct answers are NEVER released even hours after `endTime` has passed!
+
+[DEFECT 3: POST_TEST `review()` Leaks Essay Feedback While Exam Window Is Open (lines 1202-1203)]
+- `buildAttemptResultResponse()` (lines 642-646) withholds feedback while `postTestWindowOpen == true`, but
+  `GET /api/attempts/{attemptId}/review` omits `!postTestWindowOpen`, exposing `a.getFeedback()` before the
+  `POST_TEST` window closes.

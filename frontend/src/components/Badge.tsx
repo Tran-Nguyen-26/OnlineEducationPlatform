@@ -58,9 +58,9 @@ const LABELS: Record<string, string> = {
   REMEMBER: 'Nhớ (Remember)', UNDERSTAND: 'Hiểu (Understand)', APPLY: 'Vận dụng (Apply)',
 }
 
-export function Badge({ status }: { status: string }) {
+export function Badge({ status, className }: { status: string; className?: string }) {
   return (
-    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', COLORS[status] ?? 'bg-slate-100 text-slate-600')}>
+    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', COLORS[status] ?? 'bg-slate-100 text-slate-600', className)}>
       {LABELS[status] ?? status}
     </span>
   )
