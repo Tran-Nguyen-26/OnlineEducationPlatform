@@ -123,6 +123,18 @@ public class AiTutorProxyService {
                 Map.of("message", message, "readable_lesson_ids", lessonIds), idempotencyKey, assertion);
     }
 
+    public ResponseEntity<byte[]> reviewMistake(UUID userId, String role, UUID courseId,
+                                                UUID requestId, Map<String, Object> verifiedQuestion) {
+        AiTutorAccessPolicy.AuthorizedMistakeScope scope =
+                accessPolicy.requireMistakeReviewScope(userId, role, courseId);
+        String assertion = scope.cacheOnly()
+                ? issuer.issueMistakeCacheOnly(userId, courseId, requestId, scope.lessonIds())
+                : issuer.issueStudentWithLessonScope(userId, courseId, requestId, scope.lessonIds());
+        return execute(courseId, requestId, HttpMethod.POST, "mistake-review",
+                Map.of("question", verifiedQuestion, "readable_lesson_ids", scope.lessonIds()),
+                null, assertion);
+    }
+
     public ResponseEntity<StreamingResponseBody> streamMessage(
             UUID userId, String role, UUID courseId, UUID requestId,
             UUID conversationId, UUID idempotencyKey, String message) {

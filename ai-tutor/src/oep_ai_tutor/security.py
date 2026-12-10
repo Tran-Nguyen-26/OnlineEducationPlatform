@@ -21,8 +21,10 @@ from oep_ai_tutor.errors import AiTutorError
 ISSUER = "oep-core-lms"
 AUDIENCE = "m7-ai-tutor"
 STUDENT_SCOPE = "ai:student"
+MISTAKE_CACHE_SCOPE = "ai:mistake:cache"
 INDEX_SCOPE = "ai:index"
 CONFIG_SCOPE = "ai:config"
+EVALUATION_SCOPE = "ai:eval"
 MAX_TTL_SECONDS = 60
 CLOCK_LEEWAY_SECONDS = 3
 
@@ -34,6 +36,7 @@ class StudentAssertion:
     request_id: UUID
     token_id: UUID
     lesson_scope_sha256: str | None
+    cache_only: bool = False
 
     def require_lesson_scope(self, lesson_ids: list[str]) -> tuple[UUID, ...]:
         """Verify the private chat body's lesson set against the signed assertion."""
@@ -87,7 +90,8 @@ class AssertionVerifier:
                 raise ValueError("Replayed service assertion jti")
             self._seen_jtis[key] = now + 65.0
 
-    def verify_student(self, token: str, *, course_id: UUID, request_id: UUID) -> StudentAssertion:
+    def verify_student(self, token: str, *, course_id: UUID, request_id: UUID,
+                       allow_cache_only: bool = False) -> StudentAssertion:
         try:
             claims = jwt.decode(
                 token,
@@ -114,7 +118,8 @@ class AssertionVerifier:
                 raise ValueError("Assertion lifetime exceeds the contract")
             if issued_at > now + CLOCK_LEEWAY_SECONDS or not_before < issued_at:
                 raise ValueError("Assertion time window is invalid")
-            if claims["scope"] != STUDENT_SCOPE:
+            cache_only = claims["scope"] == MISTAKE_CACHE_SCOPE
+            if claims["scope"] != STUDENT_SCOPE and not (allow_cache_only and cache_only):
                 raise ValueError("Assertion scope is not student access")
             user_id = UUID(claims["sub"])
             asserted_course_id = UUID(claims["course_id"])
@@ -128,8 +133,11 @@ class AssertionVerifier:
                 or re.fullmatch(r"[0-9a-f]{64}", lesson_scope_sha256) is None
             ):
                 raise ValueError("Malformed lesson scope digest")
+            if cache_only and lesson_scope_sha256 is None:
+                raise ValueError("Cache-only assertion needs a signed lesson scope")
             self._claim_jti(token_id)
-            return StudentAssertion(user_id, course_id, request_id, token_id, lesson_scope_sha256)
+            return StudentAssertion(user_id, course_id, request_id, token_id,
+                                    lesson_scope_sha256, cache_only)
         except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:
             raise InvalidServiceAssertion("Invalid internal service assertion") from exc
 
@@ -168,6 +176,16 @@ class AssertionVerifier:
 
 def require_student_assertion(request: Request, courseId: UUID) -> StudentAssertion:
     """FastAPI dependency for private course-scoped student routes."""
+    return _require_student_assertion(request, courseId, allow_cache_only=False)
+
+
+def require_mistake_assertion(request: Request, courseId: UUID) -> StudentAssertion:
+    """Allow an archived learner to read existing mistake cache entries only."""
+    return _require_student_assertion(request, courseId, allow_cache_only=True)
+
+
+def _require_student_assertion(request: Request, courseId: UUID,
+                               *, allow_cache_only: bool) -> StudentAssertion:
     authorization = request.headers.get("authorization", "")
     scheme, _, token = authorization.partition(" ")
     try:
@@ -175,7 +193,8 @@ def require_student_assertion(request: Request, courseId: UUID) -> StudentAssert
         if scheme.lower() != "bearer" or not token or token.strip() != token:
             raise InvalidServiceAssertion("Missing bearer assertion")
         identity = request.app.state.assertion_verifier.verify_student(
-            token, course_id=courseId, request_id=request_id
+            token, course_id=courseId, request_id=request_id,
+            allow_cache_only=allow_cache_only
         )
     except (InvalidServiceAssertion, ValueError) as exc:
         raise HTTPException(
@@ -193,7 +212,7 @@ def require_student_assertion(request: Request, courseId: UUID) -> StudentAssert
                 ).fetchone()
         except psycopg.Error as exc:
             raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503, "AI Tutor is unavailable") from exc
-        if row is not None and not row[0]:
+        if row is not None and not row[0] and not identity.cache_only:
             raise AiTutorError("AI_COURSE_ACCESS_DENIED", 403, "Course AI access is inactive")
     return identity
 
@@ -204,6 +223,11 @@ def require_index_assertion(request: Request) -> UUID:
 
 def require_config_assertion(request: Request) -> UUID:
     return _require_service_assertion(request, CONFIG_SCOPE)
+
+
+def require_evaluation_assertion(request: Request) -> UUID:
+    """A distinct service credential for private, opt-in evaluation traces."""
+    return _require_service_assertion(request, EVALUATION_SCOPE)
 
 
 def _require_service_assertion(request: Request, scope: str) -> UUID:

@@ -107,6 +107,30 @@ class AiTutorProxyServiceTest {
     }
 
     @Test
+    void archivedMistakeReviewForwardsRestrictedCacheAssertion() throws Exception {
+        UUID lessonId = UUID.randomUUID();
+        when(policy.requireMistakeReviewScope(userId, "STUDENT", courseId))
+                .thenReturn(new AiTutorAccessPolicy.AuthorizedMistakeScope(List.of(lessonId), true));
+        String path = "http://m7.internal:8000/internal/v1/ai/courses/" + courseId
+                + "/mistake-review";
+        server.expect(once(), requestTo(path))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(request -> {
+                    JWTClaimsSet claims = parseClaims(request.getHeaders().getFirst("Authorization"));
+                    assertEquals("ai:mistake:cache", claim(claims, "scope"));
+                    assertEquals(com.oep.corelms.security.AiTutorLessonScope.sha256(List.of(lessonId)),
+                            claim(claims, "lesson_scope_sha256"));
+                })
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"cache_hit\":true}"));
+
+        assertEquals(200, proxy.reviewMistake(userId, "STUDENT", courseId, requestId,
+                java.util.Map.of("question_id", UUID.randomUUID().toString()))
+                .getStatusCode().value());
+        server.verify();
+    }
+
+    @Test
     void deniedCourseNeverContactsPrivateService() {
         when(policy.requireCourseAccess(userId, "STUDENT", courseId))
                 .thenThrow(new BusinessException(ErrorCode.QUIZ_LOCKED, "Quiz in progress"));

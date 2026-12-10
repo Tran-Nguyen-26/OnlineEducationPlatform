@@ -12,8 +12,10 @@ from oep_ai_tutor.generation.provider import (
     GenerationProviderError,
     GeminiGenerationProvider,
     GroqGenerationProvider,
+    DeepSeekGenerationProvider,
     OpenAIGenerationProvider,
     generation_provider_from_env,
+    generation_fallback_from_env,
 )
 
 
@@ -21,12 +23,13 @@ def _client(handler):
     return httpx.Client(transport=httpx.MockTransport(handler), timeout=2)
 
 
-@pytest.mark.parametrize("provider_type,endpoint,role,session_field", [
-    (GroqGenerationProvider, "https://api.groq.com/openai/v1/chat/completions", "system", "user"),
-    (OpenAIGenerationProvider, "https://api.openai.com/v1/chat/completions", "developer", "safety_identifier"),
+@pytest.mark.parametrize("provider_type,endpoint,role,session_field,limit_field", [
+    (GroqGenerationProvider, "https://api.groq.com/openai/v1/chat/completions", "system", "user", "max_completion_tokens"),
+    (DeepSeekGenerationProvider, "https://api.deepseek.com/chat/completions", "system", "user_id", "max_tokens"),
+    (OpenAIGenerationProvider, "https://api.openai.com/v1/chat/completions", "developer", "safety_identifier", "max_completion_tokens"),
 ])
 def test_chat_completion_adapters_keep_instructions_separate_and_normalize_usage(
-    provider_type, endpoint, role, session_field,
+    provider_type, endpoint, role, session_field, limit_field,
 ) -> None:
     calls = []
 
@@ -51,9 +54,11 @@ def test_chat_completion_adapters_keep_instructions_separate_and_normalize_usage
     assert calls[0]["messages"][0] == {"role": role, "content": "Follow course evidence only"}
     assert [message["role"] for message in calls[0]["messages"][1:]] == [
         "user", "assistant", "user"]
-    assert calls[0]["max_completion_tokens"] == 128
+    assert calls[0][limit_field] == 128
     assert calls[0]["stream"] is False
     assert calls[0][session_field] == "anonymous-session"
+    if provider_type is DeepSeekGenerationProvider:
+        assert calls[0]["thinking"] == {"type": "disabled"}
 
 
 def test_gemini_maps_history_and_usage() -> None:
@@ -213,10 +218,12 @@ def test_prompt_validation_and_provider_selection(monkeypatch) -> None:
         with pytest.raises(ValueError):
             provider.generate("Rules", [GenerationMessage("assistant", "Wrong last role")])
         monkeypatch.setenv("GROQ_API_KEY", "secret")
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "secret")
         monkeypatch.delenv("AI_TUTOR_GENERATION_PROVIDER", raising=False)
+        monkeypatch.delenv("AI_TUTOR_GENERATION_MODEL", raising=False)
         default = generation_provider_from_env(client)
-        assert isinstance(default, GroqGenerationProvider)
-        assert default.model == "openai/gpt-oss-120b"
+        assert isinstance(default, DeepSeekGenerationProvider)
+        assert default.model == "deepseek-flash"
         monkeypatch.setenv("AI_TUTOR_GENERATION_PROVIDER", "openai")
         monkeypatch.setenv("AI_TUTOR_GENERATION_MODEL", "configured-model")
         monkeypatch.setenv("OPENAI_API_KEY", "secret")
@@ -224,3 +231,61 @@ def test_prompt_validation_and_provider_selection(monkeypatch) -> None:
         monkeypatch.setenv("AI_TUTOR_GENERATION_PROVIDER", "gemini")
         monkeypatch.setenv("GEMINI_API_KEY", "secret")
         assert isinstance(generation_provider_from_env(client), GeminiGenerationProvider)
+
+
+def test_groq_gemini_fallback_configuration(monkeypatch) -> None:
+    with _client(lambda request: httpx.Response(200)) as client:
+        monkeypatch.setenv("AI_TUTOR_GENERATION_PROVIDER", "groq")
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        assert generation_fallback_from_env(client) is None
+        monkeypatch.setenv("GEMINI_API_KEY", "secondary-key")
+        monkeypatch.setenv("AI_TUTOR_GEMINI_FALLBACK_MODEL", "gemini-2.5-flash")
+        fallback = generation_fallback_from_env(client)
+        assert isinstance(fallback, GeminiGenerationProvider)
+        assert fallback.model == "gemini-2.5-flash"
+        monkeypatch.setenv("AI_TUTOR_GENERATION_PROVIDER", "openai")
+        assert generation_fallback_from_env(client) is None
+
+
+def test_deepseek_groq_gemini_fallback_order(monkeypatch) -> None:
+    calls=[]
+    def respond(request):
+        calls.append(str(request.url))
+        if request.url.host == "api.groq.com":
+            return httpx.Response(503, json={"error": "unavailable"})
+        return httpx.Response(200, json={"candidates": [{"finishReason": "STOP",
+            "content": {"parts": [{"text": "Gemini answer"}]}}]})
+    with _client(respond) as client:
+        monkeypatch.setenv("AI_TUTOR_GENERATION_PROVIDER", "deepseek")
+        monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+        monkeypatch.setenv("GEMINI_API_KEY", "gemini-key")
+        fallback=generation_fallback_from_env(client)
+        result=fallback.generate("Rules", [GenerationMessage("user", "Question")])
+    assert result.model == "gemini-2.5-flash"
+    assert [httpx.URL(url).host for url in calls] == ["api.groq.com", "generativelanguage.googleapis.com"]
+
+
+def test_deepseek_failure_uses_groq_before_gemini(monkeypatch) -> None:
+    calls = []
+    def respond(request):
+        calls.append(request.url.host)
+        if request.url.host == "api.deepseek.com":
+            return httpx.Response(503, json={"error": "unavailable"})
+        if request.url.host == "api.groq.com":
+            return httpx.Response(200, json={"choices": [{"finish_reason": "stop",
+                "message": {"content": "Groq answer"}}]})
+        raise AssertionError("Gemini must not be called after Groq succeeds")
+    with _client(respond) as client:
+        monkeypatch.setenv("AI_TUTOR_GENERATION_PROVIDER", "deepseek")
+        monkeypatch.setenv("AI_TUTOR_GENERATION_MODEL", "deepseek-flash")
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-key")
+        monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+        monkeypatch.setenv("GEMINI_API_KEY", "gemini-key")
+        primary = generation_provider_from_env(client)
+        fallback = generation_fallback_from_env(client)
+        try:
+            primary.generate("Rules", [GenerationMessage("user", "Question")])
+        except GenerationProviderError:
+            result = fallback.generate("Rules", [GenerationMessage("user", "Question")])
+    assert result.model == "openai/gpt-oss-120b"
+    assert calls == ["api.deepseek.com", "api.groq.com"]

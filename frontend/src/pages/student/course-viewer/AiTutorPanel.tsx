@@ -5,7 +5,7 @@ import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import { streamAiTutorTurn } from '../../../lib/aiTutorStream'
 import { uuidV4 } from '../../../lib/apiClient'
 
-type Citation = {
+export type Citation = {
   chunk_id: string
   content_id: string
   lesson_id: string
@@ -21,7 +21,7 @@ type ChatMessage = {
   id: string
   role: 'USER' | 'ASSISTANT'
   content: string
-  answer_status?: 'ANSWERED' | 'ABSTAINED' | 'RETRIEVED'
+  answer_status?: 'ANSWERED' | 'ABSTAINED' | 'RETRIEVED' | 'CLARIFYING'
   citations: Citation[]
 }
 
@@ -39,6 +39,30 @@ const statusLabel: Record<TutorStatus['status'], string> = {
   INDEXING: 'Đang xử lý tài liệu',
   READY: 'Sẵn sàng trả lời',
   DEGRADED: 'Có thể hỏi đáp, một số tài liệu đang xử lý',
+}
+
+function documentTitle(title: string) {
+  return title.replace(/\.pdf$/i, '').replace(/^#\d+\s*[-–]\s*/, '').trim()
+}
+
+function citationMarkers(content: string) {
+  return [...new Set([...content.matchAll(/\[(\d{1,2})\]/g)].map((match) => match[1]))]
+}
+
+function citedContent(message: ChatMessage, onOpenCitation: (citation: Citation) => void) {
+  if (message.role !== 'ASSISTANT' || message.citations.length === 0) return message.content
+  const markers = citationMarkers(message.content)
+  return message.content.split(/((?:theo\s+(?:tài\s+liệu\s+)?)?\[\d{1,2}\])/gi).map((part, index) => {
+    const marker = part.match(/\[(\d{1,2})\]/)?.[1]
+    const citation = marker ? message.citations[markers.indexOf(marker)] : undefined
+    return citation ? (
+      <button key={index} type="button" onClick={() => onOpenCitation(citation)}
+        className="inline font-medium text-indigo-700 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-900"
+        title={`${documentTitle(citation.source_title)}${citation.page_number ? ` · Trang ${citation.page_number}` : ''}`}>
+        [{marker}]
+      </button>
+    ) : part
+  })
 }
 
 export function AiTutorPanel({ courseId, onOpenCitation }: {
@@ -182,21 +206,20 @@ export function AiTutorPanel({ courseId, onOpenCitation }: {
             </div>}
             {messages.data?.items.map((message) => (
               <article key={message.id} className={`max-w-[92%] rounded-xl px-4 py-3 text-sm ${message.role === 'USER' ? 'ml-auto bg-indigo-600 text-white' : 'border border-slate-200 bg-slate-50 text-slate-800'}`}>
-                <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                <p className="whitespace-pre-wrap break-words">{citedContent(message, onOpenCitation)}</p>
                 {message.role === 'ASSISTANT' && message.answer_status === 'RETRIEVED' &&
                   <p className="mt-2 text-xs text-amber-700">AI chưa tạo câu trả lời. Chọn nguồn bên dưới để mở tài liệu.</p>}
                 {message.role === 'ASSISTANT' && message.answer_status === 'ABSTAINED' &&
                   <p className="mt-2 text-xs text-slate-500">Chưa đủ bằng chứng trong tài liệu.</p>}
+                {message.role === 'ASSISTANT' && message.answer_status === 'CLARIFYING' &&
+                  <p className="mt-2 text-xs text-indigo-700">Hãy trả lời câu hỏi này để AI Tutor tiếp tục.</p>}
                 {message.citations.length > 0 && <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
                   <p className="text-xs font-semibold text-slate-600">Nguồn tham khảo</p>
-                  {message.citations.map((citation) => (
+                  {message.citations.map((citation, index) => (
                     <button key={citation.chunk_id} type="button" onClick={() => onOpenCitation(citation)}
                       className="block w-full rounded-lg border border-indigo-100 bg-white p-2 text-left text-xs text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">
-                      <span className="font-semibold text-indigo-700">{citation.source_title}</span>
-                      <span className="ml-1 text-slate-500">{citation.page_number ? `· Trang ${citation.page_number}` : citation.heading ? `· ${citation.heading}` : citation.json_path ? `· ${citation.json_path}` : ''}</span>
-                      {message.answer_status === 'RETRIEVED'
-                        ? <span className="mt-1 block text-indigo-600">Mở tài liệu</span>
-                        : citation.excerpt && <span className="mt-1 block line-clamp-2">{citation.excerpt}</span>}
+                      <span className="font-semibold text-indigo-700">[{citationMarkers(message.content)[index] ?? index + 1}] {documentTitle(citation.source_title)}</span>
+                      {citation.page_number && <span className="ml-1 text-slate-500">· Trang {citation.page_number}</span>}
                     </button>
                   ))}
                 </div>}

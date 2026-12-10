@@ -66,8 +66,6 @@ def parse_source(content_type: str, payload: str | bytes, *,
         return parse_json(decode_utf8(payload))
     if content_type in {"FILE", "DOCUMENT"} and suffix == ".docx" and mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
         return parse_docx(payload)
-    if content_type == "FILE" and suffix == ".vtt" and mime in {"text/vtt", "text/plain"}:
-        return parse_vtt(decode_utf8(payload))
     raise UnsupportedSource("UNSUPPORTED_FORMAT")
 
 

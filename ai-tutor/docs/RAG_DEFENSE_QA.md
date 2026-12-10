@@ -104,7 +104,7 @@ Recall@5 ở đây hỏi: trong 5 đoạn đầu có ít nhất một trang đư
 
 ### 24. Chất lượng câu trả lời hiện ra sao?
 
-Trên 40 câu trong phạm vi, **37/40 câu** được người thực hiện rà soát là bám toàn bộ nguồn được trích; đây chưa phải đánh giá độc lập. Với 15 câu ngoài phạm vi, lượt đầu có **14 ca từ chối đúng và 1 lỗi provider 503**, nên tỷ lệ từ chối lượt đầu **93,3%**, dưới mục tiêu 95%. Không nên nói hệ thống đã đạt toàn bộ chỉ tiêu chất lượng. Xem [kết quả 80 ca](../evaluation/BENCHMARK_80_RESULTS.md).
+Trên 40 câu trong phạm vi, **37/40 câu** được người thực hiện rà soát là bám toàn bộ nguồn được trích; đây chưa phải đánh giá độc lập. Với 15 câu ngoài phạm vi, lượt đầu có **14 ca từ chối đúng và 1 lỗi provider 503**, nên tỷ lệ từ chối lượt đầu **93,3%**, dưới mục tiêu 95%. Không nên nói hệ thống đã đạt toàn bộ chỉ tiêu chất lượng. Xem [kết quả 80 ca](../IMPLEMENTATION_PLAN.md).
 
 ### 25. Tại sao vẫn cần holdout khi đã có 80 câu?
 

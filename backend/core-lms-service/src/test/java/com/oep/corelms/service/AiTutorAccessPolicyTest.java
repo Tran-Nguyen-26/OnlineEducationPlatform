@@ -172,6 +172,27 @@ class AiTutorAccessPolicyTest {
                 studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ);
     }
 
+    @Test
+    void archivedMistakeReviewIsCacheOnlyAndStillBlockedDuringAnExam() {
+        UUID lessonId = UUID.randomUUID();
+        course.setLifecycleStatus(CourseLifecycleStatus.ARCHIVED);
+        enrollment.setStatus(EnrollmentStatus.COMPLETED);
+        when(enrollments.findByCourseIdAndStudentId(courseId, studentId))
+                .thenReturn(Optional.of(enrollment));
+        when(lessonAccess.readableLessonIds(enrollment)).thenReturn(List.of(lessonId));
+
+        var scope = policy.requireMistakeReviewScope(studentId, "STUDENT", courseId);
+        assertEquals(true, scope.cacheOnly());
+        assertEquals(List.of(lessonId), scope.lessonIds());
+        assertError(ErrorCode.FORBIDDEN,
+                () -> policy.requireCourseAccess(studentId, "STUDENT", courseId));
+
+        when(attempts.existsByEnrollment_Student_IdAndStatusAndQuiz_QuizTypeNot(
+                studentId, QuizAttemptStatus.IN_PROGRESS, QuizType.MINI_QUIZ)).thenReturn(true);
+        assertError(ErrorCode.QUIZ_LOCKED,
+                () -> policy.requireMistakeReviewScope(studentId, "STUDENT", courseId));
+    }
+
     private static void assertError(ErrorCode code, Runnable action) {
         assertEquals(code, assertThrows(BusinessException.class, action::run).getCode());
     }

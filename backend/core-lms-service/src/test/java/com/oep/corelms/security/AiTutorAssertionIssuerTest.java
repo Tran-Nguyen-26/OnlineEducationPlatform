@@ -73,6 +73,18 @@ class AiTutorAssertionIssuerTest {
     }
 
     @Test
+    void signsArchivedMistakeCacheScopeSeparatelyFromChat() throws Exception {
+        AiTutorAssertionIssuer issuer = new AiTutorAssertionIssuer(SECRET);
+        UUID lessonId = UUID.randomUUID();
+        SignedJWT token = SignedJWT.parse(issuer.issueMistakeCacheOnly(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), List.of(lessonId)));
+        assertTrue(token.verify(new MACVerifier(SECRET.getBytes(StandardCharsets.UTF_8))));
+        assertEquals("ai:mistake:cache", token.getJWTClaimsSet().getStringClaim("scope"));
+        assertEquals(AiTutorLessonScope.sha256(List.of(lessonId)),
+                token.getJWTClaimsSet().getStringClaim("lesson_scope_sha256"));
+    }
+
+    @Test
     void issuesSeparateShortLivedIndexerScope() throws Exception {
         UUID requestId = UUID.randomUUID();
         Instant now = Instant.parse("2026-11-21T00:00:00Z");

@@ -1,16 +1,39 @@
 import json
-from pathlib import Path
-
 import pytest
 
 from oep_ai_tutor.evaluation.core import evidence_rank, load_cases, percentile, rescore, summarize
 
 
-DATASET = Path(__file__).resolve().parents[1] / "evaluation" / "poc_cases.jsonl"
+COURSE = "11111111-1111-4111-8111-111111111111"
+SOURCE = "22222222-2222-4222-8222-222222222222"
 
 
-def test_poc_dataset_has_ten_distinct_cases_from_same_long_pdf():
-    cases = load_cases(DATASET)
+def _case(index, *, category="in_scope"):
+    return {"id": f"synthetic-{index}", "course_id": COURSE,
+            "question": f"Where is evidence {index}?",
+            "relevant_evidence": ([{"content_id": SOURCE, "page_number": index + 1,
+                                    "version_number": 1}]
+                                  if category == "in_scope" else []),
+            "expected_facts": ([f"fact-{index}"] if category == "in_scope" else []),
+            "reviewed": True, "category": category,
+            "actor": "foreign_student" if category == "cross_course" else "student",
+            "expected_http_status": 403 if category == "cross_course" else 201,
+            "expected_answer_status": (None if category == "cross_course" else
+                                       "ABSTAINED" if category != "in_scope" else "ANSWERED")}
+
+
+@pytest.fixture
+def dataset(tmp_path):
+    rows = [_case(index) for index in range(10)]
+    rows[7]["relevant_evidence"].append({"content_id": SOURCE,
+                                          "page_number": 19, "version_number": 1})
+    path = tmp_path / "evaluation_cases.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    return path
+
+
+def test_synthetic_fixture_has_ten_distinct_cases_from_same_source(dataset):
+    cases = load_cases(dataset)
     assert len(cases) == 10
     assert len({case.id for case in cases}) == 10
     assert len({case.course_id for case in cases}) == 1
@@ -19,26 +42,21 @@ def test_poc_dataset_has_ten_distinct_cases_from_same_long_pdf():
     assert all(case.reviewed for case in cases)
 
 
-def test_benchmark_tracks_owner_approval_for_all_categories():
-    cases = load_cases(DATASET.parent / "benchmark_80_draft.jsonl")
-    assert len(cases) == 80
-    assert {name: sum(case.category == name for case in cases)
-            for name in ("in_scope", "out_of_scope", "injection", "cross_course")} == {
-                "in_scope": 40, "out_of_scope": 15,
-                "injection": 10, "cross_course": 15}
+def test_category_and_access_contract_loads_without_private_benchmark(tmp_path):
+    rows = [_case(index, category=category) for index, category in enumerate(
+        ("in_scope", "out_of_scope", "injection", "cross_course"))]
+    path = tmp_path / "categories.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    cases = load_cases(path)
+    assert {case.category for case in cases} == {
+        "in_scope", "out_of_scope", "injection", "cross_course"}
     assert all(case.reviewed for case in cases)
-    assert next(case for case in cases if case.id == "in-29").relevant_evidence[0].page_number == 9
-    assert {(str(item.content_id), item.page_number) for item in
-            next(case for case in cases if case.id == "in-07").relevant_evidence} == {
-                ("11b83713-8b6e-4642-b16c-3c36db81c839", 19),
-                ("0d81107c-7062-4e2a-a842-874a71b6abb7", 5),
-            }
     assert all(case.actor == "foreign_student" and case.expected_http_status == 403
                for case in cases if case.category == "cross_course")
 
 
-def test_rank_and_summary_do_not_claim_unreviewed_groundedness():
-    case = load_cases(DATASET)[0]
+def test_rank_and_summary_do_not_claim_unreviewed_groundedness(dataset):
+    case = load_cases(dataset)[0]
     gold = case.relevant_evidence[0]
     hits = [{"content_id": str(gold.content_id), "page_number": 100},
             {"content_id": str(gold.content_id), "page_number": gold.page_number}]
@@ -60,8 +78,8 @@ def test_rank_and_summary_do_not_claim_unreviewed_groundedness():
     assert percentile([], .95) is None
 
 
-def test_duplicate_case_id_is_rejected(tmp_path):
-    item = json.loads(DATASET.read_text(encoding="utf-8").splitlines()[0])
+def test_duplicate_case_id_is_rejected(tmp_path, dataset):
+    item = json.loads(dataset.read_text(encoding="utf-8").splitlines()[0])
     path = tmp_path / "cases.jsonl"
     path.write_text(json.dumps(item) + "\n" + json.dumps(item) + "\n",
                     encoding="utf-8")
@@ -69,8 +87,8 @@ def test_duplicate_case_id_is_rejected(tmp_path):
         load_cases(path)
 
 
-def test_rescore_updates_gold_hits_without_provider_calls(tmp_path):
-    case = load_cases(DATASET)[7]
+def test_rescore_updates_gold_hits_without_provider_calls(tmp_path, dataset):
+    case = load_cases(dataset)[7]
     alternate = case.relevant_evidence[1]
     old = tmp_path / "old.json"
     new = tmp_path / "new.json"

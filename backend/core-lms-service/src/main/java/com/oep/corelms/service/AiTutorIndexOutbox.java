@@ -67,6 +67,10 @@ public class AiTutorIndexOutbox {
         if (content.getContentType() == ContentType.TEXT) return true;
         if (content.getContentType() != ContentType.PDF && content.getContentType() != ContentType.FILE
                 && content.getContentType() != ContentType.DOCUMENT) return false;
+        // Subtitle tracks may remain available to the video player, but are not AI Tutor sources.
+        if (content.getFileName() != null && content.getFileName().toLowerCase(java.util.Locale.ROOT).endsWith(".vtt")) {
+            return false;
+        }
         try {
             return AiTutorLearningFilePolicy.maximumBytes(
                     content.getContentType(), content.getFileName(), content.getMimeType()) > 0;

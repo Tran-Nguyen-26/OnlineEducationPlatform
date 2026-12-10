@@ -120,15 +120,15 @@ def finish_chat_request(connection: psycopg.Connection, identity: StudentAsserti
 
     ANSWERED and RETRIEVED citations are rebuilt from locked current source rows.
     """
-    if (answer_status not in ("ABSTAINED", "ANSWERED", "RETRIEVED") or not question.strip()
+    if (answer_status not in ("ABSTAINED", "ANSWERED", "RETRIEVED", "CLARIFYING") or not question.strip()
             or not answer.strip() or len(answer) > 20000 or len(cited_chunk_ids) > 20
             or len(set(cited_chunk_ids)) != len(cited_chunk_ids)):
         raise ValueError("Invalid chat turn or citation set")
     if answer_status in ("ANSWERED", "RETRIEVED") and (
             not cited_chunk_ids or not readable_lesson_ids or not space_key or dimension <= 0):
         raise ValueError("Grounded answer requires authorized citation scope")
-    if answer_status == "ABSTAINED" and cited_chunk_ids:
-        raise ValueError("Abstention cannot cite a source")
+    if answer_status in ("ABSTAINED", "CLARIFYING") and cited_chunk_ids:
+        raise ValueError("Abstention or clarification cannot cite a source")
     if any(value is not None and (type(value) is not int or value < 0)
            for value in (input_tokens, output_tokens)):
         raise ValueError("Invalid token usage")

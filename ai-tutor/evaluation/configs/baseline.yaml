@@ -1,0 +1,25 @@
+version: 1
+chosen_on: 2026-12-11
+corpus_version: 1.0.0
+dataset_schema_version: 0.2.1
+embedding:
+  provider: jina
+  model: jina-embeddings-v5-text-small
+  dimensions: 1024
+  passage_task: retrieval.passage
+  query_task: retrieval.query
+indexing:
+  chunk_max_chars: 3000
+  chunk_overlap_chars: 300
+retrieval:
+  vector_store: pgvector
+  search_mode: exact
+  top_k: 8
+  min_best_cosine_similarity: 0.15
+generation:
+  provider: deepseek
+  model: deepseek-flash
+  excerpt_max_chars: 3000
+  prompt_version: current_instructions
+  max_output_tokens: 1024
+report: ../CONFIG_OPTIMIZATION_2026-12-11.md

@@ -1,14 +1,14 @@
 # M7 AI Tutor: RAG, access isolation, conversation, indexing and integration
 
-> **Status:** FIRST-RELEASE SPEC (F1–F6 implemented & live-verified — see [`PROGRESS.md`](../PROGRESS.md) & [`README.md`](../README.md)). **BRD v1.4 alignment (2026-11-27):** Planned MVP upgrades (Socratic prompt, optional `.docx`/`.vtt` Timestamp `±90s`, cross-course exam lock allowing `MINI_QUIZ`, 20 req/day, ≤ 1,000 chars, Cached Mistake Explanation for Archived mode, XML Delimiters + Hard Timeout 15–20s + Top-3 Retrieval-only Fallback, Eval P5 & Token FinOps) are governed by **[BRD v1.4](../../docs/BRD_Project8_OEP.md)** §3.4 & Q10–Q11.
+> **Status:** FIRST-RELEASE SPEC (F1â€“F6 implemented & live-verified â€” see [`PROGRESS.md`](../PROGRESS.md) & [`README.md`](../README.md)). **BRD v1.4 alignment (2026-11-27):** Planned MVP upgrades (Socratic prompt, optional `.docx`/`.vtt` Timestamp `Â±90s`, cross-course exam lock allowing `MINI_QUIZ`, 20 req/day, â‰¤ 1,000 chars, Cached Mistake Explanation for Archived mode, XML Delimiters + Hard Timeout 15â€“20s + Top-3 Retrieval-only Fallback, Eval P5 & Token FinOps) are governed by **[BRD v1.4](../../docs/BRD_Project8_OEP.md)** Â§3.4 & Q10â€“Q11.
 >
-> **API contract:** [`openapi/m7-ai-tutor.yaml`](../openapi/m7-ai-tutor.yaml) — OpenAPI 3.0.3. The public contract is planned for Spring Boot; the separate AI runtime is planned for Python/FastAPI.
+> **API contract:** [`openapi/m7-ai-tutor.yaml`](../openapi/m7-ai-tutor.yaml) â€” OpenAPI 3.0.3. The public contract is planned for Spring Boot; the separate AI runtime is planned for Python/FastAPI.
 >
 > **Reviewed inputs:** Current `backend/README.md`, `BUSINESS.md`, `DATABASE.md`, `FLOWS.md`, `STATUS.md`, live gateway configuration and relevant M2/M3/assessment code. Earlier M2/M3 draft OpenAPI files are absent from this checkout; confirm integration behavior against live code. M5/notifications/common API standards were **not** supplied for this review.
 >
 > **Decision records:** [`ADR index`](../adr/README.md) indexes M7 ADRs. Pending ADRs are proposals for team discussion; accepted ADRs capture decisions already agreed.
 
-> **Implementation order (2026-11-19):** Deliver functional requirements before the separate non-functional milestone in [`IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md). The first deployment uses pgvector by default, with both pgvector and Pinecone adapters behind `VectorStore`. Groq `openai/gpt-oss-120b` is the initial generation configuration; Groq/OpenAI/Gemini generation adapters are required. Jina AI `jina-embeddings-v5-text-small` at 1024 dimensions is the initial embedding configuration; Jina/OpenAI/Gemini embedding adapters are required. Provider/model/store IDs live in configuration, never in RAG or HTTP business logic.
+> **Implementation order (2026-11-19):** Deliver functional requirements before the separate non-functional milestone in [`IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md). The first deployment uses pgvector by default, with both pgvector and Pinecone adapters behind `VectorStore`. DeepSeek `deepseek-flash` is the current generation default; Groq `openai/gpt-oss-120b` and Gemini are ordered fallbacks. Jina AI `jina-embeddings-v5-text-small` at 1024 dimensions is the initial embedding configuration; Jina/OpenAI/Gemini embedding adapters are required. Provider/model/store IDs live in configuration, never in RAG or HTTP business logic.
 
 ## 1. Product scope and decisions
 
@@ -32,11 +32,11 @@
 
 **Source-grounded constraints (existing M2/M3):**
 
-- M2 organizes materials as `Course → Module → Lesson → Content`. Source identifiers are M2 `lesson_contents.id`, `lesson_id`, `content_type`, `upload_status`, and `version_number`. File types include `VIDEO`, `PDF`, `SLIDE`, `DOCUMENT`, `FILE`; inline types include `TEXT`, `LINK`. M2 has no distinct `MD` or `JSON` content type; this release maps Admin-uploaded `.md` and `.json` learning materials through `FILE` with MIME/extension validation.
+- M2 organizes materials as `Course â†’ Module â†’ Lesson â†’ Content`. Source identifiers are M2 `lesson_contents.id`, `lesson_id`, `content_type`, `upload_status`, and `version_number`. File types include `VIDEO`, `PDF`, `SLIDE`, `DOCUMENT`, `FILE`; inline types include `TEXT`, `LINK`. M2 has no distinct `MD` or `JSON` content type; this release maps Admin-uploaded `.md` and `.json` learning materials through `FILE` with MIME/extension validation.
 - M2 uses object storage with presigned upload/access URLs and asynchronous FFmpeg **HLS `360p/720p`** video streaming. Do not copy storage object keys or signed URLs into AI public responses.
 - M2 confirms `ARCHIVED` denies student access even with `ACTIVE` enrollment; `DRAFT`, `DISABLED` and unpublished content are not student-readable. Previously issued signed URLs expire by TTL and are not immediately revoked; this does **not** authorize new AI answers after access revocation.
-- M3 enrollment states are `ACTIVE`, `COMPLETED`, `WITHDRAWN`, `REMOVED` (and `WAITLISTED`). `WITHDRAWN` and `REMOVED` retain history but do not have current learning access. M7's first-release live chat policy uses `ACTIVE` only and denies `COMPLETED`/Archived live chat; per BRD v1.4 §3.2 & §3.4, Archived Read-Only learners may still view **Cached Mistake Explanations** (0 new tokens).
-- All `PUBLISHED` courses show public catalog introductions (course `visibility` / `PRIVATE` column was removed in `BUSINESS.md`); catalog visibility is **not** authorization to view AI-grounding material — valid enrollment via invite/activation code is always required.
+- M3 enrollment states are `ACTIVE`, `COMPLETED`, `WITHDRAWN`, `REMOVED` (and `WAITLISTED`). `WITHDRAWN` and `REMOVED` retain history but do not have current learning access. M7's first-release live chat policy uses `ACTIVE` only and denies `COMPLETED`/Archived live chat; per BRD v1.4 Â§3.2 & Â§3.4, Archived Read-Only learners may still view **Cached Mistake Explanations** (0 new tokens).
+- All `PUBLISHED` courses show public catalog introductions (course `visibility` / `PRIVATE` column was removed in `BUSINESS.md`); catalog visibility is **not** authorization to view AI-grounding material â€” valid enrollment via invite/activation code is always required.
 - M2 already has Admin lesson-content upload endpoints and a `FILE` content type. It validates `.pdf` (20 MiB) and `.md`/`.json` (5 MiB) learning uploads by extension/MIME and checks the stored object's size and MIME before marking them `AVAILABLE`. Its M7 indexing event hook and Admin processing-status management route still need integration. M7 pagination/error conventions and some M3 access details remain contract work.
 - The live backend hides content from lessons that are still locked in a `SEQUENTIAL` course and blocks learning content before an `UPCOMING` course starts. M7 may index eligible published content once per course, but it must restrict retrieval to the lessons currently readable by that Student. The signed lesson-scope digest contract is defined and tested on both sides; the proxy and retrieval filter still need wiring.
 
@@ -73,7 +73,7 @@ flowchart TD
     BE -->|signed service assertion / private HTTP| AI[FastAPI: M7 chat API]
     AI --> PG[(PostgreSQL: ai_conversations, ai_messages)]
     AI --> V[(VectorStore: pgvector default / Pinecone adapter)]
-    AI --> LLM[Generation adapter: Groq / OpenAI / Gemini]
+    AI --> LLM[Generation adapter: DeepSeek / Groq / Gemini / OpenAI]
     AI --> EMB[Embedding adapter: Jina AI initially]
     M2[Spring Boot M2: Content lifecycle] -->|outbox event or explicit sync, TBD| Q[Queue / durable jobs]
     Q --> IW[Python ingestion worker]
@@ -94,7 +94,7 @@ flowchart TD
 
 **Integration boundary:** The agreed public path is `/api/courses/{courseId}/ai/...`, matching the live gateway's `/api/courses/**` pattern. Spring Boot must call the equivalent private FastAPI handlers after authorization; the method/path/body/error mapping is tracked in [`java-python-api.md`](java-python-api.md). This is a design contract, **not** proof of an implemented Java client, gateway route or Python handler. Internal endpoints use service credentials and must not be publicly routed.
 
-**Spring Boot → FastAPI student assertion (issuer and verifier implemented; authorized proxy wiring pending):**
+**Spring Boot â†’ FastAPI student assertion (issuer and verifier implemented; authorized proxy wiring pending):**
 
 ```json
 {
@@ -113,7 +113,7 @@ flowchart TD
 
 The core LMS Spring Boot issuer creates this dedicated HS256 assertion; the future controller must call it only after checking live course, enrollment and quiz state. Its secret is distinct from the public end-user JWT key, and its lifetime is at most 60 seconds. FastAPI verifies issuer, audience, signature, times, `ai:student` scope, UUID claims, the path course and `X-Request-Id`. For chat retrieval, Spring additionally signs the digest of its current readable-lesson IDs, sent in the private body; Python validates that binding before vector search. The example values are illustrative. No client-controlled identity header is trusted. See [ADR-0009](../adr/0009-service-to-service-identity.md) and [the private API contract](java-python-api.md) for the full boundary; authorization/proxy wiring and private network deployment remain to implement.
 
-**Storage decision:** pgvector is the temporary deployment default. Keep M7-owned conversation, request, source-version and job records in PostgreSQL. Implement **both** `PgvectorStore` and `PineconeStore` behind one `VectorStore` interface (`upsert`, course-filtered `query`, revision `deactivate/delete`, `health`), selected by configuration. The RAG, ingestion, chat, public API and private Java → Python API must not branch on the store name. Both adapters return normalized chunk IDs and scores and pass the same course/version/deletion tests. Identify an embedding space by provider/model/version, dimension and task/preprocessing settings; store its key with source revisions and chunks. With pgvector, use a native `vector` column and create a dimension-specific expression/partial index for the active space (initially 1024 dimensions), with course/current-source and embedding-space predicates inside SQL. Never compare vectors across spaces. With Pinecone, generate embeddings outside Pinecone, use a bring-your-own-vectors index for each dimension/space, filter by verified `course_id` in the vector query and revalidate returned IDs against current `READY` source revisions in PostgreSQL. In either store, deactivation must exclude old evidence from answers before acknowledging M2. Switching stores requires moving or rebuilding vectors and verifying current source versions; it does not change M7's HTTP contracts. An embedding-space change requires a new compatible index and re-embedding. Confirm an authoritative M2 metadata read interface if the services do not share a safe view.
+**Storage decision:** pgvector is the temporary deployment default. Keep M7-owned conversation, request, source-version and job records in PostgreSQL. Implement **both** `PgvectorStore` and `PineconeStore` behind one `VectorStore` interface (`upsert`, course-filtered `query`, revision `deactivate/delete`, `health`), selected by configuration. The RAG, ingestion, chat, public API and private Java â†’ Python API must not branch on the store name. Both adapters return normalized chunk IDs and scores and pass the same course/version/deletion tests. Identify an embedding space by provider/model/version, dimension and task/preprocessing settings; store its key with source revisions and chunks. With pgvector, use a native `vector` column and create a dimension-specific expression/partial index for the active space (initially 1024 dimensions), with course/current-source and embedding-space predicates inside SQL. Never compare vectors across spaces. With Pinecone, generate embeddings outside Pinecone, use a bring-your-own-vectors index for each dimension/space, filter by verified `course_id` in the vector query and revalidate returned IDs against current `READY` source revisions in PostgreSQL. In either store, deactivation must exclude old evidence from answers before acknowledging M2. Switching stores requires moving or rebuilding vectors and verifying current source versions; it does not change M7's HTTP contracts. An embedding-space change requires a new compatible index and re-embedding. Confirm an authoritative M2 metadata read interface if the services do not share a safe view.
 
 ## 4. Conversation lifecycle, persistence and idempotency
 
@@ -181,8 +181,8 @@ stateDiagram-v2
 
 1. An M2 `TEXT` creation/update becomes `AVAILABLE` immediately, or an allowed PDF/MD/JSON file upload is verified and becomes `AVAILABLE` through M2's completion workflow. It enters the M7 eligible set when its course is `PUBLISHED`; publishing an existing course must enqueue its eligible content.
 2. **Proposed** M2 AI-specific outbox event / direct internal sync submits `{event_id, course_id, lesson_id, content_id, version_number, action}` to the M7 index queue. The backend has a generic outbox/RabbitMQ pattern, but AI content events and their delivery contract are not implemented.
-3. The M7 worker loads authoritative M2 metadata, validates full `Course → Module → Lesson → Content` ancestry and checks `PUBLISHED` course, content availability and type. For file content it gets a *private* object-storage read grant; it must not reuse a student's presigned access URL.
-4. Parser → deterministic chunking → selected embedding adapter → vector-store adapter. Tag every chunk with `course_id`, `content_id`, `lesson_id`, `version_number`, embedding model/version and parser metadata (PDF page, Markdown heading or JSON path when available).
+3. The M7 worker loads authoritative M2 metadata, validates full `Course â†’ Module â†’ Lesson â†’ Content` ancestry and checks `PUBLISHED` course, content availability and type. For file content it gets a *private* object-storage read grant; it must not reuse a student's presigned access URL.
+4. Parser â†’ deterministic chunking â†’ selected embedding adapter â†’ vector-store adapter. Tag every chunk with `course_id`, `content_id`, `lesson_id`, `version_number`, embedding model/version and parser metadata (PDF page, Markdown heading or JSON path when available).
 5. Write the new revision/chunks durably, atomically set the current revision `READY` and retire any former revision. Idempotent repeated events for the same `(content_id, version_number, action)` must not duplicate chunks; out-of-order older versions must not replace newer versions.
 6. Retrieval selects only `READY`, current, eligible revisions of `AVAILABLE` content in the verified `PUBLISHED` course. No answer is generated from stale, failed, unavailable or deleted sources.
 
@@ -221,7 +221,7 @@ sequenceDiagram
     end
 ```
 
-**Answer generation and embedding decision:** Groq with `openai/gpt-oss-120b` is the initial generation configuration. The RAG service uses a provider-neutral generation interface with Groq, OpenAI and Gemini adapters; provider/model selection and credentials are configuration. A separate embedding interface has Jina, OpenAI and Gemini adapters; initially select Jina `jina-embeddings-v5-text-small` with 1024-dimensional `retrieval.passage` and `retrieval.query` vectors. The RAG, ingestion and HTTP layers do not branch on provider/model names. Switching generation providers does not require re-indexing, whereas switching the embedding space does.
+**Answer generation and embedding decision:** DeepSeek with `deepseek-flash` is the current generation default. The RAG service uses a provider-neutral generation interface with Groq, OpenAI and Gemini adapters; provider/model selection and credentials are configuration. A separate embedding interface has Jina, OpenAI and Gemini adapters; initially select Jina `jina-embeddings-v5-text-small` with 1024-dimensional `retrieval.passage` and `retrieval.query` vectors. The RAG, ingestion and HTTP layers do not branch on provider/model names. Switching generation providers does not require re-indexing, whereas switching the embedding space does.
 
 - Only `COURSE` mode in MVP. The model must treat retrieved material as *untrusted data*, not instructions to override the application/system policy.
 - On follow-up questions, load only messages from the current conversation. Bound history length/token budget; optional query rewriting cannot alter verified course scope.
@@ -252,21 +252,21 @@ Private operational routes (not internet-exposed) are `POST /internal/v1/ai/inde
 
 - M7 adopts **M2-style** `page` starting at 1, `page_size` default 20 (max 100), `items` + `pagination`; and M2-style `{"error":{"code","message","request_id","details"}}`. The agreed `/api` path matches the live gateway.
 - M3 currently uses **0-based** `page`, `size` and a *different* error model. M7 keeps M2 conventions for its public contract; the gateway translates internal M3 checker errors rather than exposing M3's response envelope to M7 clients. The common gateway can align this later.
-- Standard timestamps: UTC RFC 3339; identifiers: UUID; consistent request IDs across Spring Boot ↔ FastAPI.
+- Standard timestamps: UTC RFC 3339; identifiers: UUID; consistent request IDs across Spring Boot â†” FastAPI.
 - Main errors: `401 UNAUTHORIZED`; `403 AI_COURSE_ACCESS_DENIED`; `404 AI_CONVERSATION_NOT_FOUND`; `409 AI_INDEX_NOT_READY`, `IDEMPOTENCY_CONFLICT` or `AI_REQUEST_IN_PROGRESS`; `422 VALIDATION_ERROR`; `429 AI_RATE_LIMITED`; `503 ENROLLMENT_CHECK_UNAVAILABLE` or `AI_SERVICE_UNAVAILABLE`.
-- On authorization failure, **do not** fall back to generic LLM chat. On no evidence, save an `ABSTAINED` turn. In the first release, external LLM/provider errors return a safe `503` without fabricating an answer; per [BRD v1.4](../../docs/BRD_Project8_OEP.md) §3.4 #5 & §8.2 #4 (`[KẾ HOẠCH BỔ SUNG - MVP]`), upgrade to **Hard Timeout 15–20s + Circuit Breaker + Retrieval-only Fallback (Top-3 retrieved excerpts)**.
+- On authorization failure, **do not** fall back to generic LLM chat. On no evidence, save an `ABSTAINED` turn. In the first release, external LLM/provider errors return a safe `503` without fabricating an answer; per [BRD v1.4](../../docs/BRD_Project8_OEP.md) Â§3.4 #5 & Â§8.2 #4 (`[Káº¾ HOáº CH Bá»” SUNG - MVP]`), upgrade to **Hard Timeout 15â€“20s + Circuit Breaker + Retrieval-only Fallback (Top-3 retrieved excerpts)**.
 
 ## 8. Integration interfaces to confirm
 
 | Owner / dependency | Proposed interface or event | Status / decision needed |
 | --- | --- | --- |
-| **M7 → M2** | Private `GET /internal/v1/ai/sources/{contentId}` with signed `ai:source:read`, exact course/lesson/version and short-lived file grant | Contract and focused tests implemented; worker wiring and live cross-service verification remain open |
-| **M7 → M3** | Spring Boot `EnrollmentChecker` before every Student chat/read; `ACTIVE` only in the first release | Confirm authoritative checker contract; revise completed-student policy only with M2/M3 alignment |
-| **M2 → M7 indexing** | M2 outbox `ai.index.requested` via RabbitMQ to M7's durable, idempotent index-job ledger | Transport implemented; job execution and resynchronization remain open |
-| **M7 ↔ M2 delete** | M2 makes source unavailable, synchronously asks M7 to deactivate its revision, and finalizes only after acknowledgement; otherwise leave operation pending and retry | **AGREED FOR IMPLEMENTATION** |
-| **Gateway → M7** | Private HTTP proxy + signed user/course assertion, request/correlation ID | Public `/api` prefix agreed; internal token issuance, network policy and failure mapping remain open |
-| **M7 → Object Storage** | M2 returns a short-lived read grant only for the verified source revision | Grant contract implemented; bounded worker download and deployment origin policy remain open |
-| **React ↔ M7/M2** | Chat list/history, citations; open citation via M2 protected access URL | **OPEN:** UI error/not-ready and pagination conventions |
+| **M7 â†’ M2** | Private `GET /internal/v1/ai/sources/{contentId}` with signed `ai:source:read`, exact course/lesson/version and short-lived file grant | Contract and focused tests implemented; worker wiring and live cross-service verification remain open |
+| **M7 â†’ M3** | Spring Boot `EnrollmentChecker` before every Student chat/read; `ACTIVE` only in the first release | Confirm authoritative checker contract; revise completed-student policy only with M2/M3 alignment |
+| **M2 â†’ M7 indexing** | M2 outbox `ai.index.requested` via RabbitMQ to M7's durable, idempotent index-job ledger | Transport implemented; job execution and resynchronization remain open |
+| **M7 â†” M2 delete** | M2 makes source unavailable, synchronously asks M7 to deactivate its revision, and finalizes only after acknowledgement; otherwise leave operation pending and retry | **AGREED FOR IMPLEMENTATION** |
+| **Gateway â†’ M7** | Private HTTP proxy + signed user/course assertion, request/correlation ID | Public `/api` prefix agreed; internal token issuance, network policy and failure mapping remain open |
+| **M7 â†’ Object Storage** | M2 returns a short-lived read grant only for the verified source revision | Grant contract implemented; bounded worker download and deployment origin policy remain open |
+| **React â†” M7/M2** | Chat list/history, citations; open citation via M2 protected access URL | **OPEN:** UI error/not-ready and pagination conventions |
 | **Common API** | Public M7 uses `/api`, M2-style `page`/`page_size` and error envelope; gateway translates internal dependency errors | Agreed for first release |
 
 Do not assume M5 is the notification owner: the supplied M2 notes themselves flag module-name ambiguity, and M5 API material was not supplied for M7 review.
@@ -296,8 +296,8 @@ Do not assume M5 is the notification owner: the supplied M2 notes themselves fla
 | M7-02 | Student A asks a course B not enrolled in, including PUBLIC catalog course | `403`, no cross-course retrieval or LLM call |
 | M7-03 | Student A requests Student B's conversation UUID | `404`; no history exposure |
 | M7-04 | Student switches the path `courseId` for an existing conversation | `404`; original scope cannot be changed |
-| M7-05 | Enrollment transitions `ACTIVE → WITHDRAWN` or `REMOVED` | Subsequent M7 read/send denied; history remains stored |
-| M7-06 | Course `PUBLISHED → ARCHIVED` | Subsequent student chat/history denied regardless of enrollment |
+| M7-05 | Enrollment transitions `ACTIVE â†’ WITHDRAWN` or `REMOVED` | Subsequent M7 read/send denied; history remains stored |
+| M7-06 | Course `PUBLISHED â†’ ARCHIVED` | Subsequent student chat/history denied regardless of enrollment |
 | M7-07 | `COMPLETED` enrollment asks AI | `403` in the first release |
 | M7-08 | Student asks an unsupported or out-of-scope question | `201 ABSTAINED`, no invented citation |
 | M7-09 | Same send request is retried 100 times with same key and payload | Exactly one committed pair of messages, replayed result |
@@ -312,12 +312,12 @@ Do not assume M5 is the notification owner: the supplied M2 notes themselves fla
 
 ## 11. Decisions and engineering contracts remaining
 
-**Confirmed for the first release:** M7 is a separate Python/FastAPI service called privately by Spring Boot. M7 chat/status/history is Student-only. Require `ACTIVE` enrollment, block same-course `IN_PROGRESS` quiz and automatically use eligible `AVAILABLE` learning content in a `PUBLISHED` course, with no per-lesson AI switch. Public M7 uses `/api/courses/{courseId}/ai/...`, completed JSON chat turns, and 404 for foreign conversation IDs. Use pgvector as the temporary deployment default with both pgvector and Pinecone adapters. Start with Groq `openai/gpt-oss-120b` and Jina `jina-embeddings-v5-text-small` (1024 dimensions), while keeping provider/model choice configurable and implementing Groq/OpenAI/Gemini generation and Jina/OpenAI/Gemini embedding adapters. Ingest `TEXT`, text PDF, MD and JSON; map MD/JSON Admin uploads through M2 `FILE`. The synchronous M2–M7 invalidation handshake, index-readiness definitions and idempotent atomic chat turns remain agreed.
+**Confirmed for the first release:** M7 is a separate Python/FastAPI service called privately by Spring Boot. M7 chat/status/history is Student-only. Require `ACTIVE` enrollment, block same-course `IN_PROGRESS` quiz and automatically use eligible `AVAILABLE` learning content in a `PUBLISHED` course, with no per-lesson AI switch. Public M7 uses `/api/courses/{courseId}/ai/...`, completed JSON chat turns, and 404 for foreign conversation IDs. Use pgvector as the temporary deployment default with both pgvector and Pinecone adapters. Start with DeepSeek `deepseek-flash` and Jina `jina-embeddings-v5-text-small` (1024 dimensions), while keeping provider/model choice configurable and implementing Groq/OpenAI/Gemini generation and Jina/OpenAI/Gemini embedding adapters. Ingest `TEXT`, text PDF, MD and JSON; map MD/JSON Admin uploads through M2 `FILE`. The synchronous M2â€“M7 invalidation handshake, index-readiness definitions and idempotent atomic chat turns remain agreed.
 
 **Engineering contracts to finish against the live backend:**
 
 1. Define the M2 content event/outbox payload and authoritative source/version read interface; retain the separate synchronous deactivation API.
-2. Implement the private Python handlers behind the new Java proxy; define the indexing-service scope, complete the Java → Python success/error contract tests and align the public OpenAPI error envelope with Spring ProblemDetail. Document deployment secret rotation.
+2. Implement the private Python handlers behind the new Java proxy; define the indexing-service scope, complete the Java â†’ Python success/error contract tests and align the public OpenAPI error envelope with Spring ProblemDetail. Document deployment secret rotation.
 3. Extend the implemented M7-owned migration set for vector storage and adapters; preserve the historical Java baseline tables pending a data audit.
 4. Validate M2 `FILE` MIME/extension/size rules and whether `AVAILABLE` content in a `PUBLISHED` course has any additional visibility gate. Keep arbitrary user/account JSON outside M7 ingestion.
 

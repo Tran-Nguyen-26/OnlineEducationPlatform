@@ -34,13 +34,17 @@ class Evidence:
                 "json_path": self.json_path}
 
 
+ACTIVE_COURSE = (
+    "AND NOT EXISTS (SELECT 1 FROM ai_tutor.ai_course_access AS access "
+    "WHERE access.course_id = revision.course_id AND access.active = false) "
+)
+
 CURRENT_SOURCE = (
     "revision.state = 'READY' AND revision.deactivated_at IS NULL "
     "AND revision.course_id = chunk.course_id "
     "AND revision.lesson_id = chunk.lesson_id "
     "AND revision.embedding_space_key = chunk.embedding_space_key "
-    "AND NOT EXISTS (SELECT 1 FROM ai_tutor.ai_course_access AS access "
-    "WHERE access.course_id = revision.course_id AND access.active = false) "
+    + ACTIVE_COURSE +
     "AND NOT EXISTS (SELECT 1 FROM ai_tutor.ai_source_revisions AS newer "
     "WHERE newer.content_id = revision.content_id "
     "AND newer.embedding_space_key = revision.embedding_space_key "
@@ -68,7 +72,8 @@ def has_ready_source(connection: psycopg.Connection, *, course_id: UUID,
 
 def current_evidence(connection: psycopg.Connection, *, chunk_ids: list[UUID],
                      course_id: UUID, lesson_ids: tuple[UUID, ...],
-                     space_key: str, dimension: int, lock: bool = False) -> dict[UUID, dict]:
+                     space_key: str, dimension: int, lock: bool = False,
+                     allow_inactive_course: bool = False) -> dict[UUID, dict]:
     if not chunk_ids or not lesson_ids:
         return {}
     rows = connection.execute(
@@ -80,7 +85,9 @@ def current_evidence(connection: psycopg.Connection, *, chunk_ids: list[UUID],
         "JOIN ai_tutor.ai_source_revisions AS revision ON revision.id = chunk.source_revision_id "
         "WHERE chunk.id = ANY(%s) AND chunk.course_id = %s "
         "AND chunk.lesson_id = ANY(%s) AND chunk.embedding_space_key = %s "
-        "AND chunk.embedding_dimension = %s AND " + CURRENT_SOURCE +
+        "AND chunk.embedding_dimension = %s AND "
+        + (CURRENT_SOURCE.replace(ACTIVE_COURSE, "") if allow_inactive_course
+           else CURRENT_SOURCE) +
         (" FOR SHARE OF revision, chunk" if lock else ""),
         (chunk_ids, course_id, list(lesson_ids), space_key, dimension),
     ).fetchall()

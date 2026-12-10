@@ -5,6 +5,7 @@ import {
   ArrowLeft, Award, Bell, Bot, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Circle, FileQuestion, LayoutList, MessageCircle, Lock, Search, X,
 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
+import { browserStorageUrl } from '../../lib/storageUrl'
 import { extractHeadings } from '../../lib/markdown'
 import type { CourseOutlineResponse, StudentAssignmentResponse, StudentQuizResponse } from '../../types/api'
 import { cn } from '../../lib/cn'
@@ -15,6 +16,7 @@ import { AnnouncementsPanel } from '../../components/AnnouncementsPanel'
 import { QuizzesTab } from './course-viewer/QuizzesTab'
 import { AssignmentsTab } from './course-viewer/AssignmentsTab'
 import { AiTutorPanel } from './course-viewer/AiTutorPanel'
+import type { Citation } from './course-viewer/AiTutorPanel'
 import { LessonView } from './learn/LessonView'
 import { CompletionPanel } from './learn/CompletionPanel'
 import { Toc } from './learn/Toc'
@@ -124,6 +126,25 @@ export function CourseViewerPage() {
 
   const idx = current ? flat.findIndex((l) => l.id === current.id) : -1
   const go = (lessonId: string) => setParams({ lesson: lessonId })
+  const openCitation = (citation: Citation) => {
+    const lesson = flat.find((item) => item.id === citation.lesson_id)
+    const content = lesson?.contents.find((item) => item.id === citation.content_id)
+    if (content && content.contentType !== 'TEXT') {
+      const opened = window.open('', '_blank')
+      void apiClient.get<{ viewUrl: string }>(`/api/lesson-contents/${citation.content_id}/view-url`)
+        .then(({ data }) => {
+          if (!opened) return
+          const url = new URL(browserStorageUrl(data.viewUrl), window.location.href)
+          if (citation.page_number && (content.contentType === 'PDF' || content.mimeType === 'application/pdf')) {
+            url.hash = `page=${citation.page_number}`
+          }
+          opened.location.href = url.toString()
+        })
+        .catch(() => { opened?.close() })
+      return
+    }
+    setParams({ lesson: citation.lesson_id })
+  }
   const q = filter.trim().toLowerCase()
 
   const contents = (
@@ -239,6 +260,7 @@ export function CourseViewerPage() {
                   prev={idx > 0 ? flat[idx - 1] : null}
                   next={idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null}
                   onGo={go}
+                  onOpenCitation={openCitation}
                   quizzes={quizzesQuery.data ?? []}
                   assignments={assignmentsQuery.data ?? []}
                   readOnly={outline.readOnly}
@@ -248,29 +270,12 @@ export function CourseViewerPage() {
                 </div>
               )}
               {!current && view === 'completion' && <ViewShell title="Hoàn thành khóa học"><CompletionPanel courseId={courseId} /></ViewShell>}
-              {!current && view === 'quizzes' && <ViewShell title="Bài kiểm tra"><QuizzesTab courseId={courseId} /></ViewShell>}
+              {!current && view === 'quizzes' && <ViewShell title="Bài kiểm tra"><QuizzesTab courseId={courseId} onOpenCitation={openCitation} /></ViewShell>}
               {!current && view === 'assignments' && <ViewShell title="Bài tập"><AssignmentsTab courseId={courseId} /></ViewShell>}
               {!current && view === 'sessions' && <ViewShell title="Lịch học & điểm danh"><SessionsPanel courseId={courseId} staff={false} /></ViewShell>}
               {!current && view === 'announcements' && <ViewShell title="Thông báo của khóa"><AnnouncementsPanel courseId={courseId} canPost={false} /></ViewShell>}
               {!current && view === 'qa' && <ViewShell title="Hỏi đáp chung"><CourseQaTab courseId={courseId} readOnly={outline.readOnly} /></ViewShell>}
-              {!current && view === 'ai' && !outline.readOnly && <AiTutorPanel courseId={courseId} onOpenCitation={(citation) => {
-                const lesson = flat.find((item) => item.id === citation.lesson_id)
-                const content = lesson?.contents.find((item) => item.id === citation.content_id)
-                const cue = citation.heading?.match(/^(?:(\d{2}):)?(\d{2}):(\d{2})\.(\d{3})$/)
-                const video = lesson?.contents.find((item) => item.contentType === 'VIDEO')
-                if (content?.fileName?.toLowerCase().endsWith('.vtt') && cue && video?.transcodeStatus === 'READY') {
-                  const seconds = Number(cue[1] ?? 0) * 3600 + Number(cue[2]) * 60 + Number(cue[3])
-                  setParams({ lesson: citation.lesson_id, t: String(Math.max(0, seconds - 90)) })
-                  return
-                }
-                if (content && content.contentType !== 'TEXT') {
-                  const opened = window.open('', '_blank')
-                  void apiClient.get<{ viewUrl: string }>(`/api/lesson-contents/${citation.content_id}/view-url`)
-                    .then(({ data }) => { if (opened) opened.location.href = data.viewUrl })
-                    .catch(() => { opened?.close() })
-                }
-                setParams({ lesson: citation.lesson_id })
-              }} />}
+              {!current && view === 'ai' && !outline.readOnly && <AiTutorPanel courseId={courseId} onOpenCitation={openCitation} />}
               {!current && !view && flat.length === 0 && <p className="text-slate-400">Khóa học chưa có bài học nào.</p>}
             </div>
           </div>

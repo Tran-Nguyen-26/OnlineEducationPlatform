@@ -40,12 +40,39 @@ public class AiTutorAccessPolicy {
     public record AuthorizedLessonScope(UUID userId, UUID courseId, List<UUID> lessonIds) {
     }
 
+    public record AuthorizedMistakeScope(List<UUID> lessonIds, boolean cacheOnly) {
+    }
+
     /** Resolve the student-readable lesson set in the same primary-routed authorization transaction. */
     @Transactional
     public AuthorizedLessonScope requireAuthorizedLessonScope(UUID userId, String role, UUID courseId) {
         Enrollment enrollment = requireCourseAccess(userId, role, courseId);
         return new AuthorizedLessonScope(userId, courseId,
                 List.copyOf(lessonAccess.readableLessonIds(enrollment)));
+    }
+
+    /** Finished courses and completed enrollments may read existing mistake guidance only. */
+    @Transactional
+    public AuthorizedMistakeScope requireMistakeReviewScope(UUID userId, String role, UUID courseId) {
+        if (!"STUDENT".equals(role)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "AI Tutor is available to students only");
+        }
+        Course course = courses.findById(courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Course not found"));
+        if (course.getLifecycleStatus() != CourseLifecycleStatus.PUBLISHED
+                && course.getLifecycleStatus() != CourseLifecycleStatus.ARCHIVED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Course is not available");
+        }
+        Enrollment enrollment = enrollmentAccess.requireReadableEnrollment(courseId, userId);
+        if (course.currentPhase() == CoursePhase.UPCOMING) {
+            throw new BusinessException(ErrorCode.COURSE_NOT_OPEN, "Course learning content is not open yet");
+        }
+        requireNoActiveExam(userId);
+        boolean cacheOnly = course.getLifecycleStatus() == CourseLifecycleStatus.ARCHIVED
+                || course.currentPhase() == CoursePhase.ENDED
+                || enrollment.getStatus() == com.oep.coremodel.enums.EnrollmentStatus.COMPLETED;
+        return new AuthorizedMistakeScope(
+                List.copyOf(lessonAccess.readableLessonIds(enrollment)), cacheOnly);
     }
 
     /**
@@ -71,6 +98,11 @@ public class AiTutorAccessPolicy {
         if (course.currentPhase() == CoursePhase.ENDED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "AI Tutor is unavailable after course has ended");
         }
+        requireNoActiveExam(userId);
+        return enrollment;
+    }
+
+    private void requireNoActiveExam(UUID userId) {
         String cachedExam = null;
         try {
             cachedExam = redis.opsForValue().get(ActiveExamLock.key(userId));
@@ -95,6 +127,5 @@ public class AiTutorAccessPolicy {
         if (activeExam) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during an active quiz");
         }
-        return enrollment;
     }
 }

@@ -234,6 +234,13 @@ public class QuizAttemptService {
             answerEntity.setAttempt(attempt);
             answerEntity.setQuestion(question);
             answerEntity.setSelectedOptionData(selectedJson);
+            if (question.getQuestionType() == QuestionType.SINGLE_CHOICE
+                    || question.getQuestionType() == QuestionType.MULTIPLE_CHOICE
+                    || question.getQuestionType() == QuestionType.TRUE_FALSE) {
+                answerEntity.setReviewSnapshotHash(
+                        com.oep.coremodel.quiz.QuizReviewFingerprint.of(question,
+                                optionsByQuestion.getOrDefault(question.getId(), List.of())));
+            }
             answerEntity.setTextAnswer(textAnswer);
             answerEntity.setCorrect(correct);
             answerEntity.setAwardedScore(awarded);
@@ -424,20 +431,37 @@ public class QuizAttemptService {
         }
         boolean showScore = Boolean.TRUE.equals(attempt.getQuiz().getShowScore());
         List<QuizQuestion> pool = quizQuestions.findByQuiz_IdOrderByPositionAsc(attempt.getQuiz().getId());
-        BigDecimal maxScore = pool.stream().map(QuizQuestion::getPoints)
+        Map<UUID, BigDecimal> points = pool.stream().collect(Collectors.toMap(
+                qq -> qq.getQuestion().getId(), QuizQuestion::getPoints));
+        List<QuizAnswer> submittedAnswers = quizAnswers.findByAttempt_Id(attemptId);
+        BigDecimal maxScore = submittedAnswers.stream()
+                .map(a -> points.getOrDefault(a.getQuestion().getId(), BigDecimal.ZERO))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal score = quizResults.findByAttempt_Id(attemptId)
                 .map(QuizResult::getFinalScore).orElse(BigDecimal.ZERO);
         boolean showFeedback = canReleaseCorrectAnswers(attempt.getQuiz(), score, maxScore,
                 attempt.getAttemptNumber(), Instant.now());
-        var essays = quizAnswers.findByAttempt_Id(attemptId).stream()
+        var essays = submittedAnswers.stream()
                 .filter(a -> a.getQuestion().getQuestionType() == QuestionType.ESSAY)
                 .map(a -> new com.oep.assessment.dto.AttemptReviewResponse.EssayReview(a.getQuestion().getQuestionText(), a.getTextAnswer(),
                         pool.stream().filter(qq -> qq.getQuestion().getId().equals(a.getQuestion().getId())).map(QuizQuestion::getPoints).findFirst().orElse(BigDecimal.ONE),
                         showScore ? a.getAwardedScore() : null, showFeedback ? a.getFeedback() : null,
                         a.getAwardedScore() != null))
                 .toList();
-        return new com.oep.assessment.dto.AttemptReviewResponse(attemptId, attempt.getAttemptNumber(), essays);
+        var mistakes = showFeedback && attempt.getStatus() != QuizAttemptStatus.IN_PROGRESS
+                ? submittedAnswers.stream()
+                    .filter(a -> Boolean.FALSE.equals(a.getCorrect()))
+                    .filter(a -> a.getQuestion().getQuestionType() == QuestionType.SINGLE_CHOICE
+                            || a.getQuestion().getQuestionType() == QuestionType.MULTIPLE_CHOICE
+                            || a.getQuestion().getQuestionType() == QuestionType.TRUE_FALSE)
+                    .filter(a -> a.getSelectedOptionData() != null && !a.getSelectedOptionData().equals("[]"))
+                    .filter(a -> a.getReviewSnapshotHash() != null)
+                    .map(a -> new com.oep.assessment.dto.AttemptReviewResponse.MistakeReview(
+                            a.getQuestion().getId(), a.getQuestion().getQuestionText()))
+                    .toList()
+                : List.<com.oep.assessment.dto.AttemptReviewResponse.MistakeReview>of();
+        return new com.oep.assessment.dto.AttemptReviewResponse(
+                attemptId, attempt.getAttemptNumber(), essays, mistakes);
     }
 
     private StudentQuizResponse toResponse(Quiz quiz, Enrollment enrollment) {
@@ -471,21 +495,8 @@ public class QuizAttemptService {
 
     static boolean canReleaseCorrectAnswers(Quiz quiz, BigDecimal score,
                                             BigDecimal maxScore, int attemptNumber, Instant now) {
-        if (!Boolean.TRUE.equals(quiz.getShowCorrectAnswers())) return false;
-        QuizType type = quiz.getQuizType();
-        if (type == QuizType.MASS_EXAM) {
-            return quiz.getDeadline() != null && !now.isBefore(quiz.getDeadline());
-        }
-        boolean passed = maxScore.signum() > 0
-                && score.multiply(BigDecimal.valueOf(100))
-                    .compareTo(maxScore.multiply(BigDecimal.valueOf(70))) >= 0;
-        if (type == QuizType.POST_TEST) {
-            return passed || attemptNumber >= effectiveMaxAttempts(quiz);
-        }
-        if (type == QuizType.MINI_QUIZ) {
-            return passed;
-        }
-        return true;
+        return com.oep.coremodel.quiz.QuizAnswerReleasePolicy.canRelease(
+                quiz, score, maxScore, attemptNumber, now);
     }
 
     private BigDecimal computeBestScore(Quiz quiz, List<QuizAttempt> myAttempts) {

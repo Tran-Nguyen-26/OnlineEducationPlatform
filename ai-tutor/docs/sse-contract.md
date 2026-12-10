@@ -25,8 +25,10 @@ Pre-stream validation failures use the same HTTP status and public error envelop
 as the JSON route; no SSE frame is sent. Once `start` has been sent, the HTTP
 status stays 200, so all later failures use `error`. No event may include raw
 storage keys, provider bodies, credentials or unvalidated citation metadata.
-For `ABSTAINED`, `final` has an empty citation list; any provisional text is
+For `ABSTAINED` and `CLARIFYING`, `final` has an empty citation list; any provisional text is
 discarded. A normal replay emits `start` then the saved `final` and no `delta`.
+`CLARIFYING` contains one question for the Student; the internal `CLARIFY:` control
+prefix is never sent in a `delta` or saved in the final message.
 The server rechecks course, lesson, source and citation eligibility before replay.
 
 Generation/provider retries are permitted only before the first SSE event.

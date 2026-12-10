@@ -12,18 +12,20 @@ import { NotesPanel } from './NotesPanel'
 import { useVideoProgress } from './useVideoProgress'
 import { QuizRow } from '../course-viewer/QuizzesTab'
 import { AssignmentRow } from '../course-viewer/AssignmentsTab'
+import type { Citation } from '../course-viewer/AiTutorPanel'
 
 export function readingMinutes(lesson: FlatLesson) {
   const words = lesson.contents.filter((c) => c.contentType === 'TEXT').reduce((n, c) => n + (c.textContent?.split(/\s+/).length ?? 0), 0)
   return Math.max(1, Math.round(words / 200))
 }
 
-export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly, seekSeconds }: {
+export function LessonView({ courseId, lesson, prev, next, onGo, onOpenCitation, quizzes, assignments, readOnly, seekSeconds }: {
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
   next: FlatLesson | null
   onGo: (lessonId: string) => void
+  onOpenCitation: (citation: Citation) => void
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
@@ -42,15 +44,16 @@ export function LessonView({ courseId, lesson, prev, next, onGo, quizzes, assign
       </article>
     )
   }
-  return <LessonBody courseId={courseId} lesson={lesson} prev={prev} next={next} onGo={onGo} quizzes={quizzes} assignments={assignments} readOnly={readOnly} seekSeconds={seekSeconds} />
+  return <LessonBody courseId={courseId} lesson={lesson} prev={prev} next={next} onGo={onGo} onOpenCitation={onOpenCitation} quizzes={quizzes} assignments={assignments} readOnly={readOnly} seekSeconds={seekSeconds} />
 }
 
-function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, readOnly, seekSeconds }: {
+function LessonBody({ courseId, lesson, prev, next, onGo, onOpenCitation, quizzes, assignments, readOnly, seekSeconds }: {
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
   next: FlatLesson | null
   onGo: (lessonId: string) => void
+  onOpenCitation: (citation: Citation) => void
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
@@ -126,7 +129,7 @@ function LessonBody({ courseId, lesson, prev, next, onGo, quizzes, assignments, 
         <section className="mt-12">
           <h2 className="mb-3 text-xl font-semibold text-slate-900">Kiểm tra kiến thức</h2>
           <div className="space-y-3">
-            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} />)}
+            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} onOpenCitation={onOpenCitation} />)}
             {lessonAssignments.map((a) => <AssignmentRow key={a.id} courseId={courseId} assignment={a as never} />)}
           </div>
         </section>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, FileText, Link2 } from 'lucide-react'
 import { apiClient } from '../../../lib/apiClient'
+import { browserStorageUrl } from '../../../lib/storageUrl'
 import { Markdown } from '../../../lib/markdown'
 import type { OutlineContent, ViewUrlResponse } from '../../../types/api'
 import { YouTubePlayer } from './YouTubePlayer'
@@ -74,6 +75,7 @@ export function LessonContent({ content, idPrefix, onVideoPercent, seekSeconds =
   const url = view.data?.viewUrl
   const hlsPath = view.data?.hlsUrl ?? null
   const isPdf = content.contentType === 'PDF' || content.mimeType === 'application/pdf'
+  const pdfUrl = url && isPdf ? browserStorageUrl(url) : url
 
   return (
     <section className="my-6">
@@ -100,7 +102,7 @@ export function LessonContent({ content, idPrefix, onVideoPercent, seekSeconds =
           {subtitleUrl && <track kind="subtitles" src={subtitleUrl} srcLang="vi" label="Tiếng Việt" />}
         </video>
       )}
-      {url && isPdf && <iframe src={url} title={content.title ?? 'PDF'} className="h-[70vh] w-full rounded-2xl border border-indigo-100 bg-white" />}
+      {pdfUrl && isPdf && <iframe src={pdfUrl} title={content.title ?? 'PDF'} className="h-[70vh] w-full rounded-2xl border border-indigo-100 bg-white" />}
       {url && !isVideo && !isPdf && (
         <a href={url} target="_blank" rel="noreferrer noopener" className="flex min-h-14 items-center gap-3 rounded-2xl border border-indigo-100 bg-[#faf9ff] p-4 transition hover:border-indigo-300">
           <FileText size={18} className="text-slate-400" />
@@ -109,7 +111,7 @@ export function LessonContent({ content, idPrefix, onVideoPercent, seekSeconds =
         </a>
       )}
       {url && isPdf && (
-        <a href={url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline">
+        <a href={pdfUrl} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline">
           <ExternalLink size={12} /> Mở trong tab mới{content.fileName ? ` (${content.fileName})` : ''}
         </a>
       )}

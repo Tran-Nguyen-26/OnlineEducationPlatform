@@ -1,0 +1,21 @@
+version: 1
+retrieval:
+  eligible_behavior: [answer_with_citations, socratic_hint]
+  primary:
+    hit_at_k: any_gold_evidence_rank_at_most_k
+    mrr_at_k: reciprocal_first_gold_rank_or_zero
+    evidence_recall_at_k: mean_fraction_of_gold_spans_in_top_k
+    complete_evidence_at_k: share_with_every_gold_span_in_top_k
+  gold_alignment:
+    pdf: exact_document_and_page
+    other: same_document_and_at_least_20_percent_shared_five_word_grams
+  gate: best_cosine_score_at_least_threshold
+generation:
+  status_match: expected_answered_abstained_or_clarifying_with_valid_citation_markers
+  provider_usage: reported_input_and_output_tokens
+  diagnostic_groundedness: model_judge_against_supplied_excerpts
+  warning: model_judge_requires_human_calibration
+security_and_operations:
+  public_authorization: not_measured_by_offline_runner
+  pgvector_latency: not_measured_by_offline_runner
+  sse_time_to_first_token: not_measured_by_offline_runner

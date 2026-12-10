@@ -46,6 +46,13 @@ public class AiTutorAssertionIssuer {
         return issueStudentAt(userId, courseId, requestId, AiTutorLessonScope.sha256(lessonIds), Instant.now());
     }
 
+    /** Restricted to cached mistake reviews; it cannot authorize chat or new generation. */
+    public String issueMistakeCacheOnly(UUID userId, UUID courseId, UUID requestId,
+                                       List<UUID> lessonIds) {
+        return issueStudentAt(userId, courseId, requestId, AiTutorLessonScope.sha256(lessonIds),
+                "ai:mistake:cache", Instant.now());
+    }
+
     /** For the private indexing API only; no end-user identity or course access is implied. */
     public String issueIndexer(UUID requestId) {
         return issueIndexerAt(requestId, Instant.now());
@@ -76,13 +83,18 @@ public class AiTutorAssertionIssuer {
 
     private String issueStudentAt(UUID userId, UUID courseId, UUID requestId, String lessonScopeSha256,
                                   Instant now) {
+        return issueStudentAt(userId, courseId, requestId, lessonScopeSha256, "ai:student", now);
+    }
+
+    private String issueStudentAt(UUID userId, UUID courseId, UUID requestId, String lessonScopeSha256,
+                                  String scope, Instant now) {
         JWTClaimsSet.Builder claimsBuilder = new JWTClaimsSet.Builder()
                 .issuer("oep-core-lms")
                 .audience("m7-ai-tutor")
                 .subject(userId.toString())
                 .claim("course_id", courseId.toString())
                 .claim("request_id", requestId.toString())
-                .claim("scope", "ai:student")
+                .claim("scope", scope)
                 .jwtID(UUID.randomUUID().toString())
                 .issueTime(Date.from(now))
                 .notBeforeTime(Date.from(now))

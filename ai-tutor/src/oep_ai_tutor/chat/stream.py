@@ -21,16 +21,22 @@ from oep_ai_tutor.chat.requests import (
 )
 from oep_ai_tutor.chat.db import connect_chat, release_chat_deadline
 from oep_ai_tutor.chat.routes import (
-    ABSTENTION, CHAT_DEADLINE_SECONDS, INSTRUCTIONS, MIN_COSINE_SIMILARITY,
-    SendTurn, _check_saved_citations, _check_sources, _cited_chunks, _history,
-    _retrieval_only,
-    _looks_like_refusal, _normalize_citation_markers, _prompt,
+    ABSTENTION, CHAT_DEADLINE_SECONDS, GENERIC_PRACTICE, INSTRUCTIONS, LESSON_NUMBER,
+    MIN_COSINE_SIMILARITY,
+    SendTurn, _check_saved_citations, _check_sources, _cited_chunks, _continue_history,
+    _history,
+    _clarification_question, _clarify_without_evidence,
+    _course_practice_evidence, _instructions, _looks_like_refusal,
+    _normalize_citation_markers, _practice_mode, _practice_questions,
+    _practice_range, _previous_practice_evidence, _previous_practice_lesson, _prompt,
+    _repair_practice_duplicates, _search_query, _validated_practice_answer,
 )
 from oep_ai_tutor.chat.conversations import own_conversation
 from oep_ai_tutor.search.embeddings import EmbeddingProviderError, embedding_provider_from_env
 from oep_ai_tutor.errors import AiTutorError
 from oep_ai_tutor.generation.provider import (
     GenerationMessage, GenerationProviderError, generation_provider_from_env,
+    generation_fallback_from_env,
 )
 from oep_ai_tutor.generation.circuit import GENERATION_CIRCUIT
 from oep_ai_tutor.generation.http import DeadlineClient
@@ -119,19 +125,51 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                 released = False
                 try:
                     yield _frame("start", {"request_id": str(identity.request_id)})
-                    history = _history(connection, conversation_id)
-                    previous = next((item.content for item in reversed(history)
-                                     if item.role == "user"), "")
-                    query = (previous + "\n" + question).strip() if history else question
+                    history = _continue_history(
+                        connection, conversation_id, question,
+                        _history(connection, conversation_id))
+                    practice_mode = _practice_mode(question, history)
+                    query = _search_query(question, history, practice_mode)
+                    lesson_match = LESSON_NUMBER.search(question) if practice_mode == "generate" else None
+                    continuation_lesson = (_previous_practice_lesson(
+                        connection, conversation_id, lesson_ids)
+                        if practice_mode == "continue" else None)
+                    previous_questions = (_practice_questions(connection, conversation_id)
+                                          if practice_mode == "continue" else [])
                     client.remaining()
-                    evidence = retrieve(
-                        connection, store=store, embedding=embedding,
-                        course_id=identity.course_id, lesson_ids=lesson_ids,
-                        space_key=space_key, query=query)
+                    evidence = (_course_practice_evidence(
+                        connection, course_id=identity.course_id,
+                        lesson_ids=lesson_ids, space_key=space_key,
+                        dimension=embedding.dimension,
+                        lesson_number=int(lesson_match.group(1)) if lesson_match else None,
+                        limit=20)
+                        if practice_mode == "generate" and (GENERIC_PRACTICE.search(question) or lesson_match) else
+                        _course_practice_evidence(
+                        connection, course_id=identity.course_id,
+                        lesson_ids=lesson_ids, space_key=space_key,
+                        dimension=embedding.dimension,
+                        preferred_lesson_id=continuation_lesson,
+                        offset=((_practice_range(question, history, practice_mode)[0] - 1) // 10) * 20,
+                        limit=20)
+                        if practice_mode == "continue" and continuation_lesson else
+                        _previous_practice_evidence(
+                        connection, conversation_id, course_id=identity.course_id,
+                        lesson_ids=lesson_ids, space_key=space_key,
+                        dimension=embedding.dimension) if practice_mode in ("feedback", "continue") else
+                        retrieve(connection, store=store, embedding=embedding,
+                                 course_id=identity.course_id, lesson_ids=lesson_ids,
+                                 space_key=space_key, query=query))
                     if not evidence or max(item.score for item in evidence) < MIN_COSINE_SIMILARITY:
+                        clarification, check = ((_clarify_without_evidence(client, question, history)
+                                                 if lesson_ids else (None, None)))
                         client.remaining()
-                        final = finish_chat_request(connection, identity, conversation_id,
-                                                    claim, question, ABSTENTION)
+                        final = finish_chat_request(
+                            connection, identity, conversation_id, claim, question,
+                            clarification or ABSTENTION,
+                            answer_status="CLARIFYING" if clarification else "ABSTAINED",
+                            input_tokens=check.input_tokens if check else None,
+                            output_tokens=check.output_tokens if check else None,
+                            generation_model=check.model if check else None)
                         completed = True
                         yield _frame("final", final)
                         return
@@ -139,41 +177,97 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                     secret = os.environ.get("AI_TUTOR_SERVICE_JWT_SECRET", "")
                     _check_sources(evidence, base_url=base_url, secret=secret, client=client)
                     provider = generation_provider_from_env(client)
+                    fallback = generation_fallback_from_env(client)
+                    if practice_mode in ("generate", "continue") and _practice_range(
+                            question, history, practice_mode)[1] > 1:
+                        provider.max_output_tokens = max(
+                            provider.max_output_tokens, 2048)
+                        if fallback is not None:
+                            fallback.max_output_tokens = provider.max_output_tokens
                     if hasattr(provider, "session_hash"):
                         provider.session_hash = ephemeral_session_hash(
                             identity.user_id, conversation_id, secret)
+                    if fallback is not None and hasattr(fallback, "session_hash"):
+                        fallback.session_hash = getattr(provider, "session_hash", None)
                     pieces: list[str] = []
+                    pending = ""
+                    clarification_stream: bool | None = None
+
+                    def visible_delta(piece: str) -> bytes | None:
+                        nonlocal pending, clarification_stream
+                        if clarification_stream is True:
+                            return None
+                        if clarification_stream is False:
+                            return _frame("delta", {"text": piece}) if piece else None
+                        pending += piece
+                        if "CLARIFY:".startswith(pending):
+                            return None
+                        if pending.startswith("CLARIFY:"):
+                            clarification_stream = True
+                            return None
+                        clarification_stream = False
+                        visible = pending
+                        pending = ""
+                        return _frame("delta", {"text": visible})
+
                     try:
-                        with GENERATION_CIRCUIT.guard(provider):
-                            with client.budget(20.0):
-                                for piece in provider.stream(INSTRUCTIONS, history + [
-                                    GenerationMessage("user", _prompt(question, evidence))]):
+                        with client.budget(20.0):
+                            prompt_messages = history + [GenerationMessage(
+                                "user", _prompt(question, evidence, previous_questions))]
+                            try:
+                                with client.budget(8.0):
+                                    with GENERATION_CIRCUIT.guard(provider):
+                                        for piece in provider.stream(_instructions(
+                                                practice_mode, question, history,
+                                                previous_questions), prompt_messages):
+                                            client.remaining()
+                                            pieces.append(piece)
+                                            frame = visible_delta(piece)
+                                            if frame is not None:
+                                                yield frame
+                                        client.remaining()
+                            except (GenerationProviderError, httpx.TimeoutException):
+                                if pieces or fallback is None:
+                                    raise
+                                provider = fallback
+                                with GENERATION_CIRCUIT.guard(provider):
+                                    for piece in provider.stream(_instructions(
+                                            practice_mode, question, history,
+                                            previous_questions), prompt_messages):
+                                        client.remaining()
+                                        pieces.append(piece)
+                                        frame = visible_delta(piece)
+                                        if frame is not None:
+                                            yield frame
                                     client.remaining()
-                                    pieces.append(piece)
-                                    yield _frame("delta", {"text": piece})
-                                client.remaining()
-                    except (GenerationProviderError, httpx.TimeoutException) as exc:
-                        if pieces or (isinstance(exc, GenerationProviderError) and exc.category not in
-                                      ("rate_limited", "upstream_error", "timeout", "network", "circuit_open")):
-                            raise
-                        answer, chunks = _retrieval_only(evidence)
-                        client.remaining()
-                        final = finish_chat_request(
-                            connection, identity, conversation_id, claim, question,
-                            answer, answer_status="RETRIEVED", cited_chunk_ids=chunks,
-                            readable_lesson_ids=lesson_ids, space_key=space_key,
-                            dimension=embedding.dimension)
-                        completed = True
-                        yield _frame("final", final)
-                        return
-                    answer = _normalize_citation_markers("".join(pieces))
+                    except (GenerationProviderError, httpx.TimeoutException):
+                        raise
+                    answer = _repair_practice_duplicates(
+                        provider, _normalize_citation_markers("".join(pieces)),
+                        question=question, history=history, mode=practice_mode,
+                        evidence=evidence, previous_questions=previous_questions,
+                        client=client)
+                    answer = _validated_practice_answer(
+                        answer, question, history, practice_mode, previous_questions)
                     usage = getattr(provider, "stream_usage", None)
                     generation_fields = {
                         "input_tokens": usage[0] if usage else None,
                         "output_tokens": usage[1] if usage else None,
                         "generation_model": getattr(provider, "model", None),
                     }
-                    if _looks_like_refusal(answer):
+                    clarification = _clarification_question(answer)
+                    if clarification is not None:
+                        client.remaining()
+                        final = finish_chat_request(connection, identity, conversation_id,
+                                                    claim, question, clarification,
+                                                    answer_status="CLARIFYING",
+                                                    **generation_fields)
+                    elif answer.startswith("CLARIFY:"):
+                        client.remaining()
+                        final = finish_chat_request(connection, identity, conversation_id,
+                                                    claim, question, ABSTENTION,
+                                                    **generation_fields)
+                    elif _looks_like_refusal(answer):
                         client.remaining()
                         final = finish_chat_request(connection, identity, conversation_id,
                                                     claim, question, ABSTENTION,

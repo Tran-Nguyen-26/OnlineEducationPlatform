@@ -15,6 +15,8 @@ from fastapi.responses import Response
 from oep_ai_tutor.chat.conversations import router as conversations_router
 from oep_ai_tutor.chat.routes import router as chat_router
 from oep_ai_tutor.chat.stream import router as chat_stream_router
+from oep_ai_tutor.chat.mistakes import router as mistakes_router
+from oep_ai_tutor.evaluation.trace_routes import router as evaluation_trace_router
 from oep_ai_tutor.errors import AiTutorError, handle_ai_tutor_error
 from oep_ai_tutor.indexing.routes import router as index_router
 from oep_ai_tutor.metrics import render as render_metrics
@@ -34,9 +36,11 @@ def create_app() -> FastAPI:
     app.include_router(conversations_router)
     app.include_router(chat_router)
     app.include_router(chat_stream_router)
+    app.include_router(mistakes_router)
     app.include_router(status_router)
     app.include_router(index_router)
     app.include_router(quota_router)
+    app.include_router(evaluation_trace_router)
 
     metrics_lock = threading.Lock()
     request_counts: dict[int, int] = {}

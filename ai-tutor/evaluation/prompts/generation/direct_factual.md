@@ -1,0 +1,2 @@
+Ask a natural question for an explicit definition, stated property, formula or fact in one supplied span. Prefer one precise learning objective. Answer directly, with no unsupported elaboration. Do not merely ask for a section title or quote identification. Use evidence that independently supports every required point.
+State any prerequisite needed for the fact to be true, such as sorted input or graph direction. A one-step recall question is easy or medium; do not disguise it as hard with long wording or a rare term.

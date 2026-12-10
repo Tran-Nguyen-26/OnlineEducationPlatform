@@ -793,6 +793,7 @@ export interface WaiverItem { type: 'QUIZ' | 'ASSIGNMENT'; id: string; title: st
 export interface AttemptReviewResponse {
   attemptId: string; attemptNumber: number
   essays: { questionText: string; textAnswer: string | null; maxPoints: number; awardedScore: number | null; feedback: string | null; graded: boolean }[]
+  mistakes: { questionId: string; questionText: string }[]
 }
 export interface ContentHistoryEntry { action: 'CREATED' | 'UPDATED' | 'FILE_REPLACED'; version: number; changedAt: string; changedBy: string | null }
 export type NotificationPrefs = Record<'COURSE_UPDATES' | 'GRADING' | 'REMINDERS' | 'MESSAGES', boolean>

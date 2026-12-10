@@ -5,8 +5,16 @@ import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import type { AttemptResultResponse, StartAttemptResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
+import type { Citation } from './AiTutorPanel'
 
 type Answers = Record<string, { selectedOptionIds?: string[]; textAnswer?: string }>
+type MistakeReview = {
+  available: boolean
+  explanation: string
+  open_question: string | null
+  citations: Citation[]
+  cache_hit: boolean
+}
 
 const draftKey = (attemptId: string) => `oep-quiz-draft:${attemptId}`
 
@@ -26,10 +34,11 @@ function clearDraft(attemptId: string) {
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-export function QuizTakingModal({ quizId, courseId, start, onClose }: {
+export function QuizTakingModal({ quizId, courseId, start, onOpenCitation, onClose }: {
   quizId: string
   courseId: string
   start: StartAttemptResponse
+  onOpenCitation: (citation: Citation) => void
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -37,6 +46,9 @@ export function QuizTakingModal({ quizId, courseId, start, onClose }: {
   const [answers, setAnswers] = useState<Answers>(draft?.answers ?? {})
   const [result, setResult] = useState<AttemptResultResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reviews, setReviews] = useState<Record<string, MistakeReview>>({})
+  const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({})
+  const [reviewLoading, setReviewLoading] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [current, setCurrent] = useState(Math.min(draft?.current ?? 0, Math.max(0, start.questions.length - 1)))
 
@@ -107,6 +119,22 @@ export function QuizTakingModal({ quizId, courseId, start, onClose }: {
     })
   }
 
+  async function loadMistakeReview(questionId: string) {
+    if (reviewLoading) return
+    setReviewLoading(questionId)
+    setReviewErrors((previous) => ({ ...previous, [questionId]: '' }))
+    try {
+      const response = await apiClient.post<MistakeReview>(
+        `/api/courses/${courseId}/ai/attempts/${start.attemptId}/questions/${questionId}/review`,
+      )
+      setReviews((previous) => ({ ...previous, [questionId]: response.data }))
+    } catch (cause) {
+      setReviewErrors((previous) => ({ ...previous, [questionId]: getApiErrorMessage(cause) }))
+    } finally {
+      setReviewLoading(null)
+    }
+  }
+
   const q = start.questions[current]
 
   return (
@@ -141,6 +169,36 @@ export function QuizTakingModal({ quizId, courseId, start, onClose }: {
                   <div>
                     <div className="text-slate-800">Câu {idx + 1}: {question?.questionText}</div>
                     <div className="text-xs text-slate-500">{qr.correct === null ? 'Chờ chấm' : qr.correct ? 'Đúng' : 'Chưa đúng'} · {qr.awardedScore ?? 0}/{question?.points} điểm</div>
+                    {qr.correct === false && (answers[qr.questionId]?.selectedOptionIds?.length ?? 0) > 0
+                      && question?.questionType !== 'ESSAY' && question?.questionType !== 'KEYWORD_FILL' && (
+                      <div className="mt-2">
+                        <button type="button" className="text-sm font-medium text-indigo-700 hover:underline"
+                          disabled={reviewLoading === qr.questionId}
+                          onClick={() => void loadMistakeReview(qr.questionId)}>
+                          {reviewLoading === qr.questionId ? 'Đang chuẩn bị gợi ý...' : 'Ôn lại câu này'}
+                        </button>
+                        {reviewErrors[qr.questionId] && <p className="mt-1 text-sm text-red-600">{reviewErrors[qr.questionId]}</p>}
+                        {reviews[qr.questionId] && (
+                          <div className="mt-2 rounded-md border border-indigo-200 bg-white p-3 text-sm text-slate-700">
+                            <p>{reviews[qr.questionId].explanation}</p>
+                            {reviews[qr.questionId].open_question && (
+                              <p className="mt-2"><strong>Câu hỏi để tự ôn:</strong> {reviews[qr.questionId].open_question}</p>
+                            )}
+                            {reviews[qr.questionId].citations.length > 0 && (
+                              <div className="mt-2 space-y-1 text-xs">
+                                {reviews[qr.questionId].citations.map((citation) => (
+                                  <button key={citation.chunk_id} type="button"
+                                    className="block text-left font-medium text-indigo-700 hover:underline"
+                                    onClick={() => onOpenCitation(citation)}>
+                                    Mở nguồn: {citation.source_title}{citation.page_number ? ` · trang ${citation.page_number}` : citation.heading ? ` · ${citation.heading}` : ''}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </li>
               )

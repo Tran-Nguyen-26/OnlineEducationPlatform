@@ -1,4 +1,4 @@
-"""Check retrieval-only fallback through the local gateway under a forced provider outage.
+"""Check Groq-to-Gemini failover or both-provider error through the local gateway.
 
 The fault is confined to the local M7 container's hosts file. A forced recreate
 in finally restores the container even if the public request fails.
@@ -15,9 +15,6 @@ import time
 from uuid import UUID, uuid4
 
 import httpx
-
-from oep_ai_tutor.chat.display import RETRIEVAL_ONLY_NOTICE
-
 
 CONTAINER = "oep-ai-tutor-api-1"
 GATEWAY = "http://127.0.0.1:8080"
@@ -45,7 +42,7 @@ def _restore(backend: Path) -> None:
 
 
 def run(*, course_id: UUID, question: str, email: str, password: str,
-        backend: Path) -> dict:
+        backend: Path, expect_gemini: bool = False) -> dict:
     if not backend.joinpath("docker-compose.yml").is_file():
         raise ValueError("Expected the local backend Compose directory")
     if not email or not password or not question:
@@ -63,8 +60,11 @@ def run(*, course_id: UUID, question: str, email: str, password: str,
         path = f"{root}/{conversation_id}/messages"
         faulted = False
         try:
+            blocked = "127.0.0.1 api.groq.com\n"
+            if not expect_gemini:
+                blocked += "127.0.0.1 generativelanguage.googleapis.com\n"
             _docker("exec", "-u", "0", CONTAINER, "python", "-c",
-                    "open('/etc/hosts', 'a').write('127.0.0.1 api.groq.com\\n')")
+                    "import sys; open('/etc/hosts', 'a').write(sys.argv[1])", blocked)
             faulted = True
             sent = client.post(path, headers={"Idempotency-Key": key},
                                json={"message": question})
@@ -77,22 +77,30 @@ def run(*, course_id: UUID, question: str, email: str, password: str,
             history = client.get(path)
             saved = next((item for item in history.json().get("items", [])
                           if item.get("id") == assistant.get("id")), {}) if history.is_success else {}
-            passed = (
-                sent.status_code == replay.status_code == 201
-                and assistant.get("answer_status") == "RETRIEVED"
-                and assistant.get("content") == RETRIEVAL_ONLY_NOTICE
-                and 1 <= len(citations) <= 3
-                and all(citation.get("excerpt") == "" for citation in citations)
-                and replay.json().get("assistant_message") == assistant
-                and saved.get("content") == RETRIEVAL_ONLY_NOTICE
-                and all(citation.get("excerpt") == ""
-                        for citation in saved.get("citations", []))
-            )
+            if expect_gemini:
+                passed = (
+                    sent.status_code == replay.status_code == 201
+                    and assistant.get("answer_status") == "ANSWERED"
+                    and bool(citations)
+                    and replay.json().get("assistant_message") == assistant
+                    and saved.get("content") == assistant.get("content")
+                )
+            else:
+                passed = (
+                    sent.status_code == replay.status_code == 503
+                    and response.get("code") in {"AI_PROVIDER_UNAVAILABLE", "SERVICE_UNAVAILABLE"}
+                    and replay.json().get("code") == response.get("code")
+                    and "citations" not in sent.text and "citations" not in replay.text
+                    and not saved
+                )
             return {"passed": passed, "send_status": sent.status_code,
+                    "send_error": response.get("code"),
                     "answer_status": assistant.get("answer_status"),
                     "citation_count": len(citations),
                     "replay_status": replay.status_code,
+                    "replay_error": replay.json().get("code"),
                     "history_status": history.status_code,
+                    "saved_answer": bool(saved),
                     "conversation_id": conversation_id}
         finally:
             if faulted:
@@ -111,11 +119,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--course-id", required=True, type=UUID)
     parser.add_argument("--question", required=True)
+    parser.add_argument("--expect-gemini", action="store_true",
+                        help="Expect a cited Gemini answer while Groq is unavailable")
     args = parser.parse_args()
     backend = Path(__file__).resolve().parents[4] / "backend"
     result = run(course_id=args.course_id, question=args.question,
                  email=os.environ["AI_TUTOR_SMOKE_EMAIL"],
-                 password=os.environ["AI_TUTOR_SMOKE_PASSWORD"], backend=backend)
+                 password=os.environ["AI_TUTOR_SMOKE_PASSWORD"], backend=backend,
+                 expect_gemini=args.expect_gemini)
     print(json.dumps(result, ensure_ascii=True))
     if not result["passed"]:
         raise SystemExit(1)

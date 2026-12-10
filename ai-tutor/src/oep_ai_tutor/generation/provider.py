@@ -49,6 +49,20 @@ class GenerationProvider(Protocol):
     def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]: ...
 
 
+class _UnavailableProvider:
+    """Keep the ordered fallback usable when the primary key is absent."""
+
+    def __init__(self, model: str):
+        self.model = model
+
+    def generate(self, instructions: str, messages: list[GenerationMessage]) -> GenerationResult:
+        raise GenerationProviderError("Generation provider is not configured", category="authentication")
+
+    def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]:
+        raise GenerationProviderError("Generation provider is not configured", category="authentication")
+        yield ""  # pragma: no cover
+
+
 def _usage(value: object) -> int | None:
     if value is None:
         return None
@@ -157,18 +171,21 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
     endpoint: str
     instruction_role: str
     session_field: str = "user"
+    completion_limit_field: str = "max_completion_tokens"
+
+    def _body(self, instructions: str, messages: list[GenerationMessage], *, stream: bool) -> dict:
+        return {"model": self.model, "stream": stream,
+                self.completion_limit_field: self.max_output_tokens,
+                **({self.session_field: self.session_hash} if self.session_hash else {}),
+                "messages": [{"role": self.instruction_role, "content": instructions}]
+                + [{"role": item.role, "content": item.content} for item in messages]}
 
     def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]:
         _validate_prompt(instructions, messages)
         self.stream_usage = None
-        body = {"model": self.model, "stream": True,
-                "max_completion_tokens": self.max_output_tokens,
-                "messages": [{"role": self.instruction_role, "content": instructions}]
-                + [{"role": item.role, "content": item.content} for item in messages]}
+        body = self._body(instructions, messages, stream=True)
         if isinstance(self, OpenAIGenerationProvider):
             body["stream_options"] = {"include_usage": True}
-        if self.session_hash:
-            body[self.session_field] = self.session_hash
         text_seen = False
         stopped = False
         done = False
@@ -194,6 +211,10 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
                 if finish != "stop":
                     raise GenerationProviderError("Generation did not produce a complete answer")
                 stopped = True
+            usage = event.get("usage")
+            if isinstance(usage, dict) and stopped:
+                self.stream_usage = (_usage(usage.get("prompt_tokens")),
+                                     _usage(usage.get("completion_tokens")))
             delta = choice.get("delta")
             content = delta.get("content") if isinstance(delta, dict) else None
             if content is not None:
@@ -209,10 +230,7 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
         _validate_prompt(instructions, messages)
         payload = self._post(
             self.endpoint,
-            {"model": self.model, "stream": False, "max_completion_tokens": self.max_output_tokens,
-             **({self.session_field: self.session_hash} if self.session_hash else {}),
-             "messages": [{"role": self.instruction_role, "content": instructions}]
-             + [{"role": message.role, "content": message.content} for message in messages]},
+            self._body(instructions, messages, stream=False),
             headers={"Authorization": f"Bearer {self.api_key}"},
         )
         choices = payload.get("choices")
@@ -234,6 +252,18 @@ class _ChatCompletionProvider(_HttpGenerationProvider):
 class GroqGenerationProvider(_ChatCompletionProvider):
     endpoint = "https://api.groq.com/openai/v1/chat/completions"
     instruction_role = "system"
+
+
+class DeepSeekGenerationProvider(_ChatCompletionProvider):
+    endpoint = "https://api.deepseek.com/chat/completions"
+    instruction_role = "system"
+    session_field = "user_id"
+    completion_limit_field = "max_tokens"
+
+    def _body(self, instructions: str, messages: list[GenerationMessage], *, stream: bool) -> dict:
+        body = super()._body(instructions, messages, stream=stream)
+        body["thinking"] = {"type": "disabled"}
+        return body
 
 
 class OpenAIGenerationProvider(_ChatCompletionProvider):
@@ -329,13 +359,93 @@ class GeminiGenerationProvider(_HttpGenerationProvider):
 
 
 def generation_provider_from_env(client: httpx.Client) -> GenerationProvider:
-    name = os.environ.get("AI_TUTOR_GENERATION_PROVIDER", "groq").lower()
-    constructors = {"groq": (GroqGenerationProvider, "GROQ_API_KEY"),
+    name = os.environ.get("AI_TUTOR_GENERATION_PROVIDER", "deepseek").lower()
+    constructors = {"deepseek": (DeepSeekGenerationProvider, "DEEPSEEK_API_KEY"),
+                    "groq": (GroqGenerationProvider, "GROQ_API_KEY"),
                     "openai": (OpenAIGenerationProvider, "OPENAI_API_KEY"),
                     "gemini": (GeminiGenerationProvider, "GEMINI_API_KEY")}
     if name not in constructors:
         raise ValueError("Unsupported generation provider")
-    model = os.environ.get("AI_TUTOR_GENERATION_MODEL", "openai/gpt-oss-120b" if name == "groq" else "")
+    defaults = {"deepseek": "deepseek-flash", "groq": "openai/gpt-oss-120b",
+                "gemini": "gemini-2.5-flash", "openai": ""}
+    model = os.environ.get("AI_TUTOR_GENERATION_MODEL", defaults[name])
     output_limit = int(os.environ.get("AI_TUTOR_MAX_OUTPUT_TOKENS", "1024"))
     constructor, key_name = constructors[name]
-    return constructor(model, os.environ.get(key_name, ""), client, output_limit)
+    key = os.environ.get(key_name, "").strip()
+    if not key and name == "deepseek":
+        return _UnavailableProvider(model)
+    return constructor(model, key, client, output_limit)
+
+
+def generation_fallback_from_env(client: httpx.Client) -> GenerationProvider | None:
+    """Ordered fallback: DeepSeek -> Groq -> Gemini, or Groq -> Gemini."""
+    name = os.environ.get("AI_TUTOR_GENERATION_PROVIDER", "deepseek").lower()
+    if name not in {"deepseek", "groq"}:
+        return None
+    output_limit = int(os.environ.get("AI_TUTOR_MAX_OUTPUT_TOKENS", "1024"))
+    providers: list[GenerationProvider] = []
+    if name == "deepseek" and (key := os.environ.get("GROQ_API_KEY", "").strip()):
+        providers.append(GroqGenerationProvider(
+            os.environ.get("AI_TUTOR_GROQ_FALLBACK_MODEL", "openai/gpt-oss-120b"),
+            key, client, output_limit))
+    if key := os.environ.get("GEMINI_API_KEY", "").strip():
+        providers.append(GeminiGenerationProvider(
+            os.environ.get("AI_TUTOR_GEMINI_FALLBACK_MODEL", "gemini-2.5-flash"),
+            key, client, output_limit))
+    if not providers:
+        return None
+    return providers[0] if len(providers) == 1 else _SequentialFallback(providers)
+
+
+class _SequentialFallback:
+    """Try later providers only before any answer text becomes visible."""
+
+    def __init__(self, providers: list[GenerationProvider]):
+        self.providers = providers
+        self.model = providers[0].model
+        self.session_hash: str | None = None
+        self.stream_usage: tuple[int | None, int | None] | None = None
+
+    def _prepare(self, provider: GenerationProvider) -> None:
+        self.model = provider.model
+        if hasattr(provider, "session_hash"):
+            provider.session_hash = self.session_hash
+
+    def generate(self, instructions: str, messages: list[GenerationMessage]) -> GenerationResult:
+        from oep_ai_tutor.generation.circuit import GENERATION_CIRCUIT
+        for index, provider in enumerate(self.providers):
+            self._prepare(provider)
+            try:
+                with self._budget(provider):
+                    with GENERATION_CIRCUIT.guard(provider):
+                        return provider.generate(instructions, messages)
+            except (GenerationProviderError, httpx.TimeoutException):
+                if index == len(self.providers) - 1:
+                    raise
+        raise AssertionError("No fallback providers")
+
+    def stream(self, instructions: str, messages: list[GenerationMessage]) -> Iterator[str]:
+        from oep_ai_tutor.generation.circuit import GENERATION_CIRCUIT
+        self.stream_usage = None
+        for index, provider in enumerate(self.providers):
+            self._prepare(provider)
+            yielded = False
+            try:
+                with self._budget(provider):
+                    with GENERATION_CIRCUIT.guard(provider):
+                        for chunk in provider.stream(instructions, messages):
+                            yielded = True
+                            yield chunk
+                        self.stream_usage = getattr(provider, "stream_usage", None)
+                        return
+            except (GenerationProviderError, httpx.TimeoutException):
+                if yielded or index == len(self.providers) - 1:
+                    raise
+        raise AssertionError("No fallback providers")
+
+    def _budget(self, provider: GenerationProvider):
+        from contextlib import nullcontext
+        client = getattr(provider, "client", None)
+        if isinstance(client, DeadlineClient) and provider is not self.providers[-1]:
+            return client.budget(max(0.1, client.remaining() / len(self.providers)))
+        return nullcontext()

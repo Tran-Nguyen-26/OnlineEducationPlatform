@@ -74,7 +74,7 @@ class AiTutorIndexOutboxTest {
     }
 
     @Test
-    void queuesDocxDocumentsAndVttFilesForIndexing() {
+    void queuesDocxDocumentsButNotVideoSubtitlesForIndexing() {
         EntityManager em = mock(EntityManager.class);
         AiTutorIndexOutbox outbox = new AiTutorIndexOutbox(new ObjectMapper());
         ReflectionTestUtils.setField(outbox, "em", em);
@@ -88,7 +88,7 @@ class AiTutorIndexOutboxTest {
         outbox.publishIfEligible(docx);
         outbox.publishIfEligible(vtt);
 
-        verify(em, times(2)).persist(any(OutboxEvent.class));
+        verify(em, times(1)).persist(any(OutboxEvent.class));
     }
 
     @Test
