@@ -5,6 +5,7 @@ import { apiClient, getApiErrorMessage } from '../lib/apiClient'
 import type { MessageResponse } from '../types/api'
 import { Button } from './ui/Button'
 import { Tooltip } from './ui/Tooltip'
+import { ImagePreview, isImageFile } from './ImagePreview'
 
 function formatTimestamp(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
@@ -120,7 +121,9 @@ export function CourseQaTab({
             <p className="whitespace-pre-wrap text-sm text-slate-700">{m.content}</p>
             {m.attachments?.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {m.attachments.map((a) => (
+                {m.attachments.map((a) => isImageFile(a.fileType, a.fileName) ? (
+                  <ImagePreview key={a.id} url={a.url} fileName={a.fileName} heightClass="max-h-56" />
+                ) : (
                   <a key={a.id} href={a.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-blue-600 hover:bg-slate-50">
                     <Paperclip size={12} /> {a.fileName}{a.fileSize ? ` (${Math.max(1, Math.round(a.fileSize / 1024))} KB)` : ''}
                   </a>

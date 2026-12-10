@@ -16,4 +16,15 @@ export const tokenStore = {
     localStorage.removeItem(ACCESS_KEY)
     localStorage.removeItem(REFRESH_KEY)
   },
+  /**
+   * Calls `listener` when ANOTHER tab signs in, signs out or switches account (the browser only fires `storage`
+   * in the other tabs, never in the one that wrote). Returns an unsubscribe function.
+   */
+  subscribe(listener: () => void): () => void {
+    function onStorage(event: StorageEvent) {
+      if (event.key === null || event.key === ACCESS_KEY || event.key === REFRESH_KEY) listener()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  },
 }
