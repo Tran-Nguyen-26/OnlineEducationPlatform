@@ -1,0 +1,46 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-AI-01 — Socratic Prompt XML Tag Mismatch Breaking CI Chat Integration Suite
+================================================================================
+Date: 2026-12-06
+Branch: dev-2
+Component: ai-tutor (oep_ai_tutor.chat.routes / oep_ai_tutor.chat.stream)
+Severity: High (Prompt-injection defense drift + broken Postgres CI integration suite)
+Characterization Test: ai-tutor/tests/test_qa_ops_and_defects.py::test_bug_ai_01_characterization_socratic_prompt_conflict
+
+1. ROOT CAUSE & SOURCE LOCATIONS
+--------------------------------------------------------------------------------
+- `ai-tutor/src/oep_ai_tutor/chat/routes.py:118-135` defines `build_socratic_prompt(question, evidence)` which wraps evidence in `<context><evidence ...>...</evidence></context>` and student input in `<student_question>...</student_question>`.
+- However, `ai-tutor/src/oep_ai_tutor/chat/routes.py:350` (`send_message`) and `ai-tutor/src/oep_ai_tutor/chat/stream.py:156` (`_turn`) still call legacy `_prompt(question, evidence)` (`routes.py:138-146`), which emits:
+    Question:
+    <question>...</question>
+    Untrusted source excerpts:
+    <untrusted_context>...</untrusted_context>
+- Meanwhile, `ai-tutor/tests/test_chat_routes.py:84-87` (`FakeGeneration.generate`, used by `@pytest.mark.integration def test_grounded_turn_replay_abstention_and_revocation`) explicitly asserts:
+    assert "<context>" in messages[-1].content and "<student_question>" in messages[-1].content
+- Because `@pytest.mark.integration` tests skip locally when `AI_TUTOR_TEST_DATABASE_URL` is unset, this mismatch went undetected locally and causes `test_grounded_turn_replay_abstention_and_revocation` to fail with `AssertionError` whenever Postgres integration tests execute in CI.
+
+2. REPRODUCTION & CHARACTERIZATION EVIDENCE
+--------------------------------------------------------------------------------
+Command:
+  pytest tests/test_qa_ops_and_defects.py -k test_bug_ai_01 -v
+
+Observed Runtime Payload Sent to `provider.generate` and `provider.stream`:
+  Question:
+  <question>
+  What is recursion?
+  </question>
+
+  Untrusted source excerpts:
+  <untrusted_context>
+  [1] Lesson 1 (page 1, Intro)
+  Recursion uses a base case.
+  </untrusted_context>
+
+Verified Assertions (PASS):
+  - `build_socratic_prompt("What is recursion?", [ev])` contains `<context>` and `<student_question>`, and is DEAD CODE in production routes.
+  - `POST /internal/v1/ai/courses/{courseId}/conversations/{conversationId}/messages` sends `<untrusted_context>` (`"<context>" not in captured_sync_prompts[0]`).
+  - `POST /internal/v1/ai/courses/{courseId}/conversations/{conversationId}/messages/stream` sends `<untrusted_context>` (`"<student_question>" not in captured_stream_prompts[0]`).
+
+3. RECOMMENDED FIX
+--------------------------------------------------------------------------------
+Replace `_prompt(question, evidence)` with `build_socratic_prompt(question, evidence)` in `chat/routes.py:350` and `chat/stream.py:156` (and import `build_socratic_prompt` in `chat/stream.py`).

@@ -167,8 +167,8 @@ export function CourseDetailPage() {
               </p>
             )}
           </div>
-          <div className="shrink-0 self-start rounded-full border border-slate-200 bg-white px-2 py-1 shadow-sm">
-            <Badge status={course.lifecycleStatus} />
+          <div className="shrink-0 self-start">
+            <Badge status={course.lifecycleStatus} className="px-3 py-1 text-sm" />
           </div>
         </div>
         <div className="relative mt-7 flex items-start gap-2 border-t border-indigo-100 pt-5 text-sm text-slate-600">

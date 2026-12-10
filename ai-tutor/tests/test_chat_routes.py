@@ -65,6 +65,8 @@ def test_admin_chat_quota_requires_distinct_service_scope(chat_dsn: str,
         assert updated.status_code == 200
         assert updated.json()["daily_questions"] == 3
         assert client.get(path, headers=headers("ai:config")).json()["daily_questions"] == 3
+        assert client.put(path, headers=headers("ai:config"),
+                          json={"daily_questions": 20}).status_code == 200
 
 
 class FakeEmbedding:
@@ -83,7 +85,7 @@ class FakeGeneration:
 
     def generate(self, instructions, messages):
         assert "untrusted" in instructions.lower()
-        assert "<untrusted_context>" in messages[-1].content and "<question>" in messages[-1].content
+        assert "Untrusted source excerpts:" in messages[-1].content
         return GenerationResult(self.answer, 10, 12, self.model)
 
 

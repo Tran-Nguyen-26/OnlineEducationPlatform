@@ -1,0 +1,47 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-FE-UNIT-01 — Cross-User TanStack Query Cache Leak on Logout & Missing Completed-Course Grades
+================================================================================
+Date: 2026-12-06
+Branch: dev-2
+Component: frontend (src/auth/AuthContext.tsx, src/main.tsx, src/pages/student/useCourseTasks.ts, src/pages/student/GradesPage.tsx)
+Severity: High (Cross-user PII leak on shared browser + missing student academic records)
+Characterization Tests:
+  - frontend/src/test/qa_auth_and_defects.test.tsx > BUG-FE-UNIT-01a
+  - frontend/src/test/qa_auth_and_defects.test.tsx > BUG-FE-UNIT-01b
+
+1. ROOT CAUSES & SOURCE LOCATIONS
+--------------------------------------------------------------------------------
+Issue 1 — Cross-User TanStack Query Cache Leak on Logout (`src/auth/AuthContext.tsx:67-77` & `src/main.tsx:11-25`):
+- `src/main.tsx:11-13` configures a module-singleton `QueryClient` with `staleTime: 15_000` wrapping `<AuthProvider>`.
+- `AuthContext.logout()` (`src/auth/AuthContext.tsx:67-77`) clears `tokenStore` and calls `setUser(null)`, but NEVER calls `queryClient.clear()` (nor `queryClient.removeQueries()`).
+- Moreover, query keys across the app (`['profile']` in `ProfilePage.tsx:84`, `['my-devices']`, `['my-privacy-requests']`, `['student', 'progress']`, `['student', 'appeals']`) are NOT keyed by `user.id`.
+- When User A (`alice@oep.vn`) views `ProfilePage`, logs out, and User B (`bob@oep.vn`) logs in within the `staleTime` window (or while offline/before refetch completes), TanStack Query serves User A's cached `ProfileResponse` (email, full name, phone, DOB, organization, bio) directly into User B's `ProfilePage` form fields!
+- Note also in `AuthContext.tsx:70-73`: if `accessToken` was already cleared or expired, `/api/auth/logout` either fails or sends an expired Bearer token while leaving the client cache populated.
+
+Issue 2 — Completed Courses Show `"Chưa có điểm nào."` on `GradesPage` (`src/pages/student/useCourseTasks.ts:25` vs `src/pages/student/GradesPage.tsx:22`):
+- `GradesPage.tsx:22` iterates over BOTH active and completed enrollments:
+    progress.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPLETED').map((course) => {
+      const rows = tasks.filter((t) => t.courseId === course.courseId && t.score != null)
+- However, `useCourseTasks.ts:25` filters strictly to `ACTIVE`:
+    const activeCourses = (progressQuery.data ?? []).filter((p) => p.status === 'ACTIVE')
+  and only runs `/api/quizzes?courseId=...` and `/api/assignments?courseId=...` queries for `activeCourses`.
+- As soon as a student finishes a course (`status === 'COMPLETED'`), `useCourseTasks` stops fetching that course's quizzes and assignments, `rows` becomes `[]`, and `GradesPage.tsx:29` renders `"Chưa có điểm nào."` under the completed course card!
+
+2. REPRODUCTION & CHARACTERIZATION EVIDENCE
+--------------------------------------------------------------------------------
+Command:
+  npm.cmd run test:coverage
+
+Verified Test Outcomes (PASS):
+  - `BUG-FE-UNIT-01a`:
+      1. `alice@oep.vn` opens `ProfilePage` -> `['profile']` cached with `phone: "0901112222"`, `bio: "Alice private PII bio"`.
+      2. `logout()` executed -> `active-auth-user` becomes `"logged-out"`, yet `sharedQueryClient.getQueryData(['profile']).email === "alice@oep.vn"`.
+      3. `bob@oep.vn` logs in -> `active-auth-user` is `"bob@oep.vn"`, while `ProfilePage` renders `<input disabled value="alice@oep.vn" />`, `0901112222`, and `Alice private PII bio`!
+  - `BUG-FE-UNIT-01b`:
+      1. `/api/enrollments/progress` returns `{ courseId: "course-completed-101", courseTitle: "Cấu trúc dữ liệu & Giải thuật", status: "COMPLETED", progressPercent: 100 }`.
+      2. `GradesPage` renders heading `"Cấu trúc dữ liệu & Giải thuật"` alongside `"Chưa có điểm nào."`, and `requestedUrls` confirms 0 requests were made for `courseId=course-completed-101`.
+
+3. RECOMMENDED FIX
+--------------------------------------------------------------------------------
+1. Inject `useQueryClient()` into `AuthProvider` (`src/auth/AuthContext.tsx`) and call `queryClient.clear()` inside `logout()`, inside `completeAuth()` (before switching sessions), and on `/api/auth/me` bootstrap failure; also scope user-specific query keys with `user?.id`.
+2. Update `useCourseTasks.ts:25` (or add an `includeCompleted = false` parameter passed as `true` by `GradesPage`) so `p.status === 'ACTIVE' || p.status === 'COMPLETED'` enrollments fetch their graded quizzes and assignments.

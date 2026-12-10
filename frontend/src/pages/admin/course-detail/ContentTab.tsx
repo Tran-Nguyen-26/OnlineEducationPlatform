@@ -6,6 +6,7 @@ import type { ContentType, ModuleResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 import { ModuleItem } from './ModuleItem'
 import { AiIndexStatusPanel } from './AiIndexStatusPanel'
 import { ImportWorkbenchModal } from './ImportWorkbenchModal'
@@ -393,9 +394,11 @@ export function ContentTab({ courseId }: { courseId: string }) {
           >
             <div className="flex items-center justify-between px-4 py-3">
               <div className="flex flex-1 items-center gap-2">
-                <span className="cursor-grab text-slate-300 hover:text-slate-500" title="Kéo để sắp xếp chương">
-                  <GripVertical size={16} />
-                </span>
+                <Tooltip content="Kéo để sắp xếp chương">
+                  <span className="cursor-grab text-slate-300 hover:text-slate-500">
+                    <GripVertical size={16} />
+                  </span>
+                </Tooltip>
                 <div className="flex-1">
                   <div className="font-medium text-slate-900">{module.title}</div>
                   {module.description && <div className="text-sm text-slate-500">{module.description}</div>}

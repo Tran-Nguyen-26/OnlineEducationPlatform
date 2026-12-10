@@ -2,12 +2,15 @@ import { Pager, usePaged } from '../../components/Pager'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { BookOpen, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
 import type { CourseResponse, LearningMode, SubjectResponse } from '../../types/api'
+import reportIcon from '../../assets/icons/report.png'
+import viewIcon from '../../assets/icons/view.png'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Modal } from '../../components/ui/Modal'
+import { Tooltip } from '../../components/ui/Tooltip'
 import { Badge } from '../../components/Badge'
 import { PhaseBadge } from '../../components/PhaseBadge'
 import { AiTutorQuotaPanel } from './AiTutorQuotaPanel'
@@ -129,7 +132,7 @@ export function CoursesPage() {
               <th className="px-4 py-3 font-medium">Sĩ số</th>
               <th className="px-4 py-3 font-medium">Học phí</th>
               <th className="px-4 py-3 font-medium">Thời gian</th>
-              <th className="px-4 py-3 text-right font-medium">Thao tác</th>
+              <th className="px-4 py-3 text-center font-medium">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -154,22 +157,26 @@ export function CoursesPage() {
                 <td className="px-4 py-3 text-slate-500">{course.capacity ?? '—'}</td>
                 <td className="px-4 py-3 text-slate-500">{course.feeAmount ? `${course.feeAmount.toLocaleString('vi-VN')} đ` : 'Miễn phí'}</td>
                 <td className="px-4 py-3 text-xs"><PhaseBadge phase={course.phase} /></td>
-                <td className="px-4 py-3 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <Link
-                      to={`/admin/courses/${course.id}?tab=content`}
-                      className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
-                    >
-                      <BookOpen size={13} />
-                      Soạn giáo trình
-                    </Link>
-                    <Link
-                      to={`/admin/courses/${course.id}`}
-                      aria-label={`Chi tiết khóa học ${course.title}`}
-                      className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
-                    >
-                      Chi tiết
-                    </Link>
+                <td className="px-4 py-3">
+                  <div className="flex items-center justify-center gap-2">
+                    <Tooltip content="Soạn giáo trình">
+                      <Link
+                        to={`/admin/courses/${course.id}?tab=content`}
+                        aria-label={`Soạn giáo trình khóa học ${course.title}`}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-indigo-700 transition hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+                      >
+                        <img src={reportIcon} alt="" aria-hidden="true" className="h-6 w-6 object-contain" />
+                      </Link>
+                    </Tooltip>
+                    <Tooltip content="Chi tiết khóa học">
+                      <Link
+                        to={`/admin/courses/${course.id}`}
+                        aria-label={`Chi tiết khóa học ${course.title}`}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+                      >
+                        <img src={viewIcon} alt="" aria-hidden="true" className="h-6 w-6 object-contain" />
+                      </Link>
+                    </Tooltip>
                   </div>
                 </td>
               </tr>

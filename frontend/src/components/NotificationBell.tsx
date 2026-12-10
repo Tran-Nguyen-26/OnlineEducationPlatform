@@ -13,6 +13,12 @@ function courseLinkFor(role: string | undefined, courseId: string): string {
   return `/student/courses/${courseId}`
 }
 
+function notificationsLinkFor(role: string | undefined): string {
+  if (role === 'ADMIN') return '/admin/notifications'
+  if (role === 'INSTRUCTOR') return '/teacher/notifications'
+  return '/student/notifications'
+}
+
 function timeAgo(iso: string): string {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
   if (seconds < 60) return 'vừa xong'
@@ -109,6 +115,17 @@ export function NotificationBell({ tone = 'light', align = 'left' }: { tone?: 'l
                   </div>
                 </button>
               ))}
+            </div>
+            <div className="border-t border-slate-100 p-2">
+              <button
+                onClick={() => {
+                  setOpen(false)
+                  navigate(notificationsLinkFor(user?.role))
+                }}
+                className="w-full rounded-lg px-3 py-2 text-center text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+              >
+                Xem tất cả
+              </button>
             </div>
           </div>
         </>

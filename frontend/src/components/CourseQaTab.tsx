@@ -4,6 +4,7 @@ import { Clock, Paperclip, Send, X } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../lib/apiClient'
 import type { MessageResponse } from '../types/api'
 import { Button } from './ui/Button'
+import { Tooltip } from './ui/Tooltip'
 
 function formatTimestamp(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
@@ -103,15 +104,16 @@ export function CourseQaTab({
                 {m.senderRole === 'INSTRUCTOR' ? 'Giáo viên' : m.senderRole === 'ADMIN' ? 'Admin' : 'Học sinh'}
               </span>
               {m.videoTimestampSeconds != null && (
-                <button
-                  type="button"
-                  onClick={() => onSeekTimestamp?.(m.videoTimestampSeconds!)}
-                  className={`inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 ${onSeekTimestamp ? 'hover:bg-indigo-200 cursor-pointer' : 'cursor-default'}`}
-                  title={`Mốc video ${formatTimestamp(m.videoTimestampSeconds)}`}
-                >
-                  <Clock size={11} />
-                  {formatTimestamp(m.videoTimestampSeconds)}
-                </button>
+                <Tooltip content={`Mốc video ${formatTimestamp(m.videoTimestampSeconds)}`}>
+                  <button
+                    type="button"
+                    onClick={() => onSeekTimestamp?.(m.videoTimestampSeconds!)}
+                    className={`inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 ${onSeekTimestamp ? 'hover:bg-indigo-200 cursor-pointer' : 'cursor-default'}`}
+                  >
+                    <Clock size={11} />
+                    {formatTimestamp(m.videoTimestampSeconds)}
+                  </button>
+                </Tooltip>
               )}
               <span className="text-slate-400">{new Date(m.createdAt).toLocaleString('vi-VN')}</span>
             </div>
@@ -158,10 +160,12 @@ export function CourseQaTab({
             </div>
           )}
           <div className="flex items-center gap-2">
-            <label className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100" title="Đính kèm file (tối đa 3 file, 10MB mỗi file)">
-              <Paperclip size={16} />
-              <input type="file" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles((fs) => [...fs, ...picked].slice(0, 3)); e.target.value = '' }} />
-            </label>
+            <Tooltip content="Đính kèm file (tối đa 3 file, 10MB mỗi file)">
+              <label className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100">
+                <Paperclip size={16} />
+                <input type="file" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles((fs) => [...fs, ...picked].slice(0, 3)); e.target.value = '' }} />
+              </label>
+            </Tooltip>
             <input
               value={content}
               onChange={(e) => setContent(e.target.value)}

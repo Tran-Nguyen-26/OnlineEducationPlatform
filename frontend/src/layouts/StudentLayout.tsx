@@ -1,11 +1,8 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { Award, Bell, BookOpen, CalendarDays, ChevronDown, ClipboardList, Compass, GraduationCap, Home, LogOut, Receipt, Star, UserRound } from 'lucide-react'
+import { Award, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap, Home, LogOut, Receipt, Star, UserRound } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { cn } from '../lib/cn'
-import { apiClient } from '../lib/apiClient'
-import type { NotificationResponse } from '../types/api'
 import { NotificationBell } from '../components/NotificationBell'
 import { Avatar } from '../components/Avatar'
 
@@ -18,10 +15,9 @@ const PRIMARY_NAV = [
 ]
 
 const ACCOUNT_LINKS = [
-  { to: '/student/explore', label: 'Khám phá khóa học', icon: Compass },
+  { to: '/student/profile', label: 'Hồ sơ cá nhân', icon: UserRound },
   { to: '/student/certificates', label: 'Chứng chỉ', icon: Award },
   { to: '/student/tuition', label: 'Học phí', icon: Receipt },
-  { to: '/student/profile', label: 'Hồ sơ cá nhân', icon: UserRound },
 ]
 
 export function StudentLayout() {
@@ -29,12 +25,6 @@ export function StudentLayout() {
   const location = useLocation()
   const [accountOpen, setAccountOpen] = useState(false)
   const isLearningSpace = /^\/student\/courses\/[^/]+/.test(location.pathname)
-  const { data: notifications } = useQuery({
-    queryKey: ['notifications'],
-    queryFn: () => apiClient.get<NotificationResponse[]>('/api/notifications').then((r) => r.data),
-    refetchInterval: 30_000,
-  })
-  const unread = notifications?.filter((n) => !n.read).length ?? 0
 
   const navIsActive = (to: string) => {
     if (to === '/student/my-courses') return location.pathname.startsWith('/student/my-courses') || location.pathname.startsWith('/student/explore') || isLearningSpace
@@ -92,7 +82,6 @@ export function StudentLayout() {
                     <div className="truncate text-xs text-slate-500">{user?.email}</div>
                   </div>
                   {ACCOUNT_LINKS.map((item) => <Link key={item.to} to={item.to} onClick={() => setAccountOpen(false)} className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"><item.icon size={16} />{item.label}</Link>)}
-                  <Link to="/student/notifications" onClick={() => setAccountOpen(false)} className="flex min-h-10 items-center justify-between rounded-lg px-3 text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"><span className="flex items-center gap-2.5"><Bell size={16} />Thông báo</span>{unread > 0 && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700">{unread}</span>}</Link>
                   <button onClick={() => { setAccountOpen(false); logout() }} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm text-rose-700 hover:bg-rose-50"><LogOut size={16} />Đăng xuất</button>
                 </div>
               </>}
