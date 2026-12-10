@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../lib/apiClient'
 import { getDeviceId } from '../lib/deviceId'
 import { tokenStore } from '../lib/tokenStore'
@@ -11,14 +12,61 @@ interface AuthContextValue {
   register: (email: string, password: string, fullName: string) => Promise<RegisterResponse>
   completeAuth: (auth: AuthResponse) => Promise<MeResponse>
   logout: () => void
+  /** True after an explicit sign-out (this tab or another one) until the next sign-in. */
+  sessionEnded: boolean
   refreshMe: () => Promise<MeResponse>
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
+/** The app always renders inside a QueryClientProvider; the guard only keeps isolated unit tests working. */
+function useOptionalQueryClient() {
+  try {
+    return useQueryClient()
+  } catch {
+    return undefined
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<MeResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [sessionEnded, setSessionEnded] = useState(false)
+  const queryClient = useOptionalQueryClient()
+  const userIdRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    userIdRef.current = user?.id ?? null
+  }, [user])
+
+  // Drop every cached response once nobody is signed in, so the next account never sees the previous one's data
+  // (notes, profile, progress...). It runs after the signed-in screens have unmounted, so no stray 401 refetches.
+  useEffect(() => {
+    if (!loading && !user) queryClient?.clear()
+  }, [loading, user, queryClient])
+
+  // Tokens live in localStorage and are shared by every tab. Follow sign-outs and account switches made elsewhere,
+  // otherwise this tab keeps showing the old account while its API calls already run as the new one.
+  useEffect(
+    () =>
+      tokenStore.subscribe(() => {
+        if (!tokenStore.getAccessToken()) {
+          setSessionEnded(true)
+          setUser(null)
+          return
+        }
+        apiClient
+          .get<MeResponse>('/api/auth/me')
+          .then(({ data }) => {
+            if (data.id === userIdRef.current) return
+            setSessionEnded(false)
+            setUser(data)
+            void queryClient?.resetQueries()
+          })
+          .catch(() => undefined)
+      }),
+    [queryClient],
+  )
 
   async function refreshMe(): Promise<MeResponse> {
     const { data } = await apiClient.get<MeResponse>('/api/auth/me')
@@ -40,7 +88,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   async function completeAuth(data: AuthResponse): Promise<MeResponse> {
+    queryClient?.clear()
     tokenStore.setTokens(data.accessToken, data.refreshToken)
+    setSessionEnded(false)
     return refreshMe()
   }
 
@@ -73,11 +123,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .catch(() => undefined)
     }
     tokenStore.clear()
+    setSessionEnded(true)
     setUser(null)
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, completeAuth, logout, refreshMe }}>
+    <AuthContext.Provider value={{ user, loading, login, register, completeAuth, logout, sessionEnded, refreshMe }}>
       {children}
     </AuthContext.Provider>
   )
