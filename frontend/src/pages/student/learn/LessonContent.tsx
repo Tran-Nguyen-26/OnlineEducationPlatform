@@ -10,6 +10,7 @@ import { YouTubePlayer } from './YouTubePlayer'
 import { HlsVideo, StreamQuotaBanners, type VideoPlayerController } from './HlsVideo'
 import { DynamicWatermark } from './DynamicWatermark'
 import { useStreamHeartbeat, type ArchivedQuotaInfo } from './useStreamHeartbeat'
+import { ImagePreview, isImageFile } from '../../../components/ImagePreview'
 
 const DOC_CONTENT_TYPES = new Set<ContentType>(['TEXT', 'PDF', 'SLIDE', 'DOCUMENT', 'FILE'])
 
@@ -229,6 +230,7 @@ export function LessonContent({
   const subtitleUrl = view.data?.subtitleUrl ?? blobSubtitleUrl
   const watermarkText = view.data?.watermarkText ?? null
   const isPdf = content.contentType === 'PDF' || content.mimeType === 'application/pdf'
+  const isImage = !isVideo && !isPdf && isImageFile(content.mimeType, content.fileName)
 
   return (
     <section className="my-6">
@@ -319,7 +321,13 @@ export function LessonContent({
         </div>
       )}
       {url && isPdf && <iframe src={url} title={content.title ?? 'PDF'} className="h-[70vh] w-full rounded-2xl border border-indigo-100 bg-white" />}
-      {url && !isVideo && !isPdf && (
+      {url && isImage && (
+        <div className="space-y-1">
+          <ImagePreview url={url} fileName={content.fileName} />
+          {content.fileName && <p className="text-xs text-slate-500">{content.fileName}</p>}
+        </div>
+      )}
+      {url && !isVideo && !isPdf && !isImage && (
         <a href={url} target="_blank" rel="noreferrer noopener" className="flex min-h-14 items-center gap-3 rounded-2xl border border-indigo-100 bg-[#faf9ff] p-4 transition hover:border-indigo-300">
           <FileText size={18} className="text-slate-400" />
           <span className="flex-1 text-sm text-slate-800">{content.fileName ?? 'Tải tài liệu'}</span>
