@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { LoginPage } from './pages/LoginPage'
@@ -26,9 +26,8 @@ import { UserDetailPage } from './pages/admin/UserDetailPage'
 import { ContentFlagsPage } from './pages/admin/ContentFlagsPage'
 import { StudentLayout } from './layouts/StudentLayout'
 import { CourseOverviewPage } from './pages/student/CourseOverviewPage'
-import { CataloguePage } from './pages/student/CataloguePage'
 import { CourseViewerPage } from './pages/student/CourseViewerPage'
-import { MyProgressPage } from './pages/student/MyProgressPage'
+import { StudentCoursesPage } from './pages/student/StudentCoursesPage'
 import { CertificatePage } from './pages/student/CertificatePage'
 import { DashboardPage as StudentDashboardPage } from './pages/student/DashboardPage'
 import { CalendarPage } from './pages/student/CalendarPage'
@@ -59,6 +58,13 @@ function HomeRoute() {
   const { user, loading } = useAuth()
   if (loading) return null
   return user ? <RoleHome /> : <LandingPage />
+}
+
+function StudentExploreRedirect() {
+  const location = useLocation()
+  const search = new URLSearchParams(location.search)
+  search.delete('tab')
+  return <Navigate to={{ pathname: '/student/my-courses', search: search.toString(), hash: location.hash }} replace />
 }
 
 function App() {
@@ -101,9 +107,9 @@ function App() {
       <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
         <Route path="/student" element={<StudentLayout />}>
           <Route index element={<StudentDashboardPage />} />
-          <Route path="my-courses" element={<MyProgressPage />} />
+          <Route path="my-courses" element={<StudentCoursesPage />} />
           <Route path="progress" element={<Navigate to="/student/my-courses" replace />} />
-          <Route path="explore" element={<CataloguePage />} />
+          <Route path="explore" element={<StudentExploreRedirect />} />
           <Route path="explore/:courseId" element={<CourseOverviewPage />} />
           <Route path="courses/:courseId" element={<CourseViewerPage />} />
           <Route path="tasks" element={<TasksPage />} />

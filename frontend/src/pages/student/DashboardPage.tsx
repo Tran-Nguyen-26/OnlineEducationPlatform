@@ -87,7 +87,7 @@ export function DashboardPage() {
             <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-700"><BookOpen size={22} /></span>
             <h2 className="text-xl font-bold text-slate-950">Sẵn sàng bắt đầu học?</h2>
             <p className="mt-1 max-w-md text-sm text-slate-600">Khám phá danh mục khóa học để tìm nội dung phù hợp với mục tiêu của bạn.</p>
-            <Link to="/student/explore" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800">Khám phá khóa học <ArrowRight size={16} /></Link>
+            <Link to="/student/my-courses" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-700 px-4 text-sm font-bold text-white hover:bg-indigo-800">Khám phá khóa học <ArrowRight size={16} /></Link>
           </div>}
         </div>
 
@@ -133,7 +133,7 @@ export function DashboardPage() {
               </div>
             </div>
           </article>)}
-        </div> : error ? <div className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center text-sm text-rose-800">Không thể tải danh sách khóa học lúc này.</div> : <div className="rounded-2xl border border-dashed border-indigo-200 bg-white/70 px-5 py-8 text-center"><p className="text-sm text-slate-600">Bạn chưa ghi danh khóa học nào.</p><Link to="/student/explore" className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-bold text-indigo-700">Khám phá khóa học <ArrowRight size={15} /></Link></div>}
+        </div> : error ? <div className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center text-sm text-rose-800">Không thể tải danh sách khóa học lúc này.</div> : <div className="rounded-2xl border border-dashed border-indigo-200 bg-white/70 px-5 py-8 text-center"><p className="text-sm text-slate-600">Bạn chưa ghi danh khóa học nào.</p><Link to="/student/my-courses" className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-bold text-indigo-700">Khám phá khóa học <ArrowRight size={15} /></Link></div>}
         <Link to="/student/my-courses" className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-indigo-700 sm:hidden">Tất cả khóa học <ArrowRight size={15} /></Link>
       </section>
 
