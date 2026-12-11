@@ -36,14 +36,19 @@ def _checked_vector(values: list[float]) -> Vector:
 
 class PgvectorStore:
     def __init__(self, dsn: str, *, search_mode: str = "exact",
-                 deadline: float | None = None):
+                 deadline: float | None = None, hnsw_ef_search: int = 100,
+                 hnsw_candidate_factor: int = 20):
         if not dsn:
             raise ValueError("PostgreSQL DSN is required")
         if search_mode not in ("exact", "hnsw"):
             raise ValueError("Unsupported pgvector search mode")
+        if not 1 <= hnsw_ef_search <= 1000 or not 1 <= hnsw_candidate_factor <= 100:
+            raise ValueError("Invalid bounded HNSW search settings")
         self.dsn = dsn
         self.search_mode = search_mode
         self.deadline = deadline
+        self.hnsw_ef_search = hnsw_ef_search
+        self.hnsw_candidate_factor = hnsw_candidate_factor
 
     def _remaining(self) -> float | None:
         if self.deadline is None:
@@ -144,8 +149,9 @@ class PgvectorStore:
         # can find more scoped candidates, while an exact fallback handles a
         # short candidate list. The mode remains opt-in until quality review.
         connection.execute("SET LOCAL hnsw.iterative_scan = 'strict_order'")
-        connection.execute("SET LOCAL hnsw.ef_search = 100")
-        candidate_limit = min(1000, max(100, limit * 20))
+        connection.execute("SELECT set_config('hnsw.ef_search', %s, true)",
+                           (str(self.hnsw_ef_search),))
+        candidate_limit = min(1000, max(100, limit * self.hnsw_candidate_factor))
         rows = connection.execute(
             "WITH nearest AS MATERIALIZED ("
             " SELECT chunk.id, chunk.source_revision_id, chunk.lesson_id, "

@@ -139,7 +139,9 @@ def run(*, dsn: str, chunks: int, warmups: int, samples: int,
 
 
 def compare_existing(*, dsn: str, warmups: int, samples: int,
-                     clients: int, queries_per_client: int) -> dict:
+                     clients: int, queries_per_client: int,
+                     hnsw_ef_search: int = 100,
+                     hnsw_candidate_factor: int = 20) -> dict:
     """Compare exact and opt-in HNSW on the preserved synthetic seed, read-only."""
     if min(warmups, samples, clients, queries_per_client) < 1:
         raise ValueError("Warmups, samples, clients and queries per client must be positive")
@@ -158,7 +160,8 @@ def compare_existing(*, dsn: str, warmups: int, samples: int,
         raise ValueError("Comparison requires the preserved 20,000-chunk seed")
     course_id, lesson_id, _ = rows[0]
     exact = PgvectorStore(dsn, search_mode="exact")
-    hnsw = PgvectorStore(dsn, search_mode="hnsw")
+    hnsw = PgvectorStore(dsn, search_mode="hnsw", hnsw_ef_search=hnsw_ef_search,
+                         hnsw_candidate_factor=hnsw_candidate_factor)
     overlap = []
     for index in range(12):
         query = [1.0, (index + 1) / 13, (12 - index) / 19] + [0.0] * 1021
@@ -180,6 +183,8 @@ def compare_existing(*, dsn: str, warmups: int, samples: int,
     return {"run_at_utc": datetime.now(timezone.utc).isoformat(),
             "database": "n1_benchmark", "store": "PgvectorStore.query",
             "search_mode": "hnsw", "synthetic_chunks": 20_000,
+            "hnsw_ef_search": hnsw_ef_search,
+            "hnsw_candidate_factor": hnsw_candidate_factor,
             "embedding_dimension": 1024, "warmups": warmups,
             "top5_overlap_with_exact": overlap,
             "sequential": _stats(sequential), "concurrent_clients": clients,
@@ -200,13 +205,17 @@ def main() -> None:
     parser.add_argument("--queries-per-client", type=int, default=2)
     parser.add_argument("--compare-existing", action="store_true",
                         help="Read-only exact/HNSW comparison on the preserved seed")
+    parser.add_argument("--hnsw-ef-search", type=int, default=100)
+    parser.add_argument("--hnsw-candidate-factor", type=int, default=20)
     args = parser.parse_args()
     dsn = os.environ.get("AI_TUTOR_TEST_DATABASE_URL", "")
     if not dsn:
         parser.error("AI_TUTOR_TEST_DATABASE_URL is required")
     report = (compare_existing(dsn=dsn, warmups=args.warmups,
                                samples=args.samples, clients=args.clients,
-                               queries_per_client=args.queries_per_client)
+                               queries_per_client=args.queries_per_client,
+                               hnsw_ef_search=args.hnsw_ef_search,
+                               hnsw_candidate_factor=args.hnsw_candidate_factor)
               if args.compare_existing else
               run(dsn=dsn, chunks=args.chunks, warmups=args.warmups,
                   samples=args.samples, clients=args.clients,

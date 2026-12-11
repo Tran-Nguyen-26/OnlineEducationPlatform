@@ -86,11 +86,13 @@ INSTRUCTIONS = (
 )
 PRACTICE_REQUEST = re.compile(
     r"(?:tạo|cho|ra|đặt|generate|give|make|ask).{0,90}"
-    r"(?:bài tập|câu hỏi|bài luyện|exercise|practice question|problem)",
+    r"(?:bài tập|câu hỏi|bài luyện|trắc nghiệm|tự luận|exercise|practice question|"
+    r"multiple.choice|essay|mcq|problem)",
     re.IGNORECASE,
 )
 GENERIC_PRACTICE = re.compile(
-    r"khóa học|khoá học|course|bài tập để luyện|nội dung bài học", re.IGNORECASE)
+    r"khóa học|khoá học|course|bài tập để luyện|nội dung bài học|ôn tập|review",
+    re.IGNORECASE)
 PRACTICE_COUNT = re.compile(r"\b(\d{1,3})\s*(?:câu|questions?|bài tập|exercises?)\b", re.IGNORECASE)
 LESSON_NUMBER = re.compile(r"(?:bài\s*học|lesson)\s*(?:số\s*)?#?\s*(\d{1,3})\b", re.IGNORECASE)
 PRACTICE_BATCH = re.compile(r"^(?:Bài tập|Practice exercise) \((\d+)-(\d+)/(\d+)\):")
@@ -115,8 +117,16 @@ NON_LESSON_QUESTION = re.compile(
 )
 PRACTICE_INSTRUCTIONS = (
     "You are a course tutor. The student requests a practice exercise in this chat. "
-    "Write exactly {count} distinct, very short, open-ended questions, numbered "
-    "{start} through {end}. Ask about concepts, mechanisms, reasons, comparisons, "
+    "Write exactly {count} distinct {format_description} questions, numbered "
+    "{start} through {end}. Immediately after the batch heading write exactly "
+    "'{format_line}'. For each numbered question, start its text with the required "
+    "type marker: '[Trắc nghiệm]' or '[Tự luận]' in Vietnamese; '[MCQ]' or '[Open]' "
+    "in English. For a mixed batch, alternate MCQ and open questions, starting "
+    "with MCQ at odd numbers. An MCQ must have exactly four short option lines "
+    "A) through D), with one and only one fully correct option supported by the "
+    "excerpts; the other three must be clearly incorrect. Never reveal or mark "
+    "the correct option. An open question has no options. Ask about concepts, "
+    "mechanisms, reasons, comparisons, "
     "steps, or applications taught by the lesson. Each question and its complete "
     "answer must be supported by the numbered source excerpts. Do not ask about "
     "the document as an object: page counts or page numbers, file names or counts, "
@@ -126,7 +136,7 @@ PRACTICE_INSTRUCTIONS = (
     "sample configuration values. Do not ask where in the document a fact "
     "appears. If there are fewer than {count} genuinely educational distinct "
     "questions, output exactly INSUFFICIENT_EVIDENCE; never fill the set with "
-    "document trivia. Keep each question under 25 words. Write in the "
+    "document trivia. Keep each question stem under 25 words. Write in the "
     "student's language. If the student's request is in Vietnamese, write the entire "
     "response in Vietnamese and start with 'Bài tập ({start}-{end}/{total}):'. "
     "For English, start with 'Practice exercise ({start}-{end}/{total}):'. "
@@ -140,7 +150,10 @@ PRACTICE_INSTRUCTIONS = (
 )
 PRACTICE_FEEDBACK_INSTRUCTIONS = (
     "You are a course tutor. The last assistant turn posed numbered practice questions. "
-    "Assess each numbered student answer provided in the latest turn. State whether "
+    "Questions may be multiple choice with options A-D or open-ended. For a multiple "
+    "choice answer, check the student's selected letter against the option supported "
+    "by the source excerpts; for an open answer, assess its meaning. Assess each "
+    "numbered student answer provided in the latest turn. State whether "
     "each is correct, partly correct, or incorrect, then explain the complete "
     "correct answer concisely in the student's language. For unanswered questions, "
     "ask the student to answer before revealing those answers. Use only the numbered "
@@ -310,12 +323,42 @@ def _practice_range(question: str, history: list[GenerationMessage],
     return 1, min(total, 10), total
 
 
+def _practice_format(question: str, history: list[GenerationMessage],
+                     mode: str | None) -> str:
+    if mode == "continue":
+        previous = next((item.content for item in reversed(history)
+                         if item.role == "assistant" and PRACTICE_BATCH.match(item.content)), "")
+        if re.search(r"(?m)^(?:Hình thức|Format): (?:trắc nghiệm|multiple choice)$",
+                     previous, re.IGNORECASE):
+            return "mcq"
+        if re.search(r"(?m)^(?:Hình thức|Format): (?:kết hợp|mixed)$",
+                     previous, re.IGNORECASE):
+            return "mixed"
+        return "open"
+    mcq = bool(re.search(r"trắc nghiệm|multiple.choice|\bmcq\b", question,
+                         re.IGNORECASE))
+    open_ended = bool(re.search(r"tự luận|câu hỏi mở|open.ended|\bessay\b", question,
+                                re.IGNORECASE))
+    if mcq and not open_ended:
+        return "mcq"
+    if open_ended and not mcq:
+        return "open"
+    return "mixed" if _practice_count(question) > 1 else "open"
+
+
 def _search_query(question: str, history: list[GenerationMessage], mode: str | None) -> str:
     if mode == "feedback":
         return history[-1].content + "\n" + question
     previous = next((message.content for message in reversed(history)
                      if message.role == "user"), "")
-    return (previous + "\n" + question).strip() if history else question
+    # A new self-contained question should not inherit an unrelated topic.
+    # Resolve an explicit reference against the last user question only.
+    refers_back = re.search(
+        r"\b(?:vừa hỏi|vừa nói|vừa nhắc|điều đó|ý đó|nội dung đó|phần đó|"
+        r"cái đó|ở trên|trước đó|what you just said|your previous answer|"
+        r"the previous answer|that idea|that concept)\b",
+        question, re.IGNORECASE)
+    return (previous + "\n" + question).strip() if previous and refers_back else question
 
 
 def _previous_practice_evidence(connection: psycopg.Connection, conversation_id: UUID,
@@ -394,6 +437,8 @@ def _repair_practice_duplicates(provider, answer: str, *, question: str,
                                 client: DeadlineClient) -> str:
     if mode not in ("generate", "continue"):
         return answer
+    if _practice_format(question, history, mode) != "open":
+        return answer
     for number in _invalid_practice_numbers(answer, previous_questions)[:10]:
         existing = re.search(rf"(?m)^{number}\.\s+.+$", answer)
         if existing is None:
@@ -403,7 +448,8 @@ def _repair_practice_duplicates(provider, answer: str, *, question: str,
         language = "Vietnamese" if answer.startswith("Bài tập") else "English"
         instructions = (
             f"Replace question {number} with ONE different short open-ended question "
-            f"in {language}. Return exactly one line starting '{number}. ' and ending "
+            f"in {language}. Return exactly one line starting '{number}. [Tự luận] ' "
+            "for Vietnamese or '[Open] ' for English, and ending "
             "with a valid [1], [2], etc. citation. Ask about a lesson concept, "
             "mechanism, reason, comparison, step, or application supported by the "
             "source excerpts. Do not ask about document pages, files, contact "
@@ -469,11 +515,18 @@ def _instructions(mode: str | None, question: str = "",
                   previous_questions: list[str] | None = None) -> str:
     if mode in ("generate", "continue"):
         start, end, total = _practice_range(question, history or [], mode)
-        instructions = PRACTICE_INSTRUCTIONS.format(
-            count=end - start + 1, start=start, end=end, total=total)
+        practice_format = _practice_format(question, history or [], mode)
         vietnamese = (mode == "continue" and any(
             item.content.startswith("Bài tập (") for item in history or []) or
             mode == "generate" and bool(re.search(r"[À-ỹ]", question)))
+        labels = ({"mcq": "trắc nghiệm", "open": "tự luận", "mixed": "kết hợp"}
+                  if vietnamese else
+                  {"mcq": "multiple choice", "open": "open", "mixed": "mixed"})
+        instructions = PRACTICE_INSTRUCTIONS.format(
+            count=end - start + 1, start=start, end=end, total=total,
+            format_description=labels[practice_format],
+            format_line=("Hình thức: " if vietnamese else "Format: ") +
+                        labels[practice_format])
         if vietnamese:
             instructions += (" MANDATORY OUTPUT LANGUAGE: VIETNAMESE ONLY. Write every "
                              "question and surrounding text in Vietnamese. Start exactly "
@@ -504,9 +557,36 @@ def _validated_practice_answer(answer: str, question: str,
         answer = expected + answer[len(prefix) + 1:]
     if not answer.startswith(expected):
         return "INSUFFICIENT_EVIDENCE"
+    practice_format = _practice_format(question, history, mode)
+    vietnamese = prefix == "Bài tập"
+    format_label = ({"mcq": "trắc nghiệm", "open": "tự luận", "mixed": "kết hợp"}
+                    if vietnamese else
+                    {"mcq": "multiple choice", "open": "open", "mixed": "mixed"})
+    format_line = ("Hình thức: " if vietnamese else "Format: ") + \
+                  format_label[practice_format]
+    if not re.search(r"(?m)^" + re.escape(format_line) + r"$", answer):
+        return "INSUFFICIENT_EVIDENCE"
     numbers = [int(value) for value in re.findall(
         r"(?m)^(\d+)\.\s+[^\n]*\[\d+\]", answer)]
     questions = re.findall(r"(?m)^\d+\.\s+(.+)$", answer)
+    blocks = re.findall(r"(?ms)^\d+\.\s+.+?(?=^\d+\.\s+|\Z)", answer)
+    if len(blocks) != end - start + 1:
+        return "INSUFFICIENT_EVIDENCE"
+    for number, block in zip(range(start, end + 1), blocks):
+        question_line = block.splitlines()[0]
+        is_mcq = (practice_format == "mcq" or
+                  practice_format == "mixed" and number % 2 == 1)
+        marker = ("[Trắc nghiệm]" if vietnamese else "[MCQ]") if is_mcq else \
+                 ("[Tự luận]" if vietnamese else "[Open]")
+        if not question_line.startswith(f"{number}. {marker} "):
+            return "INSUFFICIENT_EVIDENCE"
+        options = re.findall(r"(?m)^([A-D])\)\s+(.+)$", block)
+        if is_mcq:
+            if [letter for letter, _ in options] != list("ABCD") or \
+                    len({_question_key(text) for _, text in options}) != 4:
+                return "INSUFFICIENT_EVIDENCE"
+        elif options:
+            return "INSUFFICIENT_EVIDENCE"
     keys = [_question_key(item) for item in questions]
     previous = {_question_key(item) for item in previous_questions or []}
     return (answer if numbers == list(range(start, end + 1))
