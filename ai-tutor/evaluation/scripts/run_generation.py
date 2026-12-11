@@ -166,6 +166,9 @@ def main():
     meta_path = output.with_suffix(".meta.json")
     settings = {"split": args.split, "size": args.size, "overlap": args.overlap,
                 "top_k": args.top_k, "threshold": args.threshold,
+                "embedding_provider": type(embedding).__name__,
+                "embedding_model": embedding.model,
+                "embedding_dimension": embedding.dimension,
                 "prompt_version": args.prompt_version,
                 "excerpt_chars": args.excerpt_chars,
                 "provider": os.environ.get("AI_TUTOR_GENERATION_PROVIDER", "deepseek"),
@@ -175,7 +178,11 @@ def main():
                 "dataset_sha256": sha256(dataset_path.read_bytes()).hexdigest(),
                 "corpus_sha256": sha256(manifest_path.read_bytes()).hexdigest()}
     if meta_path.exists():
-        if json.loads(meta_path.read_text(encoding="utf-8"))["settings"] != settings:
+        recorded = json.loads(meta_path.read_text(encoding="utf-8"))["settings"]
+        # Older checkpoints predate embedding provenance. Preserve their
+        # resume behavior while recording the model for every new run.
+        if any(key not in settings or settings[key] != value
+               for key, value in recorded.items()):
             raise ValueError("Checkpoint settings differ")
     else:
         meta_path.write_text(json.dumps({"settings": settings, "created_at": datetime.now(timezone.utc).isoformat(),

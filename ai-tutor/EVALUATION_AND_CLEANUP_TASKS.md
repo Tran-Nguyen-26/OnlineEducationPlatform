@@ -5,6 +5,8 @@ Updated: 2026-12-11. Tick a task only after its evidence and checks are saved. T
 ## RAG configuration
 
 - [x] Validate the 300-case dev/test dataset and save the audit results.
+- [x] Compare Jina v5 text small, Gemini Embedding 001, BGE-M3 dense and Qwen3-Embedding-0.6B under the fixed 1,024-dimensional retrieval setup; measure evidence retrieval, latency, indexing and cost/capacity. Jina and Gemini cover all three courses; local models cover the complete DSA/ML courses on the available CPU. Save the decision and limits in [embedding model evaluation](evaluation/EMBEDDING_MODEL_EVALUATION_2026-12-11.md).
+- [x] Run paired Jina/Gemini answer generation with fixed DeepSeek Flash and a common judge on dev, then rescore the selected Jina setup on the locked test split. See [embedding model evaluation](evaluation/EMBEDDING_MODEL_EVALUATION_2026-12-11.md).
 - [x] Compare chunk length/overlap, embedding dimensions, top-k, threshold, excerpt length and prompt on dev; freeze one configuration and evaluate it on test. See [configuration evaluation](evaluation/CONFIG_OPTIMIZATION_2026-12-11.md).
 - [x] Add a per-configuration quality, latency, token and estimated USD comparison with explicit prices and assumptions. The saved aggregate is `evaluation/results/cost/config-tradeoffs-2026-12-11.json`; the table and decision are in [configuration evaluation](evaluation/CONFIG_OPTIMIZATION_2026-12-11.md).
 - [x] Run a paired DeepSeek Flash versus Groq GPT-OSS 120B generation benchmark on the same frozen questions, retrieved evidence and prompt. Per-case outputs, retries, latency, tokens and quality/cost metrics are saved locally; the decision and limits are in [provider comparison](evaluation/PROVIDER_COMPARISON_2026-12-11.md).
