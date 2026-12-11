@@ -4,7 +4,7 @@
 
 ## Vì sao cần đo trước khi chuyển
 
-Benchmark 20.000 chunk của truy vấn `exact` hiện tại có p95 748 ms tuần tự vì SQL xếp hạng toàn bộ tập đủ điều kiện. Kết quả đó chứng minh **truy vấn hiện tại chậm**, không chứng minh mọi cấu hình pgvector đều không phù hợp cho nhiều khóa. HNSW có kết quả 97,7 ms tuần tự trên dữ liệu tổng hợp nhưng còn vấn đề chất lượng khi lọc nhiều khóa và p95 đồng thời. Pinecone là một phương án cần thử trên cùng dữ liệu, cùng bộ query và cùng yêu cầu cách ly/thu hồi nguồn; nó thêm chi phí đọc/ghi/lưu trữ và mạng. Benchmark hiện tại
+Benchmark 20.000 chunk của truy vấn `exact` hiện tại có p95 748 ms tuần tự vì SQL xếp hạng toàn bộ tập đủ điều kiện. Kết quả đó chứng minh **truy vấn hiện tại chậm**, không chứng minh mọi cấu hình pgvector đều không phù hợp cho nhiều khóa. HNSW có kết quả 97,7 ms tuần tự trên dữ liệu tổng hợp nhưng còn vấn đề chất lượng khi lọc nhiều khóa và p95 đồng thời. Pinecone là một phương án cần thử trên cùng dữ liệu, cùng bộ query và cùng yêu cầu cách ly/thu hồi nguồn; nó thêm chi phí đọc/ghi/lưu trữ và mạng. Các số liệu này là checkpoint cũ; xem [kế hoạch hiện tại](../IMPLEMENTATION_PLAN.md) để biết các mục còn mở.
 
 ## Điều kiện trước khi đổi
 

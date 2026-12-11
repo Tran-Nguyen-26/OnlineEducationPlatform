@@ -1,4 +1,4 @@
-# Đề xuất ôn tập sau câu quiz sai
+# Ôn tập sau câu quiz sai
 
 **Ngày:** 06/12/2026 · **Trạng thái 07/12/2026:** luồng giải thích, câu hỏi mở, cache và quyền cache-only đã triển khai và được smoke trên local. Chưa có lời giải Admin nhập sẵn; p95 cache hit public 329,74 ms, cao hơn mục tiêu 50 ms. Xem [kế hoạch M7](../IMPLEMENTATION_PLAN.md).
 
@@ -22,8 +22,8 @@ Sau khi nộp quiz, học viên biết mình chọn sai nhưng thường chưa b
 - Hai học viên sai cùng câu/cùng lựa chọn nhận cache hit ở lần sau; đo được **0 token generation** cho hit. Sửa đáp án hoặc prompt gây miss đúng phiên bản.
 - Câu hỏi thuộc khóa X không dùng tài liệu của khóa Y; học viên không ghi danh và người xem attempt của học viên khác bị chặn.
 - Nguồn bị ẩn/xóa không còn xuất hiện trong giải thích mới, cache hoặc citation cũ.
-- Groq lỗi thì thử Gemini; cả hai lỗi chỉ báo lỗi, không trả nguồn. Retry không tạo hai bản cache khác nhau.
+- Nếu provider tạo câu trả lời lỗi, API có thể trả trạng thái chỉ truy xuất với tối đa ba liên kết nguồn hợp lệ, không hiển thị nội dung nguồn thô. Retry không tạo hai bản cache khác nhau. DeepSeek là provider mặc định hiện tại; xem [so sánh provider](../evaluation/PROVIDER_COMPARISON_2026-12-11.md).
 
-## Thứ tự làm trước deadline
+## Các mục còn mở
 
-Chốt chính sách công bố đáp án và hợp đồng API, làm một luồng xuyên assessment-service → M7 → frontend cho câu trắc nghiệm sai, rồi chạy UC-11/UC-12 trong kế hoạch test. Chỉ bật cho học viên khi đủ các điều kiện nghiệm thu trên. Bộ dataset đánh giá câu trả lời RAG đầy đủ vẫn là đợt kiểm chứng riêng sau khi người dùng chuẩn bị nhãn mới.
+Luồng Assessment → M7 → frontend đã qua smoke local cho lựa chọn sai được công bố. Cần bổ sung lời giải do Admin nhập, giảm p95 cache hit public xuống mục tiêu 50 ms và kiểm tra lại trên một bộ câu hỏi độc lập. Các điều kiện quyền và nguồn còn mở trong [kế hoạch triển khai](../IMPLEMENTATION_PLAN.md).

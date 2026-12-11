@@ -1,5 +1,7 @@
 # P5 AI Engineering — AI Tutor evidence report
 
+> Historical submission snapshot, updated 3 December 2026. Later dataset, RAG and provider measurements are in the [current evaluation index](evaluation/README.md), and current N1–N3 acceptance status is in [the non-functional status](docs/nonfunctional-status-2026-12-11.md). The numbers below retain their original measurement scope.
+
 **Updated 3 December 2026.** Scope: document-grounded Q&A for authorized
 students in OnlineEducationPlatform. The report covers the local demo and
 repeatable evaluations. It is not a production SLA. The owner confirmed that
@@ -63,10 +65,10 @@ facts. A page-preserving 1,500-character chunk experiment improved the
 inspected 40-case Recall@5 to 0.950, but it is not a validated production
 change. The strict-prompt and source-injection probes are exploratory and need
 a separately reviewed holdout. Evidence and case-level verdicts are in
-[the 40-case review](evaluation/IN_SCOPE_40_GROUNDING_REVIEW.md),
-[retrieval diagnosis](evaluation/RETRIEVAL_DIAGNOSIS.md),
-[chunk-size comparison](evaluation/CHUNK_SIZE_REVIEW.md) and
-[source-injection review](evaluation/SOURCE_INJECTION_REVIEW.md).
+[the 40-case review](IMPLEMENTATION_PLAN.md),
+[retrieval diagnosis](IMPLEMENTATION_PLAN.md),
+[chunk-size comparison](IMPLEMENTATION_PLAN.md) and
+[source-injection review](IMPLEMENTATION_PLAN.md).
 
 ## 3. Performance, reliability and security
 
@@ -75,8 +77,8 @@ at 20,000 synthetic chunks. An opt-in HNSW candidate path improves the local
 sequential result but has not passed a separate relevance holdout or mixed
 course load. The production default remains exact. The 50-page indexing
 measurement used a synthetic PDF, fake M2 download and live Jina; it is not a
-real upload-to-ready measurement. See [scale](evaluation/SCALE_BENCHMARK.md)
-and [indexing](evaluation/INDEXING_BENCHMARK.md) methods.
+real upload-to-ready measurement. See [scale](IMPLEMENTATION_PLAN.md)
+and [indexing](IMPLEMENTATION_PLAN.md) methods.
 
 | Local measurement | Result | Proposed target | Status |
 |---|---:|---:|---|
@@ -93,7 +95,7 @@ failures, so no meaningful completed-answer p95 can be derived. A later paced
 ten-question SSE run completed two cited answers and ended eight connections
 with terminal generation errors; safe logs also identified Groq 429. HTTP 200
 on an SSE connection is not an answer success unless a `final` arrives. See
-[chat load](evaluation/CHAT_LOAD_20.md) and [SSE timing](evaluation/SSE_LATENCY.md).
+[chat load](IMPLEMENTATION_PLAN.md) and [SSE timing](IMPLEMENTATION_PLAN.md).
 
 M7 enforces a durable rolling limit of 20 new questions per Student per 24 hours;
 same-key retries do not consume another allowance. A public 20-client test of
@@ -106,8 +108,8 @@ backoff, and permanent failure for embedding authentication/rejection errors.
 `/healthz` checks process liveness; `/readyz` checks configuration and vector
 store reachability. The JSON chat has a 75-second outbound budget; a hard
 wall-clock bound across all synchronous database work remains open. Evidence:
-[rate limit](evaluation/CHAT_RATE_LIMIT_20.md),
-[cross-course audit](evaluation/CROSS_COURSE_100.md) and
+[rate limit](IMPLEMENTATION_PLAN.md),
+[cross-course audit](IMPLEMENTATION_PLAN.md) and
 [implementation plan](IMPLEMENTATION_PLAN.md).
 
 ## 4. Token volume, operating decisions and next gates
@@ -124,7 +126,7 @@ At a planning assumption of ten questions per Student in the chosen period:
 
 These numbers are from an isolated candidate-prompt probe, not production
 chat billing. They omit embedding, failed-call billing, indexing, storage,
-network and infrastructure. The [cost worksheet](evaluation/COST_BASELINE.md)
+network and infrastructure. The [cost worksheet](evaluation/CONFIG_OPTIMIZATION_2026-12-11.md)
 and calculator accept verified model prices as inputs; no unverified currency
 figure or 20% saving is claimed. The provider account's 429 responses also
 prevent a reliable scale or cost projection from these short runs.

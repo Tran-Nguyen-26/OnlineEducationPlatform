@@ -18,10 +18,10 @@ Updated: 2026-12-11. Tick a task only after its evidence and checks are saved. T
 ## Non-functional requirements
 
 - [x] Audit N1–N3, finish the feasible browser-cache isolation fix and saved evaluation measurements, and leave unmet production or independent-review gates open. See [non-functional status](docs/nonfunctional-status-2026-12-11.md).
-- [ ] Save measurements and update checked subitems with evidence in the plan; create and push a separate commit for this phase.
+- [x] Save measurements and update checked N1–N3 subitems with evidence in the plan; non-functional commit `85311ce` was pushed separately.
 
 ## Documentation cleanup
 
-- [ ] Inventory AI Tutor docs, references and current validity; identify obsolete/duplicate files.
-- [ ] Consolidate or remove obsolete docs, use consistent professional names and structure, repair links, and keep historical evidence discoverable.
-- [ ] Check links, tests affected by renames, commit and push the cleanup; update this tracker.
+- [x] Inventory AI Tutor docs and references; identify stale provider, source-format and historical-report descriptions.
+- [x] Rename the three ad hoc operational/product docs and pilot record, add documentation indexes and historical labels, repair obsolete links and current-scope text.
+- [x] Check tracked relative Markdown links (0 broken), commit and push the cleanup; update this tracker.

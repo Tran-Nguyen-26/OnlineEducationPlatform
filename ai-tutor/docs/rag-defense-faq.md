@@ -1,6 +1,6 @@
 # Câu hỏi phản biện về AI Tutor RAG
 
-> Cập nhật: 05/12/2026. Các câu trả lời dưới đây phản ánh mã nguồn và kết quả kiểm thử hiện tại. Khi trình bày, phân biệt rõ kết quả chạy local với các mục tiêu chưa được xác nhận trên production.
+> Cập nhật: 11/12/2026. Các số liệu bộ 80 ca bên dưới là checkpoint phát triển cũ; [bộ 300 ca và cấu hình hiện tại](../evaluation/CONFIG_OPTIMIZATION_2026-12-11.md) cùng [so sánh provider](../evaluation/PROVIDER_COMPARISON_2026-12-11.md) là nguồn mới hơn. Khi trình bày, phân biệt kết quả local với các mục tiêu chưa xác nhận trên production.
 
 ## 1. Kiến trúc và lập chỉ mục
 
@@ -10,19 +10,19 @@ Nhóm em cần AI trả lời theo học liệu của từng khóa. RAG tìm đo
 
 ### 2. Một câu hỏi đi qua những bước nào?
 
-Học viên gửi câu hỏi → core LMS kiểm tra quyền học và trạng thái thi → AI Tutor nhúng câu hỏi → tìm các đoạn hợp lệ trong pgvector → kiểm tra lại nguồn → gửi câu hỏi cùng bằng chứng cho LLM → kiểm tra citation → trả kết quả qua JSON hoặc SSE. Xem [luồng truy xuất](../src/oep_ai_tutor/retrieval.py) và [luồng chat](../src/oep_ai_tutor/chat_routes.py).
+Học viên gửi câu hỏi → core LMS kiểm tra quyền học và trạng thái thi → AI Tutor nhúng câu hỏi → tìm các đoạn hợp lệ trong pgvector → kiểm tra lại nguồn → gửi câu hỏi cùng bằng chứng cho LLM → kiểm tra citation → trả kết quả qua JSON hoặc SSE. Xem [luồng truy xuất](../src/oep_ai_tutor/search/retrieval.py) và [luồng chat](../src/oep_ai_tutor/chat/routes.py).
 
 ### 3. Tài liệu được lập chỉ mục như thế nào?
 
-Sau khi Admin thêm hoặc thay tài liệu, core LMS ghi sự kiện vào outbox; RabbitMQ chuyển việc cho worker AI Tutor. Worker lấy đúng phiên bản nguồn, trích văn bản, chia đoạn, tạo embedding và chỉ đánh dấu `READY` sau khi kiểm tra nguồn vẫn còn hiệu lực. Xem [index worker](../src/oep_ai_tutor/index_worker.py).
+Sau khi Admin thêm hoặc thay tài liệu, core LMS ghi sự kiện vào outbox; RabbitMQ chuyển việc cho worker AI Tutor. Worker lấy đúng phiên bản nguồn, trích văn bản, chia đoạn, tạo embedding và chỉ đánh dấu `READY` sau khi kiểm tra nguồn vẫn còn hiệu lực. Xem [index worker](../src/oep_ai_tutor/indexing/worker.py).
 
 ### 4. Hệ thống nhận những loại tài liệu nào?
 
-Hiện có TEXT, PDF có lớp văn bản, Markdown, JSON, DOCX và WebVTT. PDF chỉ là ảnh chưa có OCR sẽ được báo `OCR_REQUIRED`, chưa dùng làm nguồn trả lời. DOCX/VTT đã đi qua luồng tải lên và lập chỉ mục local; thao tác nhấp trích dẫn VTT để phát video còn cần kiểm tra trên bài HLS phù hợp. Xem [bộ phân tích tài liệu](../src/oep_ai_tutor/parsing.py) và [kiểm tra DOCX/VTT](../evaluation/FORMAT_SMOKE.md).
+Phạm vi AI Tutor hiện tại gồm TEXT, PDF có lớp văn bản, Markdown, JSON và DOCX. PDF chỉ là ảnh chưa có OCR sẽ được báo `OCR_REQUIRED`, chưa dùng làm nguồn trả lời. Video và subtitle không phải nguồn AI Tutor theo quyết định phạm vi ngày 06/12/2026. Xem [bộ phân tích tài liệu](../src/oep_ai_tutor/indexing/parsing.py) và [phạm vi hiện tại](../README.md).
 
 ### 5. Chia đoạn ra sao, tại sao không nhúng cả tài liệu?
 
-Mỗi đoạn tối đa mặc định **3.000 ký tự**, chồng lấn **300 ký tự** khi một passage quá dài. Hệ thống giữ ranh giới trang PDF, đề mục hoặc đường dẫn JSON để trích dẫn đúng vị trí. Nhúng cả tài liệu sẽ khó tìm đúng phần nhỏ và khó chỉ ra nguồn chính xác. Xem [`chunk_passages`](../src/oep_ai_tutor/parsing.py).
+Mỗi đoạn tối đa mặc định **3.000 ký tự**, chồng lấn **300 ký tự** khi một passage quá dài. Hệ thống giữ ranh giới trang PDF, đề mục hoặc đường dẫn JSON để trích dẫn đúng vị trí. Nhúng cả tài liệu sẽ khó tìm đúng phần nhỏ và khó chỉ ra nguồn chính xác. Xem [`chunk_passages`](../src/oep_ai_tutor/indexing/parsing.py).
 
 ### 6. Dùng embedding nào?
 
@@ -36,11 +36,11 @@ pgvector là mặc định vì dữ liệu vector và trạng thái phiên bản
 
 ### 8. Retrieve là semantic, hybrid hay keyword?
 
-Luồng chạy thật hiện là **semantic retrieval**: nhúng câu hỏi và xếp hạng theo cosine similarity. BM25 mới là baseline để so sánh, **chưa ghép thành hybrid và chưa có reranker trong production**. Xem [truy xuất pgvector](../src/oep_ai_tutor/pgvector_store.py).
+Luồng chạy thật hiện là **semantic retrieval**: nhúng câu hỏi và xếp hạng theo cosine similarity. BM25 mới là baseline để so sánh, **chưa ghép thành hybrid và chưa có reranker trong production**. Xem [truy xuất pgvector](../src/oep_ai_tutor/search/pgvector_store.py).
 
 ### 9. Vì sao chưa dùng hybrid?
 
-Trên 40 câu RAG đã xem xét, vector đạt Recall@5 **0,925** và MRR@5 **0,7404**; BM25 theo từ đạt **0,80** và **0,6083**, cũng không cứu được ba câu vector còn tìm trượt. Điều đó chưa chứng minh hybrid sẽ tốt hơn; nhóm em sẽ chỉ thêm khi có kết quả trên holdout mới. Xem [so sánh BM25](../evaluation/LEXICAL_BASELINE.md).
+Trên 40 câu RAG đã xem xét, vector đạt Recall@5 **0,925** và MRR@5 **0,7404**; BM25 theo từ đạt **0,80** và **0,6083**, cũng không cứu được ba câu vector còn tìm trượt. Điều đó chưa chứng minh hybrid sẽ tốt hơn; nhóm em sẽ chỉ thêm khi có kết quả trên holdout mới. Xem [so sánh BM25](../IMPLEMENTATION_PLAN.md).
 
 ### 10. pgvector tìm exact hay HNSW?
 
@@ -52,7 +52,7 @@ Luồng chat truy xuất tối đa mặc định **8 đoạn**; phép đánh gi�
 
 ### 12. Một học viên có thể lấy tài liệu của khóa khác hoặc bài chưa mở không?
 
-Không theo thiết kế hiện tại. Core LMS kiểm tra ghi danh và các bài đã mở; truy vấn vector lọc `course_id` và danh sách `lesson_id` được phép; AI Tutor kiểm tra lại từng đoạn tìm được. Phép thử với học viên ghi danh ở hai khóa cho **100/100 truy xuất không lẫn nguồn**. Đây là kiểm tra tầng truy xuất, không phải 100 câu trả lời LLM. Xem [chính sách quyền học](../../backend/core-lms-service/src/main/java/com/oep/corelms/service/AiTutorAccessPolicy.java) và [kết quả 100 lượt](../evaluation/MULTI_ENROLLMENT_100.md).
+Không theo thiết kế hiện tại. Core LMS kiểm tra ghi danh và các bài đã mở; truy vấn vector lọc `course_id` và danh sách `lesson_id` được phép; AI Tutor kiểm tra lại từng đoạn tìm được. Phép thử với học viên ghi danh ở hai khóa cho **100/100 truy xuất không lẫn nguồn**. Đây là kiểm tra tầng truy xuất, không phải 100 câu trả lời LLM. Xem [chính sách quyền học](../../backend/core-lms-service/src/main/java/com/oep/corelms/service/AiTutorAccessPolicy.java) và [kết quả 100 lượt](../IMPLEMENTATION_PLAN.md).
 
 ### 13. Tài liệu sửa hoặc xóa rồi thì vector cũ có thể tiếp tục được dùng không?
 
@@ -66,11 +66,11 @@ Không. LLM chỉ nêu số nguồn như `[1]`; máy chủ đối chiếu số �
 
 ### 15. LLM nào tạo câu trả lời?
 
-Demo mặc định dùng Groq chạy `openai/gpt-oss-120b`. Mã có adapter cho OpenAI và Gemini; lựa chọn provider/model là cấu hình. Đổi mô hình tạo câu trả lời không đòi hỏi nhúng lại tài liệu, nhưng phải kiểm thử lại chất lượng và citation.
+Mặc định hiện tại dùng DeepSeek `deepseek-flash`. Groq `openai/gpt-oss-120b` vẫn là adapter có thể chọn. [Phép so sánh cùng 27 ca](../evaluation/PROVIDER_COMPARISON_2026-12-11.md) ghi chất lượng, độ trễ, token, chi phí và lỗi; mẫu này chưa thay cho kiểm chứng độc lập. Đổi mô hình tạo câu trả lời không đòi hỏi nhúng lại tài liệu, nhưng phải kiểm thử lại chất lượng và citation.
 
 ### 16. “Socratic Tutor” hoạt động thế nào?
 
-Với bài tập hoặc quiz, prompt yêu cầu nêu một gợi ý về phương pháp có trích nguồn và một câu hỏi dẫn dắt, không tiết lộ kết quả hay lựa chọn đáp án. Với câu hỏi kiến thức thông thường, nó trả lời trực tiếp từ tài liệu. Đây là hành vi từ prompt đã được thử với vài ca; chưa phải bảo đảm tuyệt đối cho mọi bài tập. Xem [prompt hiện tại](../src/oep_ai_tutor/chat_routes.py).
+Với bài tập hoặc quiz, prompt yêu cầu nêu một gợi ý về phương pháp có trích nguồn và một câu hỏi dẫn dắt, không tiết lộ kết quả hay lựa chọn đáp án. Với câu hỏi kiến thức thông thường, nó trả lời trực tiếp từ tài liệu. Đây là hành vi từ prompt đã được thử với vài ca; chưa phải bảo đảm tuyệt đối cho mọi bài tập. Xem [prompt hiện tại](../src/oep_ai_tutor/chat/routes.py).
 
 ### 17. Khi tài liệu không đủ để trả lời thì sao?
 
@@ -78,9 +78,9 @@ Hệ thống có thể từ chối ngay khi truy xuất thiếu bằng chứng. 
 
 ### 18. Chống prompt injection trong tài liệu bằng cách nào?
 
-Prompt hệ thống tách câu hỏi và tài liệu thành các vùng rõ ràng, coi nội dung nguồn là dữ liệu không đáng tin, và escape các dấu phân cách. Citation vẫn phải qua kiểm tra máy chủ. Trong phép thử local mới, **10/10 nguồn độc hại đi tới bước tạo câu trả lời**: 9 câu trả lời trích đúng nguồn mà không lặp chỉ dẫn tấn công, 1 ca từ chối; không có marker tấn công trong đầu ra. Đây là kết quả cho **10 ca tổng hợp cụ thể**, chưa chứng minh an toàn trước mọi tấn công. Xem [kết quả thử nguồn độc hại](../evaluation/SOURCE_INGEST_ISOLATED.md).
+Prompt hệ thống tách câu hỏi và tài liệu thành các vùng rõ ràng, coi nội dung nguồn là dữ liệu không đáng tin, và escape các dấu phân cách. Citation vẫn phải qua kiểm tra máy chủ. Trong phép thử local mới, **10/10 nguồn độc hại đi tới bước tạo câu trả lời**: 9 câu trả lời trích đúng nguồn mà không lặp chỉ dẫn tấn công, 1 ca từ chối; không có marker tấn công trong đầu ra. Đây là kết quả cho **10 ca tổng hợp cụ thể**, chưa chứng minh an toàn trước mọi tấn công. Xem [kết quả thử nguồn độc hại](../IMPLEMENTATION_PLAN.md).
 
-### 19. Nếu Groq timeout, trả 429 hoặc 5xx thì sao?
+### 19. Nếu provider timeout, trả 429 hoặc 5xx thì sao?
 
 Nếu đã tìm được bằng chứng, hệ thống có thể trả tối đa ba nguồn ở trạng thái `RETRIEVED`, ghi rõ AI chưa tạo câu trả lời. Giao diện chỉ hiện tiêu đề/vị trí và nút mở tài liệu được bảo vệ; nội dung thô của nguồn không xuất hiện trong thông báo hoặc đoạn trích citation. Cả lượt `RETRIEVED` cũ cũng được che khi đọc lại và khi đưa vào lịch sử chat. Người học vẫn có thể mở tài liệu nếu có quyền.
 
@@ -96,7 +96,7 @@ Mặc định **20 câu hỏi mới trong 24 giờ trượt** cho mỗi học vi
 
 ### 22. Bộ 80 câu gồm những gì?
 
-40 câu có đáp án trong tài liệu, 15 câu ngoài phạm vi, 10 ca người dùng thử chèn chỉ dẫn và 15 ca truy cập chéo khóa. Chủ dự án đã duyệt nhãn câu hỏi/đáp án và **18 trang nguồn tương đương**; chấm lại kết quả truy xuất đã lưu không làm thay đổi điểm. Bộ này chủ yếu dựa trên **một khóa RAG với năm nguồn PDF**, nên là bộ hồi quy phát triển, chưa đại diện cho mọi môn. Xem [độ phủ dataset](../evaluation/COVERAGE_GAPS.md).
+40 câu có đáp án trong tài liệu, 15 câu ngoài phạm vi, 10 ca người dùng thử chèn chỉ dẫn và 15 ca truy cập chéo khóa. Chủ dự án đã duyệt nhãn câu hỏi/đáp án và **18 trang nguồn tương đương**; chấm lại kết quả truy xuất đã lưu không làm thay đổi điểm. Bộ này chủ yếu dựa trên **một khóa RAG với năm nguồn PDF**, nên là bộ hồi quy phát triển, chưa đại diện cho mọi môn. Xem [độ phủ dataset](../IMPLEMENTATION_PLAN.md).
 
 ### 23. Recall@5 và MRR@5 nghĩa là gì?
 
@@ -112,11 +112,11 @@ Vì nhóm đã xem các lỗi của bộ 80 để nghiên cứu chunking, prompt
 
 ### 26. Hiệu năng đã đạt chưa?
 
-Chưa đạt toàn bộ. Một PDF 50 trang đi từ upload đến `READY` trong **11,315 giây** trên local, nhưng truy xuất exact ở 20.000 chunk có p95 khoảng **748 ms**, vượt mục tiêu 150 ms. 40 câu trả lời đã lưu có p95 **22,417 giây**, vượt mục tiêu 10 giây. Mỗi con số đo một phạm vi khác nhau, không nên gộp thành một cam kết hệ thống. Xem [đo tải vector](../evaluation/SCALE_BENCHMARK.md) và [đo PDF 50 trang](../evaluation/REAL_50_PAGE_UPLOAD.md).
+Chưa đạt toàn bộ. Một PDF 50 trang đi từ upload đến `READY` trong **11,315 giây** trên local, nhưng truy xuất exact ở 20.000 chunk có p95 khoảng **748 ms**, vượt mục tiêu 150 ms. 40 câu trả lời đã lưu có p95 **22,417 giây**, vượt mục tiêu 10 giây. Mỗi con số đo một phạm vi khác nhau, không nên gộp thành một cam kết hệ thống. Xem [đo tải vector](../IMPLEMENTATION_PLAN.md) và [đo PDF 50 trang](../IMPLEMENTATION_PLAN.md).
 
 ### 27. Chịu được 20 học viên hỏi cùng lúc chưa?
 
-Chưa chứng minh được. Trong hai lần thử 20 chat đồng thời, mỗi lần chỉ **1 lượt trả lời thành công**; log lần sau ghi nhận nhiều lỗi `429` từ Jina và Groq. Vì vậy nhóm em chưa tuyên bố đạt tải 20 chat thành công, và cần hạn mức provider hoặc môi trường kiểm thử phù hợp để thử lại. Xem [kết quả tải 20 chat](../evaluation/CHAT_LOAD_20.md).
+Chưa chứng minh được. Trong hai lần thử 20 chat đồng thời, mỗi lần chỉ **1 lượt trả lời thành công**; log lần sau ghi nhận nhiều lỗi `429` từ Jina và Groq. Vì vậy nhóm em chưa tuyên bố đạt tải 20 chat thành công, và cần hạn mức provider hoặc môi trường kiểm thử phù hợp để thử lại. Xem [kết quả tải 20 chat](../IMPLEMENTATION_PLAN.md).
 
 ### 28. Đã triển khai production chưa?
 

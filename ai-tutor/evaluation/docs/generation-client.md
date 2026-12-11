@@ -1,5 +1,7 @@
 # AI Tutor — Groq generation client (Milestone 4.4.2)
 
+> Historical contract for the offline dataset-authoring client. Its mock-only restriction applies to this authoring component, not to the production chat provider adapter. The approved dataset and current DeepSeek/Groq runtime comparison are in [the evaluation index](../README.md).
+
 | Property      | Value                                                       |
 | ------------- | ----------------------------------------------------------- |
 | Version       | 0.1.0                                                       |
