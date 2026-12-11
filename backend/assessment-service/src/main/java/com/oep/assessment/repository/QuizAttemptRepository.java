@@ -1,6 +1,7 @@
 package com.oep.assessment.repository;
 
 import com.oep.coremodel.entity.quiz.QuizAttempt;
+import com.oep.coremodel.enums.QuizAttemptStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -20,4 +21,9 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
     long countByQuiz_IdAndEnrollment_Id(UUID quizId, UUID enrollmentId);
     Optional<QuizAttempt> findByIdAndEnrollment_Id(UUID id, UUID enrollmentId);
     List<QuizAttempt> findByQuiz_IdOrderByStartedAtDesc(UUID quizId);
+
+    @Query("select a from QuizAttempt a join fetch a.quiz q join fetch q.course " +
+           "where a.enrollment.student.id = :studentId and a.status = :status")
+    List<QuizAttempt> findByEnrollment_Student_IdAndStatus(@Param("studentId") UUID studentId,
+                                                           @Param("status") QuizAttemptStatus status);
 }

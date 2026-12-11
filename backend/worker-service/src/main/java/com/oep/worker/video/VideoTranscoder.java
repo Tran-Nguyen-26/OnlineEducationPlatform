@@ -59,6 +59,59 @@ public class VideoTranscoder {
         run(cmd);
     }
 
+    /**
+     * Probes media duration in whole seconds using ffprobe ({@code format=duration} with {@code stream=duration}
+     * fallback). Returns {@code null} when unavailable, {@code N/A}, or non-positive.
+     */
+    public Integer probeDurationSeconds(Path source) {
+        try {
+            String formatOut = capture(List.of(
+                    "ffprobe", "-v", "error",
+                    "-show_entries", "format=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1",
+                    source.toString()));
+            Integer parsed = parseDurationSeconds(formatOut);
+            if (parsed != null) {
+                return parsed;
+            }
+            String streamOut = capture(List.of(
+                    "ffprobe", "-v", "error",
+                    "-select_streams", "v:0",
+                    "-show_entries", "stream=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1",
+                    source.toString()));
+            return parseDurationSeconds(streamOut);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (Exception e) {
+            log.warn("Failed to probe video duration for {}: {}", source, e.toString());
+            return null;
+        }
+    }
+
+    static Integer parseDurationSeconds(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        for (String line : raw.split("\\R")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || "N/A".equalsIgnoreCase(trimmed)) {
+                continue;
+            }
+            try {
+                double seconds = Double.parseDouble(trimmed);
+                if (Double.isFinite(seconds) && seconds > 0) {
+                    int rounded = (int) Math.round(seconds);
+                    return rounded > 0 ? rounded : 1;
+                }
+            } catch (NumberFormatException ignored) {
+                // ignore non-numeric line and continue
+            }
+        }
+        return null;
+    }
+
     private boolean probe(Path source, String streamType) throws IOException, InterruptedException {
         String out = capture(List.of("ffprobe", "-v", "error", "-select_streams", streamType, "-show_entries", "stream=index", "-of", "csv=p=0", source.toString()));
         return !out.isBlank();

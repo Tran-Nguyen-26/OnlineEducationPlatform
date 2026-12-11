@@ -10,7 +10,10 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /** Auto-issued the moment an Admin marks an enrollment COMPLETED (see AdminEnrollmentService); never hard-deleted. */
@@ -30,4 +33,23 @@ public class Certificate extends BaseEntity {
     @CreationTimestamp
     @Column(name = "issued_at", nullable = false, updatable = false)
     private Instant issuedAt;
+
+    @Column(name = "final_percent", nullable = true, precision = 5, scale = 2)
+    private BigDecimal finalPercent;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "open_badge_json", nullable = true, columnDefinition = "jsonb")
+    private String openBadgeJson;
+
+    @Column(name = "open_badge_jwt", nullable = true, columnDefinition = "text")
+    private String openBadgeJwt;
+
+    @Column(name = "badge_kid", nullable = true, length = 128)
+    private String badgeKid;
+
+    @Column(name = "revoked_at", nullable = true)
+    private Instant revokedAt;
+
+    @Column(name = "revocation_reason", nullable = true, length = 500)
+    private String revocationReason;
 }

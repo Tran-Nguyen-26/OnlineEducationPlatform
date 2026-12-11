@@ -1,6 +1,7 @@
 package com.oep.corelms.service;
 
 import com.oep.corelms.dto.admin.UpdateQuizRequest;
+import com.oep.corelms.repository.CourseModuleRepository;
 import com.oep.corelms.repository.CourseRepository;
 import com.oep.corelms.repository.LessonRepository;
 import com.oep.corelms.repository.QuizQuestionRepository;
@@ -26,7 +27,8 @@ class AdminQuizTypeTest {
     void officialExamTypesRejectMultipleAttempts() {
         QuizRepository quizzes = mock(QuizRepository.class);
         AdminQuizService service = new AdminQuizService(
-                mock(CourseRepository.class), mock(LessonRepository.class), quizzes,
+                mock(CourseRepository.class), mock(CourseModuleRepository.class),
+                mock(LessonRepository.class), quizzes,
                 mock(QuizQuestionRepository.class), mock(UserRepository.class));
         UUID id = UUID.randomUUID();
         Quiz quiz = new Quiz();
@@ -37,8 +39,8 @@ class AdminQuizTypeTest {
         for (QuizType type : new QuizType[] {QuizType.PRE_TEST, QuizType.MASS_EXAM}) {
             quiz.setQuizType(type);
             UpdateQuizRequest request = new UpdateQuizRequest(
-                    "Official exam", type, null, null, null, null, 2,
-                    null, null, null, null, null, null, null);
+                    "Official exam", null, null, null, null, 2,
+                    null, null, null, null, null, null, null, type, null);
             BusinessException error = assertThrows(BusinessException.class,
                     () -> service.update(id, request));
             assertEquals(ErrorCode.VALIDATION_FAILED, error.getCode());
@@ -49,7 +51,8 @@ class AdminQuizTypeTest {
     void cannotReclassifyAnExistingExamAsMiniQuiz() {
         QuizRepository quizzes = mock(QuizRepository.class);
         AdminQuizService service = new AdminQuizService(
-                mock(CourseRepository.class), mock(LessonRepository.class), quizzes,
+                mock(CourseRepository.class), mock(CourseModuleRepository.class),
+                mock(LessonRepository.class), quizzes,
                 mock(QuizQuestionRepository.class), mock(UserRepository.class));
         UUID id = UUID.randomUUID();
         Quiz quiz = new Quiz();
@@ -57,8 +60,8 @@ class AdminQuizTypeTest {
         when(quizzes.findById(id)).thenReturn(Optional.of(quiz));
 
         UpdateQuizRequest request = new UpdateQuizRequest(
-                "Exam", QuizType.MINI_QUIZ, null, null, null, null, null,
-                null, null, null, null, null, null, null);
+                "Exam", null, null, null, null, null, null,
+                null, null, null, null, null, null, QuizType.MINI_QUIZ, null);
         BusinessException error = assertThrows(BusinessException.class,
                 () -> service.update(id, request));
         assertEquals(ErrorCode.INVALID_STATE_TRANSITION, error.getCode());

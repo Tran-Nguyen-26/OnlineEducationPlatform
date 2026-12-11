@@ -2,6 +2,7 @@ package com.oep.corelms.controller;
 
 import com.oep.corelms.dto.admin.AdminUserDetailResponse;
 import com.oep.corelms.dto.admin.AdminUserResponse;
+import com.oep.corelms.dto.admin.CreateAdminRequest;
 import com.oep.corelms.dto.admin.CreateStudentRequest;
 import com.oep.corelms.dto.admin.PageResponse;
 import com.oep.corelms.dto.student.ProfileResponse;
@@ -44,6 +45,32 @@ public class AdminUserController {
     private final AuditLogService auditLogService;
     private final ProfileService profileService;
     private final com.oep.corelms.service.DataPrivacyService dataPrivacyService;
+    private final com.oep.corelms.service.AccountPrivacyService accountPrivacy;
+
+    @GetMapping("/privacy-requests")
+    public PageResponse<com.oep.corelms.service.AccountPrivacyService.PrivacyRequestResponse> listPrivacyRequests(
+            @RequestParam(required = false) com.oep.coremodel.enums.PrivacyRequestStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return accountPrivacy.listForAdmin(status, page, size);
+    }
+
+    @PostMapping("/privacy-requests/{requestId}/approve")
+    public com.oep.corelms.service.AccountPrivacyService.PrivacyRequestResponse approvePrivacyDelete(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID requestId,
+            @RequestBody(required = false) com.oep.corelms.service.AccountPrivacyService.ProcessPrivacyRequest req) {
+        return accountPrivacy.approveDelete(requestId, UUID.fromString(jwt.getSubject()),
+                req == null ? null : req.adminNote());
+    }
+
+    @PostMapping("/privacy-requests/{requestId}/reject")
+    public com.oep.corelms.service.AccountPrivacyService.PrivacyRequestResponse rejectPrivacyDelete(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID requestId,
+            @Valid @RequestBody com.oep.corelms.service.AccountPrivacyService.ProcessPrivacyRequest req) {
+        return accountPrivacy.rejectDelete(requestId, UUID.fromString(jwt.getSubject()), req.adminNote());
+    }
 
     @PostMapping("/teachers")
     @org.springframework.transaction.annotation.Transactional
@@ -59,6 +86,15 @@ public class AdminUserController {
     public CreateTeacherResponse createStudent(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateStudentRequest request) {
         CreateTeacherResponse response = adminUserService.createStudent(request);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "CREATE_STUDENT", "USER", response.userId(), Map.of("email", response.email()));
+        return response;
+    }
+
+    @PostMapping("/admins")
+    @org.springframework.transaction.annotation.Transactional
+    public CreateTeacherResponse createAdmin(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateAdminRequest request) {
+        UUID actingAdminId = UUID.fromString(jwt.getSubject());
+        CreateTeacherResponse response = adminUserService.createAdmin(request, actingAdminId);
+        auditLogService.record(actingAdminId, "CREATE_ADMIN", "USER", response.userId(), Map.of("email", response.email()));
         return response;
     }
 

@@ -251,3 +251,65 @@ Chi tiết:
 - **`AdminSeeder`**: DB trống thì tự tạo 1 tài khoản ADMIN (`oep.admin.seed.email`/`oep.admin.seed.password`, mặc định `admin@oep.local` / `Admin@12345`, `must_change_password=true`) — nếu không có cách nào khác để đăng nhập lần đầu. Dev-only, giống các shortcut dev khác đã ghi trong `CLAUDE.md`; production phải seed qua kênh khác và đổi ngay.
 - Giới hạn biết trước (dev-only, đã ghi trong code): RSA keypair sinh lại mỗi lần restart service → access token phát trước khi restart hết hiệu lực ngay (refresh token trong DB vẫn còn, user chỉ cần gọi `/refresh` hoặc login lại).
 - Đã verify thật bằng curl trên DB chạy thật: JWKS, 401 khi không có token, 403 khi sai role, đăng ký/đăng nhập/đổi mật khẩu/logout/rotate refresh token đều đúng hành vi.
+
+## 8. Bổ sung Wave 1 (`V8__wave1_identity_privacy.sql`)
+
+Wave 1 giữ nguyên bất biến `V1–V7` và bổ sung `V8__wave1_identity_privacy.sql` với các thay đổi sau:
+
+| Bảng | Thay đổi trong V8 | Mục đích |
+|---|---|---|
+| `users` | Thêm `is_root_admin` (boolean, partial unique index `uq_users_single_root_admin` chỉ cho phép tối đa 1 dòng `true`), `email_verified_at`, `last_login_at`, `dormant_at`; `AccountStatus` thêm `PENDING_VERIFICATION`, `DORMANT`. Backfill user `ACTIVE` hiện hữu và gán `is_root_admin = true` cho `ADMIN` sớm nhất. | Root Admin duy nhất bất khả xâm phạm; vòng đời xác thực email và ngủ đông 24 tháng. |
+| `email_verification_tokens` *(mới)* | `id`, `user_id`, `purpose` (`REGISTER_VERIFY` / `DORMANT_REACTIVATE`), `otp_hash`, `token_hash` (SHA-256), `attempt_count`, `expires_at` (15 phút), `used_at`, `created_at`. | Xác thực OTP 6 số / Link token (tối đa 5 lần nhập sai). |
+| `refresh_tokens` | Thêm `device_id`, `last_used_at`, `ip_address`, `access_jti`. | Kiểm soát tối đa 3 thiết bị / tài khoản (LRU eviction) và thu hồi tức thì `access_jti` qua Redis `oep:revoked-jti:{jti}`. |
+| `account_privacy_requests` *(mới)* | `id`, `user_id`, `request_type` (`LOCK` / `DELETE`), `status` (`PENDING` / `APPROVED` / `REJECTED` / `COMPLETED`), `reason`, `processed_by`, `processed_at`, `admin_note`, `created_at`. | Học viên tự khóa ngay (`LOCK`) hoặc yêu cầu xóa/ẩn danh hóa (`DELETE` chờ Admin duyệt). |
+| `video_heartbeat_logs` *(mới)* | `id`, `user_id`, `lesson_id`, `content_id`, `session_id`, `device_id`, `position_seconds`, `reported_at`. | Lưu dấu nhịp tim xem video HLS (Wave 1 ghi log & khóa 1 luồng; Worker Dormant 24m dọn sạch khi tài khoản ngủ đông hoặc ẩn danh). |
+| `lesson_contents` | Thêm `vtt_storage_key`, `vtt_file_name`. | Lưu file phụ đề `.vtt` tùy chọn cho video HLS (tự chuẩn hóa `.srt` → WebVTT khi upload ≤ 5 MB). |
+
+## 9. Bổ sung Wave 2 (`V9__wave2_authoring_access_mastery.sql`)
+
+Wave 2 giữ nguyên bất biến `V1–V8` và bổ sung `V9__wave2_authoring_access_mastery.sql` với các bảng và cột sau:
+
+| Bảng | Thay đổi trong V9 | Mục đích |
+|---|---|---|
+| `courses` | Thêm `access_period_days` (`integer`), đổi mặc định `learning_mode` thành `'SEQUENTIAL'`. | Thời hạn học cá nhân (90/180 ngày…) kết hợp `endAt`; mặc định học tuần tự `SEQUENTIAL`. |
+| `learning_outcomes` *(mới)* | `id`, `course_id` (FK `courses`), `code` (`UNIQUE(course_id, code)`), `title`, `description`, `bloom_level` (`REMEMBER`/`UNDERSTAND`/`APPLY`/`ANALYZE`/`EVALUATE`/`CREATE`), `position`, `created_at`, `updated_at`. | Chuẩn đầu ra (LO) & thang Bloom tùy chọn theo khóa học. |
+| `lessons`, `lesson_contents`, `questions` | Thêm `learning_outcome_id` (FK `learning_outcomes` `ON DELETE SET NULL`); `questions` thêm `bloom_level`. | Gắn LO & mức độ Bloom lên bài học, học liệu và câu hỏi ngân hàng/quiz. |
+| `quizzes`, `assignments` | `quizzes` thêm `quiz_type` (`PRE_TEST`/`POST_TEST`/`MINI_QUIZ`/`MASS_EXAM`, default `'POST_TEST'`) và `weight_percent` (`numeric(5,2)`); `assignments` thêm `weight_percent` (`numeric(5,2)`). | Phân 4 loại Quiz và điểm tổng kết theo trọng số bài thi chính thức (`weight_% = 100%`). |
+| `assignment_rubric_criteria` *(mới)* | `id`, `assignment_id` (FK `assignments`), `title`, `description`, `max_points` (`numeric(6,2)`), `position`, `created_at`. | Tiêu chí Rubric chấm bài tập tự luận. |
+| `course_invite_codes` | Thêm `code_type` (`ENROLLMENT`/`EXTENSION`, default `'ENROLLMENT'`), `extension_days`, `batch_id`, `revoked_at`, `revoked_reason`, `reissued_from_id` (FK tự tham chiếu). | Tạo lô CSV/QR, thu hồi có lý do, cấp lại nguyên tử (`FOR UPDATE`) và mã gia hạn học tập. |
+| `enrollments` | Thêm `access_expires_at`, `archived_at` + index `idx_enrollments_active_expires(status, access_expires_at)`; `EnrollmentStatus` thêm `ARCHIVED_STATIC`. | Theo dõi hạn học cá nhân `min(activated_at + access_period_days, course.endAt)` và chuyển `ACTIVE -> ARCHIVED_STATIC`. |
+| `lesson_completion_rules`, `lesson_progress` | `lesson_completion_rules` thêm `require_doc_read` (default `false`); `lesson_progress` thêm `watched_seconds`, `watched_buckets`, `doc_read_at`, `fast_tracked`, `fast_track_source_quiz_id`. | Lưu bucket 10s chống tua giả video, xác nhận đọc tài liệu và miễn Fast-track (`PRE_TEST >= 85%`). |
+| `messages` | Thêm `video_timestamp_seconds` (`integer`). | Gắn mốc thời gian video trong hỏi đáp theo bài học (`lesson_id != null`). |
+| `content_issue_flags` *(mới)* | `id`, `course_id`, `target_type` (`LESSON`/`LESSON_CONTENT`/`QUIZ`/`ASSIGNMENT`/`RUBRIC`), `target_id`, `reported_by`, `category`, `description`, `status` (`OPEN`/`IN_REVIEW`/`RESOLVED`/`DISMISSED`), `resolved_by`, `resolved_at`, `resolution_note`, `version`, `created_at`, `updated_at`. | Giáo viên báo sai sót nội dung/Rubric cho Admin xử lý và phản hồi qua Outbox. |
+
+## 10. Bổ sung Wave 3 (`V10__wave3_exam_essay_engine.sql`)
+
+Wave 3 giữ nguyên bất biến `V1–V9` và bổ sung `V10__wave3_exam_essay_engine.sql` với các bảng và cột sau:
+
+| Bảng | Thay đổi trong V10 | Mục đích |
+|---|---|---|
+| `quizzes` | Thêm `start_time` (`timestamptz`), `end_time` (`timestamptz`), `module_id` (FK `course_modules` `ON DELETE SET NULL`) + index `idx_quizzes_mass_exam_end(quiz_type, end_time)`. | Cửa sổ thi đồng loạt (`T_start`/`T_end` cho `MASS_EXAM`) và gắn phạm vi module cho `PRE_TEST`/`POST_TEST` (phục vụ Remediation 100% video module). |
+| `quiz_attempts`, `quiz_answers` | `quiz_attempts` thêm `interaction_timestamp`, `queued_at`; `QuizAttemptStatus` thêm `QUEUED`, `AUTO_FINALIZED`. `quiz_answers` thêm `interaction_timestamp`. | Theo dõi mốc tương tác cuối hợp lệ (`<= T_end`), thời điểm đưa vào hàng đợi `W01` (`202 Accepted`) và tự chốt `AUTO_FINALIZED` sau `T_end + 30s`. |
+| `assignment_submissions` | Thêm `claimed_by` (FK `users`), `claimed_at`, `claim_expires_at`, `lock_token` (`uuid`) + index `idx_assignment_submissions_status_claim_expires(status, claim_expires_at)`; `AssignmentStatus` thêm `CLAIMED`. | Khóa chấm bài nguyên tử 30 phút bền vững trên `DS-01` (hỗ trợ gia hạn 5m không tăng `@Version` và thu hồi tự động qua `ClaimExpiryScheduler`). |
+| `assignment_grade_rubric_scores` *(mới)* | `id`, `grade_id` (FK `assignment_grades` `ON DELETE CASCADE`), `criterion_id` (FK `assignment_rubric_criteria` `ON DELETE SET NULL`), `criterion_title`, `max_points`, `awarded_points`, `comment`, `position` + index `idx_grade_rubric_scores_grade(grade_id, position)`. | Snapshot điểm từng tiêu chí Rubric tại thời điểm chấm (bền vững ngay cả khi Admin sửa tiêu chí về sau). |
+| `submission_files` | Thêm `extracted_word_count` (`integer`), `extracted_char_count` (`integer`). | Lưu số từ Unicode & số ký tự đọc được sau khi kiểm tra PDFBox / DOCX text-searchable (`>= 50` từ & `>= 300` ký tự). |
+
+## 11. Bổ sung Wave 4 (`V11__wave4_ai_badges_analytics.sql` & `oep_ai V4__wave4_socratic_finops_timestamps.sql`)
+
+Wave 4 giữ nguyên bất biến `V1–V10` (`oep`) và `V1–V3` (`oep_ai`), bổ sung:
+
+### 11.1 Primary DB `oep` (`V11__wave4_ai_badges_analytics.sql`)
+
+| Bảng | Thay đổi trong V11 | Mục đích |
+|---|---|---|
+| `course_surveys` *(mới)* | `id`, `enrollment_id` (UNIQUE FK `enrollments` `ON DELETE CASCADE`), `course_id` (FK `courses`), `student_id` (FK `users`), `csat_score` (`1..5`), `nps_score` (`0..10`), `comment`, `submitted_at` + index `idx_course_surveys_course_submitted(course_id, submitted_at DESC)`. | Khảo sát CSAT/NPS cuối khóa gắn với hoàn thành khóa học & thống kê Admin/GV. |
+| `ai_mistake_explanations` *(mới)* | `id`, `course_id`, `question_id`, `selected_option_id`, `prompt_version` (default `'v1'`), `explanation`, `source` (`AI_GENERATED`/`ADMIN_EDITED`), `hit_count`, `input_tokens`, `output_tokens`, `model`, `created_at`, `updated_at` + `UNIQUE(question_id, selected_option_id, prompt_version)` + index `idx_ai_mistake_course_updated(course_id, updated_at DESC)`. | Cache giải thích lỗi sai (phục vụ `<50ms` cho cả `ACTIVE` & `ARCHIVED_STATIC` và kể cả khi bật `system:exam-panic`). |
+| `certificates` | Thêm `final_percent` (`numeric(5,2)`), `open_badge_json` (`jsonb`), `open_badge_jwt` (`text`), `badge_kid` (`varchar(128)`), `revoked_at` (`timestamptz`), `revocation_reason` (`varchar(500)`). | Lưu Open Badges 3.0 / W3C VC v2 JSON-LD + chữ ký RS256 JWS (`vc+jwt`), điểm tổng kết & trạng thái thu hồi chứng chỉ. |
+
+### 11.2 AI Vector DB `oep_ai` (`V4__wave4_socratic_finops_timestamps.sql`)
+
+| Bảng (`ai_tutor.*`) | Thay đổi trong `oep_ai V4` | Mục đích |
+|---|---|---|
+| `ai_messages` | Mở rộng `ai_messages_role_status` thêm `'FALLBACK'`; thêm `input_tokens`, `output_tokens`, `model`, `latency_ms`, `prompt_version`, `ephemeral_session_hash`, `video_timestamp_seconds` + partial index `idx_ai_messages_created_finops(created_at DESC) WHERE role = 'ASSISTANT'`. | Telemetry FinOps (token/chi phí/latency p95), ẩn danh phiên LLM (`ephemeral_session_hash`) và ngữ cảnh mốc giây video. |
+| `ai_source_revisions` | Mở rộng `ai_source_revisions_type` cho phép `'DOCUMENT'` và `'VIDEO'` (cạnh `'TEXT'`, `'PDF'`, `'FILE'`). | Index tài liệu `.docx` và phụ đề video `.vtt`/`.srt`. |
+| `ai_source_chunks`, `ai_message_citations` | Thêm `start_seconds` (`INT`), `end_seconds` (`INT`) + partial index `idx_ai_source_chunks_timestamps(lesson_id, start_seconds, end_seconds) WHERE start_seconds IS NOT NULL`. | Truy hồi ưu tiên đoạn video/phụ đề `±90s` và trích dẫn bấm tua `MM:SS` trên UI. |

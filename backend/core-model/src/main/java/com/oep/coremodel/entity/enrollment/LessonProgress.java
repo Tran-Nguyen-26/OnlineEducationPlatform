@@ -52,6 +52,21 @@ public class LessonProgress extends BaseEntity {
     @Column(name = "watched_percent", nullable = false, columnDefinition = "integer not null default 0")
     private int watchedPercent = 0;
 
+    @Column(name = "watched_seconds", nullable = false)
+    private int watchedSeconds = 0;
+
+    @Column(name = "watched_buckets", nullable = true, columnDefinition = "text")
+    private String watchedBuckets;
+
+    @Column(name = "doc_read_at", nullable = true)
+    private Instant docReadAt;
+
+    @Column(name = "fast_tracked", nullable = false)
+    private boolean fastTracked = false;
+
+    @Column(name = "fast_track_source_quiz_id", nullable = true)
+    private UUID fastTrackSourceQuizId;
+
     @Column(name = "last_accessed_at", nullable = false)
     private Instant lastAccessedAt = Instant.now();
 }

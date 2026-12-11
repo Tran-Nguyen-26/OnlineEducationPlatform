@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { Badge } from '../../components/Badge'
 import { Modal } from '../../components/ui/Modal'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const PAGE_SIZE = 15
 const ROLE_LABEL: Record<UserRole, string> = { ADMIN: 'Admin', INSTRUCTOR: 'Giáo viên', STUDENT: 'Học sinh' }
@@ -65,12 +66,16 @@ export function UsersPage() {
   const resetUrl = resetLink ? `${window.location.origin}/reset-password?token=${resetLink.link.token}` : ''
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [createRole, setCreateRole] = useState<'STUDENT' | 'ADMIN'>('STUDENT')
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
   const [created, setCreated] = useState<CreateTeacherResponse | null>(null)
-  const createStudent = useMutation({
-    mutationFn: () => apiClient.post<CreateTeacherResponse>('/api/admin/students', { email, fullName }).then((r) => r.data),
+  const createAccount = useMutation({
+    mutationFn: () =>
+      apiClient
+        .post<CreateTeacherResponse>(createRole === 'ADMIN' ? '/api/admin/admins' : '/api/admin/students', { email, fullName })
+        .then((r) => r.data),
     onSuccess: (res) => {
       setCreated(res)
       queryClient.invalidateQueries({ queryKey: ['users'] })
@@ -79,24 +84,42 @@ export function UsersPage() {
   })
   function submitCreate(e: FormEvent) {
     e.preventDefault()
-    createStudent.mutate()
+    createAccount.mutate()
   }
 
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Người dùng</h1>
-        <Button
-          onClick={() => {
-            setEmail('')
-            setFullName('')
-            setCreateError(null)
-            setCreated(null)
-            setCreateOpen(true)
-          }}
-        >
-          <Plus size={16} /> Thêm học sinh
-        </Button>
+        <div className="flex gap-2">
+          {currentUser?.isRootAdmin && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCreateRole('ADMIN')
+                setEmail('')
+                setFullName('')
+                setCreateError(null)
+                setCreated(null)
+                setCreateOpen(true)
+              }}
+            >
+              <Plus size={16} /> Thêm Quản trị viên
+            </Button>
+          )}
+          <Button
+            onClick={() => {
+              setCreateRole('STUDENT')
+              setEmail('')
+              setFullName('')
+              setCreateError(null)
+              setCreated(null)
+              setCreateOpen(true)
+            }}
+          >
+            <Plus size={16} /> Thêm học sinh
+          </Button>
+        </div>
       </div>
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -127,7 +150,9 @@ export function UsersPage() {
             className="h-10 min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 sm:min-w-44"
           >
             <option value="">Tất cả trạng thái</option>
+            <option value="PENDING_VERIFICATION">Chờ xác thực</option>
             <option value="ACTIVE">Đang hoạt động</option>
+            <option value="DORMANT">Ngủ đông</option>
             <option value="DISABLED">Tạm ngưng</option>
           </select>
         </div>
@@ -165,10 +190,23 @@ export function UsersPage() {
                       {(user.fullName ?? user.email).trim().charAt(0).toUpperCase()}
                     </span>
                     <div className="min-w-0">
-                      <Link to={`/admin/users/${user.id}`} title={user.fullName ?? user.email} className="block truncate font-semibold text-slate-900 hover:text-indigo-600 hover:underline">
-                        {user.fullName ?? user.email}
-                      </Link>
-                      {user.fullName && <span title={user.email} className="mt-0.5 block truncate text-xs text-slate-500">{user.email}</span>}
+                      <div className="flex items-center gap-1.5">
+                        <Tooltip content={user.fullName ?? user.email} wrapperClassName="inline-flex min-w-0">
+                          <Link to={`/admin/users/${user.id}`} className="truncate font-semibold text-slate-900 hover:text-indigo-600 hover:underline">
+                            {user.fullName ?? user.email}
+                          </Link>
+                        </Tooltip>
+                        {user.isRootAdmin && (
+                          <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                            Root Admin
+                          </span>
+                        )}
+                      </div>
+                      {user.fullName && (
+                        <Tooltip content={user.email} wrapperClassName="mt-0.5 block min-w-0">
+                          <span className="block truncate text-xs text-slate-500">{user.email}</span>
+                        </Tooltip>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -179,9 +217,9 @@ export function UsersPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
+                    <Tooltip content="Tạo link đặt lại mật khẩu">
                     <button
                       type="button"
-                      title="Tạo link đặt lại mật khẩu"
                       aria-label={`Tạo link đặt lại mật khẩu cho ${user.fullName ?? user.email}`}
                       disabled={resetLinkMutation.isPending}
                       onClick={() => resetLinkMutation.mutate(user)}
@@ -189,10 +227,11 @@ export function UsersPage() {
                     >
                       <KeyRound size={17} aria-hidden="true" />
                     </button>
-                    {user.id !== currentUser?.id && (
+                    </Tooltip>
+                    {user.id !== currentUser?.id && !user.isRootAdmin && user.accountStatus !== 'PENDING_VERIFICATION' && (user.role !== 'ADMIN' || currentUser?.isRootAdmin) && (
+                      <Tooltip content={user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'}>
                       <button
                         type="button"
-                        title={user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'}
                         aria-label={`${user.accountStatus === 'ACTIVE' ? 'Tạm ngưng' : 'Kích hoạt lại'} ${user.fullName ?? user.email}`}
                         disabled={toggleStatusMutation.isPending}
                         onClick={() => toggleStatusMutation.mutate({ id: user.id, newStatus: user.accountStatus === 'ACTIVE' ? 'DISABLED' : 'ACTIVE' })}
@@ -200,6 +239,7 @@ export function UsersPage() {
                       >
                         {user.accountStatus === 'ACTIVE' ? <Ban size={17} aria-hidden="true" /> : <CircleCheck size={17} aria-hidden="true" />}
                       </button>
+                      </Tooltip>
                     )}
                   </div>
                 </td>
@@ -234,11 +274,11 @@ export function UsersPage() {
         </div>
       </Modal>
 
-      <Modal title="Thêm học sinh" open={createOpen} onClose={() => setCreateOpen(false)}>
+      <Modal title={createRole === 'ADMIN' ? 'Thêm Quản trị viên' : 'Thêm học sinh'} open={createOpen} onClose={() => setCreateOpen(false)}>
         {created ? (
           <div>
             <p className="mb-3 text-sm text-slate-600">
-              Đã tạo tài khoản cho <strong>{created.fullName}</strong> ({created.email}). Mật khẩu tạm chỉ hiện một lần — hãy gửi cho học sinh; học sinh phải đổi mật khẩu ở lần đăng nhập đầu.
+              Đã tạo tài khoản cho <strong>{created.fullName}</strong> ({created.email}). Mật khẩu tạm chỉ hiện một lần — hãy gửi cho người dùng; bắt buộc đổi mật khẩu ở lần đăng nhập đầu.
             </p>
             <div className="mb-4 rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-sm">{created.temporaryPassword}</div>
             <div className="flex justify-end"><Button onClick={() => setCreateOpen(false)}>Đóng</Button></div>
@@ -252,7 +292,7 @@ export function UsersPage() {
             {createError && <p className="mb-4 text-sm text-red-600">{createError}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>Hủy</Button>
-              <Button type="submit" disabled={createStudent.isPending}>{createStudent.isPending ? 'Đang tạo...' : 'Tạo tài khoản'}</Button>
+              <Button type="submit" disabled={createAccount.isPending}>{createAccount.isPending ? 'Đang tạo...' : 'Tạo tài khoản'}</Button>
             </div>
           </form>
         )}

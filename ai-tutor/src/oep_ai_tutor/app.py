@@ -12,6 +12,7 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
+from oep_ai_tutor.analytics_routes import router as analytics_router
 from oep_ai_tutor.chat.conversations import router as conversations_router
 from oep_ai_tutor.chat.routes import router as chat_router
 from oep_ai_tutor.chat.stream import router as chat_stream_router
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(mistakes_router)
     app.include_router(status_router)
     app.include_router(index_router)
+    app.include_router(analytics_router)
     app.include_router(quota_router)
     app.include_router(evaluation_trace_router)
 

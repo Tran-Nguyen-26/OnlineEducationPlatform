@@ -15,7 +15,10 @@ public record MyEnrollmentResponse(
         Instant enrolledAt,
         Instant completedAt,
         Instant withdrawnAt,
-        Instant removedAt) {
+        Instant removedAt,
+        Instant accessExpiresAt,
+        Instant archivedAt,
+        boolean effectivelyArchived) {
 
     public static MyEnrollmentResponse from(Enrollment enrollment) {
         return new MyEnrollmentResponse(
@@ -27,6 +30,9 @@ public record MyEnrollmentResponse(
                 enrollment.getEnrolledAt(),
                 enrollment.getCompletedAt(),
                 enrollment.getWithdrawnAt(),
-                enrollment.getRemovedAt());
+                enrollment.getRemovedAt(),
+                enrollment.getAccessExpiresAt(),
+                enrollment.getArchivedAt(),
+                enrollment.isEffectivelyArchived(Instant.now()));
     }
 }

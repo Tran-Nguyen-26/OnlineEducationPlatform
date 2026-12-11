@@ -2,10 +2,12 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Lock, Plus, Trash2, Unlock } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { QuestionType, QuizQuestionResponse, QuizResponse } from '../../../types/api'
+import type { BloomLevel, LearningOutcomeResponse, QuestionType, QuizQuestionResponse, QuizResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
 import { Modal } from '../../../components/ui/Modal'
+import { Tooltip } from '../../../components/ui/Tooltip'
+import { Badge } from '../../../components/Badge'
 import { QuestionBankModal } from './QuestionBankModal'
 import { QuizFormModal } from './QuizFormModal'
 
@@ -16,6 +18,12 @@ const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   KEYWORD_FILL: 'Điền từ',
   ESSAY: 'Tự luận (chấm tay)',
 }
+
+const BLOOM_OPTIONS: { value: BloomLevel; label: string }[] = [
+  { value: 'REMEMBER', label: 'Nhớ (REMEMBER)' },
+  { value: 'UNDERSTAND', label: 'Hiểu (UNDERSTAND)' },
+  { value: 'APPLY', label: 'Vận dụng (APPLY)' },
+]
 
 const CHOICE_TYPES: QuestionType[] = ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE']
 
@@ -28,13 +36,24 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
   const [expanded, setExpanded] = useState(false)
   const queryClient = useQueryClient()
 
-  const invalidateQuizzes = () => queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'quizzes'] })
+  const invalidateQuizzes = () => {
+    queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'quizzes'] })
+    queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'publish-validation'] })
+  }
   const questionsQuery = useQuery({
     queryKey: ['quizzes', quiz.id, 'questions'],
     queryFn: () => apiClient.get<QuizQuestionResponse[]>(`/api/admin/quizzes/${quiz.id}/questions`).then((r) => r.data),
     enabled: expanded,
   })
-  const invalidateQuestions = () => queryClient.invalidateQueries({ queryKey: ['quizzes', quiz.id, 'questions'] })
+  const outcomesQuery = useQuery({
+    queryKey: ['courses', courseId, 'learning-outcomes'],
+    queryFn: () =>
+      apiClient.get<LearningOutcomeResponse[]>(`/api/admin/courses/${courseId}/learning-outcomes`).then((r) => r.data),
+  })
+  const invalidateQuestions = () => {
+    queryClient.invalidateQueries({ queryKey: ['quizzes', quiz.id, 'questions'] })
+    queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'publish-validation'] })
+  }
 
   const lockMutation = useMutation({
     mutationFn: (locked: boolean) => apiClient.patch(`/api/admin/quizzes/${quiz.id}/lock`, { locked }),
@@ -64,6 +83,8 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
   const [questionText, setQuestionText] = useState('')
   const [keywordAnswer, setKeywordAnswer] = useState('')
   const [points, setPoints] = useState('1')
+  const [learningOutcomeId, setLearningOutcomeId] = useState('')
+  const [bloomLevel, setBloomLevel] = useState<BloomLevel | ''>('')
   const [options, setOptions] = useState<OptionDraft[]>([
     { optionText: '', correct: true },
     { optionText: '', correct: false },
@@ -75,6 +96,8 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
     setQuestionText('')
     setKeywordAnswer('')
     setPoints('1')
+    setLearningOutcomeId('')
+    setBloomLevel('')
     setOptions([
       { optionText: '', correct: true },
       { optionText: '', correct: false },
@@ -114,6 +137,8 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
         keywordAnswer: questionType === 'KEYWORD_FILL' ? keywordAnswer : null,
         position: questionsQuery.data?.length ?? 0,
         points: Number(points) || 1,
+        learningOutcomeId: learningOutcomeId || null,
+        bloomLevel: bloomLevel || null,
         options: CHOICE_TYPES.includes(questionType)
           ? options.map((o, i) => ({ optionText: o.optionText, correct: o.correct, position: i }))
           : null,
@@ -136,22 +161,31 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
   return (
     <div className="rounded-lg border border-slate-200 bg-white">
       <div className="flex items-center justify-between px-4 py-3">
-        <button onClick={() => setExpanded((v) => !v)} className="flex flex-1 items-center gap-2 text-left">
+        <button onClick={() => setExpanded((v) => !v)} className="flex flex-1 flex-wrap items-center gap-2 text-left">
           {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           <span className="font-medium text-slate-900">{quiz.title}</span>
-          <span className="text-xs text-slate-400">{quiz.questionCount} câu hỏi{quiz.randomQuestionCount ? ` (rút ${quiz.randomQuestionCount})` : ''} · tối đa {quiz.maxAttempts} lần làm</span>
+          <Badge status={quiz.quizType ?? 'POST_TEST'} />
+          {quiz.weightPercent != null && (
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+              Trọng số: {quiz.weightPercent}%
+            </span>
+          )}
+          <span className="text-xs text-slate-400">
+            {quiz.questionCount} câu hỏi{quiz.randomQuestionCount ? ` (rút ${quiz.randomQuestionCount})` : ''} · tối đa {quiz.maxAttempts} lần làm
+          </span>
         </button>
         <div className="flex items-center gap-2">
           {!quiz.locked && <button onClick={() => setEditOpen(true)} className="px-1 text-xs text-blue-600 hover:underline">Sửa</button>}
           {quiz.locked && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">Đã khóa</span>}
-          <button
-            onClick={() => lockMutation.mutate(!quiz.locked)}
-            className="p-1 text-slate-400 hover:text-slate-700"
-            aria-label={quiz.locked ? 'Mở khóa' : 'Khóa'}
-            title={quiz.locked ? 'Mở khóa quiz để sửa' : 'Khóa quiz'}
-          >
-            {quiz.locked ? <Unlock size={16} /> : <Lock size={16} />}
-          </button>
+          <Tooltip content={quiz.locked ? 'Mở khóa quiz để sửa' : 'Khóa quiz'}>
+            <button
+              onClick={() => lockMutation.mutate(!quiz.locked)}
+              className="p-1 text-slate-400 hover:text-slate-700"
+              aria-label={quiz.locked ? 'Mở khóa' : 'Khóa'}
+            >
+              {quiz.locked ? <Unlock size={16} /> : <Lock size={16} />}
+            </button>
+          </Tooltip>
           <button onClick={() => deleteQuizMutation.mutate()} className="p-1 text-slate-400 hover:text-red-600" aria-label="Xóa quiz">
             <Trash2 size={16} />
           </button>
@@ -164,7 +198,15 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
             <div key={q.questionId} className="rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
               <div className="flex items-start justify-between">
                 <div>
-                  <span className="text-xs text-slate-400">Câu {idx + 1} · {QUESTION_TYPE_LABEL[q.questionType]} · {q.points} điểm</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs text-slate-400">Câu {idx + 1} · {QUESTION_TYPE_LABEL[q.questionType]} · {q.points} điểm</span>
+                    {q.learningOutcomeCode && (
+                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
+                        {q.learningOutcomeCode}
+                      </span>
+                    )}
+                    {q.bloomLevel && <Badge status={q.bloomLevel} />}
+                  </div>
                   <p className="text-sm text-slate-800">{q.questionText}</p>
                   {q.questionType === 'KEYWORD_FILL' ? (
                     <p className="mt-1 text-xs text-slate-500">Đáp án: {q.keywordAnswer}</p>
@@ -212,7 +254,7 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
       )}
 
       <Modal title="Thêm câu hỏi" open={open} onClose={() => setOpen(false)}>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="max-h-[75vh] overflow-y-auto pr-1">
           <label className="mb-1 block text-sm font-medium text-slate-700">Loại câu hỏi</label>
           <select
             value={questionType}
@@ -235,8 +277,38 @@ export function QuizItem({ quiz, courseId }: { quiz: QuizResponse; courseId: str
             className="mb-4 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
           />
 
-          <label className="mb-1 block text-sm font-medium text-slate-700">Điểm</label>
-          <Input type="number" min={0.25} step={0.25} value={points} onChange={(e) => setPoints(e.target.value)} className="mb-4" />
+          <div className="mb-4 grid grid-cols-3 gap-3">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Điểm</label>
+              <Input type="number" min={0.25} step={0.25} value={points} onChange={(e) => setPoints(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Chuẩn đầu ra (LO)</label>
+              <select
+                value={learningOutcomeId}
+                onChange={(e) => setLearningOutcomeId(e.target.value)}
+                className="h-10 w-full rounded-md border border-slate-300 px-2 text-sm"
+              >
+                <option value="">— Tùy chọn —</option>
+                {outcomesQuery.data?.map((lo) => (
+                  <option key={lo.id} value={lo.id}>{lo.code}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Mức Bloom</label>
+              <select
+                value={bloomLevel}
+                onChange={(e) => setBloomLevel(e.target.value as BloomLevel | '')}
+                className="h-10 w-full rounded-md border border-slate-300 px-2 text-sm"
+              >
+                <option value="">— Tùy chọn —</option>
+                {BLOOM_OPTIONS.map((b) => (
+                  <option key={b.value} value={b.value}>{b.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
 
           {questionType === 'KEYWORD_FILL' && (
             <>

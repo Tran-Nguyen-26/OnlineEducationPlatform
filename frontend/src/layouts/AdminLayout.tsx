@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { Bell, BookOpen, GraduationCap, LayoutDashboard, LogOut, Menu, Activity, BarChart3, ClipboardCheck, Megaphone, Receipt, ScrollText, User, Users as UsersIcon } from 'lucide-react'
+import { BookOpen, Flag, GraduationCap, LayoutDashboard, LogOut, Menu, Activity, BarChart3, ClipboardCheck, Megaphone, Receipt, ScrollText, ShieldCheck, Users as UsersIcon } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { cn } from '../lib/cn'
 import { NotificationBell } from '../components/NotificationBell'
@@ -8,18 +8,18 @@ import { Avatar } from '../components/Avatar'
 
 const NAV_ITEMS = [
   { to: '/admin', label: 'Tổng quan', icon: LayoutDashboard, end: true },
-  { to: '/admin/subjects', label: 'Môn học', icon: BookOpen },
+  { to: '/admin/subjects', label: 'Lĩnh vực', icon: BookOpen },
   { to: '/admin/courses', label: 'Khóa học', icon: GraduationCap },
+  { to: '/admin/content-flags', label: 'Báo lỗi nội dung', icon: Flag },
   { to: '/admin/teachers', label: 'Giáo viên', icon: UsersIcon },
   { to: '/admin/users', label: 'Người dùng', icon: UsersIcon },
+  { to: '/admin/privacy-requests', label: 'Yêu cầu xóa dữ liệu', icon: ShieldCheck },
   { to: '/admin/reports', label: 'Báo cáo & thống kê', icon: BarChart3 },
   { to: '/admin/grading', label: 'Chấm bài & phúc khảo', icon: ClipboardCheck },
   { to: '/admin/finance', label: 'Học phí & công nợ', icon: Receipt },
   { to: '/admin/broadcast', label: 'Thông báo hệ thống', icon: Megaphone },
   { to: '/admin/ops', label: 'Vận hành', icon: Activity },
   { to: '/admin/audit-logs', label: 'Nhật ký', icon: ScrollText },
-  { to: '/admin/notifications', label: 'Thông báo của tôi', icon: Bell },
-  { to: '/admin/profile', label: 'Hồ sơ cá nhân', icon: User },
 ]
 
 export function AdminLayout() {
@@ -52,11 +52,17 @@ export function AdminLayout() {
           ))}
         </nav>
         <div className="border-t border-slate-200 p-3">
-          <div className="flex items-center gap-2 px-2">
+          <NavLink
+            to="/admin/profile"
+            onClick={() => setMenu(false)}
+            className="mb-1 flex items-center gap-2 rounded-xl px-2 py-2 text-slate-900 transition hover:bg-slate-100"
+          >
             <Avatar size={32} name={user?.fullName ?? user?.email} />
-            <div className="min-w-0 truncate text-sm font-medium text-slate-900">{user?.fullName ?? user?.email}</div>
-          </div>
-          <div className="truncate px-2 text-xs text-slate-500">{user?.email}</div>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{user?.fullName ?? user?.email}</span>
+              <span className="block truncate text-xs text-slate-500">{user?.email}</span>
+            </span>
+          </NavLink>
           <button
             onClick={logout}
             className="mt-2 flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-slate-600 hover:bg-slate-100"

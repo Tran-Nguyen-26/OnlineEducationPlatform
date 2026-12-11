@@ -27,7 +27,7 @@ import java.util.UUID;
 @ConditionalOnProperty(prefix = "oep.ai-tutor", name = "enabled", havingValue = "true")
 public class AiTutorContentDeletionService {
 
-    private record Scope(UUID courseId, UUID lessonId, int version, String objectKey) {}
+    private record Scope(UUID courseId, UUID lessonId, int version, String objectKey, String vttStorageKey, String hlsPrefix) {}
 
     private final LessonContentRepository contents;
     private final ContentChangeLogRepository changeLogs;
@@ -92,7 +92,8 @@ public class AiTutorContentDeletionService {
                 contents.saveAndFlush(content);
             }
             return new Scope(content.getLesson().getModule().getCourse().getId(),
-                    content.getLesson().getId(), content.getVersionNumber(), content.getObjectKey());
+                    content.getLesson().getId(), content.getVersionNumber(), content.getObjectKey(),
+                    content.getVttStorageKey(), content.getHlsPrefix());
         });
         UUID requestId = UUID.randomUUID();
         try {
@@ -122,8 +123,16 @@ public class AiTutorContentDeletionService {
             changeLogs.deleteByContent_Id(contentId);
             contents.delete(content);
         });
-        if (storageService != null && scope.objectKey() != null && !scope.objectKey().isBlank()) {
-            storageService.deleteObject(scope.objectKey());
+        if (storageService != null) {
+            if (scope.objectKey() != null && !scope.objectKey().isBlank()) {
+                storageService.deleteObject(scope.objectKey());
+            }
+            if (scope.vttStorageKey() != null && !scope.vttStorageKey().isBlank()) {
+                storageService.deleteObject(scope.vttStorageKey());
+            }
+            if (scope.hlsPrefix() != null && scope.hlsPrefix().startsWith("hls/")) {
+                storageService.deletePrefix(scope.hlsPrefix());
+            }
         }
     }
 }

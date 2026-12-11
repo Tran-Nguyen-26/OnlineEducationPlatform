@@ -1,0 +1,35 @@
+================================================================================
+DEFECT EVIDENCE LOG: BUG-BE-WORKER-01 & BUG-BE-WORKER-02 (Medium / High)
+Module: M2/M6 - Worker Video Transcoder & Notification/Email Delivery (`worker-service`)
+Files:
+  - backend/worker-service/src/main/java/com/oep/worker/video/VideoTranscoder.java:54-57
+  - backend/worker-service/src/main/java/com/oep/worker/listener/NotificationListener.java:36-74
+  - backend/worker-service/src/main/java/com/oep/worker/listener/EmailSender.java:36-63
+Verified By:
+  - VideoTranscoderTest#producesMasterPlaylistAndTwoRenditionsWithSegments (Surefire Failure Output)
+  - WorkerListenersOutboxAndSchedulersQaTest#notificationEmailAndScoreSyncCoverageAndDefectCharacterization
+================================================================================
+
+[DEFECT 1 (BUG-BE-WORKER-01): Invalid Windows Backslashes in Generated HLS `master.m3u8`]
+Surefire Test Failure Output (`mvn verify -pl worker-service`):
+  [ERROR] VideoTranscoderTest.producesMasterPlaylistAndTwoRenditionsWithSegments:41
+  #EXTM3U
+  #EXT-X-VERSION:3
+  #EXT-X-STREAM-INF:BANDWIDTH=1149619,AVERAGE-BANDWIDTH=1104687,RESOLUTION=1280x720,CODECS="avc1.4d401f,mp4a.40.2"
+  v0\index.m3u8
+
+  #EXT-X-STREAM-INF:BANDWIDTH=955979,AVERAGE-BANDWIDTH=791291,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
+  v1\index.m3u8
+  ==> expected: <true> but was: <false>
+
+Root Cause: `VideoTranscoder.java:55,57` passes `outDir.resolve("v%v/index.m3u8").toString()` to `ffmpeg`. On Windows,
+`Path.toString()` converts `/` into `\`, causing `ffmpeg` to emit `v0\index.m3u8` instead of RFC 8216 URI `v0/index.m3u8`,
+breaking `HlsPlaylistService` URI rewriting and browser `hls.js` playback in local Windows dev environments.
+
+[DEFECT 2 (BUG-BE-WORKER-02): NotificationListener Drops Emails on Broker Retry & EmailSender Lacks Idempotency]
+1. `NotificationListener.onNotification` (`lines 51-73`) commits the `Notification` row (`dedupeKey`) in an independent
+   `PROPAGATION_REQUIRES_NEW` transaction BEFORE calling `rabbit.convertAndSend(EXCHANGE, RK_EMAIL, event)`.
+   When `convertAndSend` throws a transient broker error, RabbitMQ redelivers the message, line 37 sees
+   `notifications.existsByDedupeKey(event.dedupeKey()) == true`, and returns immediately — permanently dropping the email!
+2. Conversely, `EmailSender.send` (`lines 36-62`) has no `dedupeKey` column/check, so redelivered `oep.worker.email`
+   messages send duplicate SMTP emails and insert duplicate `EmailNotificationEvent` rows.

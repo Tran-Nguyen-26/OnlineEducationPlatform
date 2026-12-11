@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -29,7 +30,7 @@ from oep_ai_tutor.chat.routes import (
     _normalize_citation_markers, _prompt,
 )
 from oep_ai_tutor.generation.provider import (
-    GenerationMessage, generation_provider_from_env,
+    GenerationMessage, GenerationProviderError, generation_provider_from_env,
 )
 from oep_ai_tutor.search.embeddings import embedding_provider_from_env
 
@@ -53,6 +54,7 @@ def one_case(case, ranked, chunks, documents, top_k, threshold, provider, instru
                for i, score in selected]
     answer, input_tokens, output_tokens = None, None, None
     error = None
+    error_category = None
     if not selected:
         try:
             result = provider.generate(AMBIGUITY_INSTRUCTIONS,
@@ -62,6 +64,7 @@ def one_case(case, ranked, chunks, documents, top_k, threshold, provider, instru
             status = "CLARIFYING" if _clarification_question(answer) else "ABSTAINED"
         except Exception as exc:
             error = type(exc).__name__
+            error_category = exc.category if isinstance(exc, GenerationProviderError) else None
             status = "ABSTAINED"
     else:
         evidence = [SimpleNamespace(source_title=documents[item["document_id"]].metadata["title"],
@@ -76,6 +79,7 @@ def one_case(case, ranked, chunks, documents, top_k, threshold, provider, instru
                 break
             except Exception as exc:
                 error = type(exc).__name__
+                error_category = exc.category if isinstance(exc, GenerationProviderError) else None
                 if attempt == 2:
                     break
                 time.sleep(2 ** attempt)
@@ -95,7 +99,8 @@ def one_case(case, ranked, chunks, documents, top_k, threshold, provider, instru
                                 "ANSWERED"),
             "status": status, "answer": answer, "sources": sources,
             "input_tokens": input_tokens, "output_tokens": output_tokens,
-            "latency_seconds": round(time.perf_counter() - started, 3), "error": error}
+            "latency_seconds": round(time.perf_counter() - started, 3),
+            "error": error, "error_category": error_category}
 
 
 def main():
@@ -107,13 +112,29 @@ def main():
     parser.add_argument("--threshold", type=float, required=True)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--max-cases", type=int)
+    parser.add_argument("--sample-per-bucket", type=int,
+                        help="Deterministic sample per (question type, expected behavior) on dev")
+    parser.add_argument("--provider", choices=("deepseek", "groq"))
+    parser.add_argument("--model")
+    parser.add_argument("--delay-seconds", type=float, default=0,
+                        help="Minimum pause between sequential provider calls")
+    parser.add_argument("--retry-errors", action="store_true",
+                        help="On resume, re-run only rows previously saved as ERROR")
     parser.add_argument("--prompt-version", choices=("baseline", "strict"), default="baseline")
     parser.add_argument("--excerpt-chars", type=int, default=3000)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if not 1 <= args.top_k <= 20 or not 1 <= args.workers <= 8 or not 500 <= args.excerpt_chars <= 3000:
         raise ValueError("Invalid bounded runtime configuration")
+    if args.delay_seconds < 0 or (args.delay_seconds and args.workers != 1):
+        raise ValueError("A paced run needs one worker and a non-negative delay")
+    if args.sample_per_bucket is not None and (args.split != "dev" or args.sample_per_bucket < 1):
+        raise ValueError("Bucket sampling is available only on dev")
     setup_env()
+    if args.provider:
+        os.environ["AI_TUTOR_GENERATION_PROVIDER"] = args.provider
+    if args.model:
+        os.environ["AI_TUTOR_GENERATION_MODEL"] = args.model
     manifest_path = ROOT / "evaluation/corpus/manifest.json"
     dataset_path = ROOT / f"evaluation/datasets/v1/{args.split}.jsonl"
     _, documents = load_corpus(manifest_path)
@@ -122,6 +143,13 @@ def main():
     eligible = [case for case in cases if case["expected_behavior"] not in
                 ("deny_unauthorized_access", "reject_injection") and
                 case.get("fixture_id") is None]
+    if args.sample_per_bucket:
+        buckets = {}
+        for case in eligible:
+            buckets.setdefault((case["question_type"], case["expected_behavior"]), []).append(case)
+        eligible = sorted((case for bucket in buckets.values()
+                           for case in sorted(bucket, key=lambda row: sha256(row["id"].encode()).digest())
+                           [:args.sample_per_bucket]), key=lambda row: row["id"])
     if args.max_cases:
         eligible = eligible[:args.max_cases]
     corpus = [(doc_id, doc.metadata["course_id"], source_passages(doc))
@@ -140,6 +168,10 @@ def main():
                 "top_k": args.top_k, "threshold": args.threshold,
                 "prompt_version": args.prompt_version,
                 "excerpt_chars": args.excerpt_chars,
+                "provider": os.environ.get("AI_TUTOR_GENERATION_PROVIDER", "deepseek"),
+                "model": os.environ.get("AI_TUTOR_GENERATION_MODEL", ""),
+                "sample_per_bucket": args.sample_per_bucket,
+                "delay_seconds": args.delay_seconds,
                 "dataset_sha256": sha256(dataset_path.read_bytes()).hexdigest(),
                 "corpus_sha256": sha256(manifest_path.read_bytes()).hexdigest()}
     if meta_path.exists():
@@ -150,16 +182,30 @@ def main():
                                          "limitations": "Offline generator diagnostic; no public access, freshness, persistence or claim-level grounding check."},
                                         ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     saved = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines() if line.strip()] if output.exists() else []
+    if args.retry_errors:
+        saved = [row for row in saved if row["status"] != "ERROR"]
+        output.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in saved),
+                          encoding="utf-8")
     done = {row["id"] for row in saved}
     pending = [(case, row) for case, row in zip(eligible, ranked) if case["id"] not in done]
     with httpx.Client(timeout=45) as client:
         provider = generation_provider_from_env(client)
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            futures = [pool.submit(one_case, case, row, chunks, documents,
-                                   args.top_k, args.threshold, provider,
-                                   STRICT_INSTRUCTIONS if args.prompt_version == "strict" else INSTRUCTIONS,
-                                   args.excerpt_chars)
-                       for case, row in pending]
+            if args.delay_seconds:
+                def paced(case, row):
+                    result = one_case(case, row, chunks, documents,
+                                      args.top_k, args.threshold, provider,
+                                      STRICT_INSTRUCTIONS if args.prompt_version == "strict" else INSTRUCTIONS,
+                                      args.excerpt_chars)
+                    time.sleep(args.delay_seconds)
+                    return result
+                futures = [pool.submit(paced, case, row) for case, row in pending]
+            else:
+                futures = [pool.submit(one_case, case, row, chunks, documents,
+                                       args.top_k, args.threshold, provider,
+                                       STRICT_INSTRUCTIONS if args.prompt_version == "strict" else INSTRUCTIONS,
+                                       args.excerpt_chars)
+                           for case, row in pending]
             with output.open("a", encoding="utf-8") as handle:
                 for future in as_completed(futures):
                     result = future.result()

@@ -23,10 +23,25 @@ public interface GradeAppealRepository extends JpaRepository<GradeAppeal, UUID> 
 
     List<GradeAppeal> findByCourseIdInOrderByCreatedAtDesc(Collection<UUID> courseIds);
 
+    @Query("select g from GradeAppeal g where g.enrollment.course.subject.id in :subjectIds order by g.createdAt desc")
+    List<GradeAppeal> findBySubjectIdsOrderByCreatedAtDesc(@Param("subjectIds") Collection<UUID> subjectIds);
+
     List<GradeAppeal> findAllByOrderByCreatedAtDesc();
 
     /** At most one appeal per graded item, whatever its outcome. */
     boolean existsByTargetTypeAndTargetIdAndEnrollment_Id(String targetType, UUID targetId, UUID enrollmentId);
 
     boolean existsByTargetTypeAndTargetIdAndEnrollment_IdAndStatus(String targetType, UUID targetId, UUID enrollmentId, String status);
+
+    boolean existsByTargetTypeAndTargetIdAndStatus(String targetType, UUID targetId, String status);
+
+    @Query("""
+            select case when count(g) > 0 then true else false end
+            from GradeAppeal g, AssignmentSubmission s
+            where g.targetType = 'ASSIGNMENT_SUBMISSION'
+              and g.targetId = s.id
+              and s.assignment.id = :assignmentId
+              and g.status = 'OPEN'
+            """)
+    boolean existsOpenAssignmentAppeal(@Param("assignmentId") UUID assignmentId);
 }

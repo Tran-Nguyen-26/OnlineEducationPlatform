@@ -30,6 +30,9 @@ public class AdminLessonService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LessonCompletionRuleRepository completionRules;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AdminLearningOutcomeService learningOutcomeService;
+
     @Transactional
     public LessonResponse create(UUID moduleId, CreateLessonRequest request) {
         CourseModule module = modules.findById(moduleId)
@@ -40,6 +43,9 @@ public class AdminLessonService {
         lesson.setDescription(request.description());
         lesson.setPosition(request.position());
         lesson.setRequired(request.required());
+        if (learningOutcomeService != null && request.learningOutcomeId() != null) {
+            lesson.setLearningOutcome(learningOutcomeService.resolveForCourse(module.getCourse().getId(), request.learningOutcomeId()));
+        }
         Lesson saved = lessons.saveAndFlush(lesson);
         if (completionRules != null) {
             LessonCompletionRule rule = new LessonCompletionRule();
@@ -63,7 +69,23 @@ public class AdminLessonService {
         lesson.setDescription(request.description());
         lesson.setPosition(request.position());
         lesson.setRequired(request.required());
+        if (learningOutcomeService != null) {
+            lesson.setLearningOutcome(learningOutcomeService.resolveForCourse(
+                    lesson.getModule().getCourse().getId(), request.learningOutcomeId()));
+        }
         return LessonResponse.from(lessons.saveAndFlush(lesson));
+    }
+
+    @Transactional
+    public List<LessonResponse> reorder(UUID moduleId, List<UUID> orderedIds) {
+        if (!modules.existsById(moduleId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "Module not found");
+        }
+        List<Lesson> existing = lessons.findByModule_IdOrderByPositionAsc(moduleId);
+        ReorderHelper.applyOrder(existing, orderedIds, Lesson::getId, Lesson::setPosition,
+                "Bài học không thuộc chương này");
+        lessons.saveAllAndFlush(existing);
+        return lessons.findByModule_IdOrderByPositionAsc(moduleId).stream().map(LessonResponse::from).toList();
     }
 
     @Transactional

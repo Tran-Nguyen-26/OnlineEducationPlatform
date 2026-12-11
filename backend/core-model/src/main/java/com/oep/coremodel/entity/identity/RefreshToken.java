@@ -31,6 +31,18 @@ public class RefreshToken extends BaseEntity {
     @Column(name = "device_info", nullable = true, length = 255)
     private String deviceInfo;
 
+    @Column(name = "device_id", nullable = true, length = 128)
+    private String deviceId;
+
+    @Column(name = "last_used_at", nullable = false)
+    private Instant lastUsedAt = Instant.now();
+
+    @Column(name = "ip_address", nullable = true, length = 64)
+    private String ipAddress;
+
+    @Column(name = "access_jti", nullable = true, length = 64)
+    private String accessJti;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 

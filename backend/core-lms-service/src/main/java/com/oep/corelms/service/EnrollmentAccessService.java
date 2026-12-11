@@ -8,6 +8,7 @@ import com.oep.coremodel.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /** Shared guard: a student may only view/interact with a course's content while actively enrolled in it. */
@@ -20,17 +21,25 @@ public class EnrollmentAccessService {
     public Enrollment requireActiveEnrollment(UUID courseId, UUID studentId) {
         Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
+        Instant now = Instant.now();
+        if (enrollment.getStatus() == EnrollmentStatus.ARCHIVED_STATIC
+                || (enrollment.getStatus() == EnrollmentStatus.ACTIVE && enrollment.isAccessExpired(now))) {
+            throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                    "Thời hạn truy cập khóa học đã kết thúc — tài khoản đang ở chế độ lưu trữ tĩnh (chỉ đọc)");
+        }
         if (enrollment.getStatus() != EnrollmentStatus.ACTIVE) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
         }
         return enrollment;
     }
 
-    /** Read access (outline, files) also stays open after the course is COMPLETED so graduates can revisit material. */
+    /** Read access (outline, files) stays open for ACTIVE, COMPLETED, and ARCHIVED_STATIC enrollments. */
     public Enrollment requireReadableEnrollment(UUID courseId, UUID studentId) {
         Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
-        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE && enrollment.getStatus() != EnrollmentStatus.COMPLETED) {
+        if (enrollment.getStatus() != EnrollmentStatus.ACTIVE
+                && enrollment.getStatus() != EnrollmentStatus.COMPLETED
+                && enrollment.getStatus() != EnrollmentStatus.ARCHIVED_STATIC) {
             throw new BusinessException(ErrorCode.NOT_ENROLLED, "Enrollment is not active");
         }
         return enrollment;

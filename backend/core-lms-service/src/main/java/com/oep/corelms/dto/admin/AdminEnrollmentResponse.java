@@ -19,5 +19,8 @@ public record AdminEnrollmentResponse(
         Instant removedAt,
         BigDecimal feeAmount,
         BigDecimal totalPaid,
-        PaymentStatus paymentStatus) {
+        PaymentStatus paymentStatus,
+        Instant accessExpiresAt,
+        Instant archivedAt,
+        boolean effectivelyArchived) {
 }

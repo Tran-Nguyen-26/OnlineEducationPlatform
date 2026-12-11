@@ -10,7 +10,7 @@ from oep_ai_tutor.migrate import MigrationDriftError, migrate, migration_files
 
 
 def test_migration_versions_are_consecutive_and_database_url_is_required() -> None:
-    assert [version for version, _, _ in migration_files()] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    assert [version for version, _, _ in migration_files()] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     with pytest.raises(ValueError, match="AI_TUTOR_DATABASE_URL"):
         migrate("")
 
@@ -23,7 +23,7 @@ def test_postgres_schema_migrates_idempotently_and_enforces_ownership_constraint
     if not dsn:
         pytest.skip("Set AI_TUTOR_TEST_DATABASE_URL to an isolated PostgreSQL database")
 
-    assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     assert migrate(dsn) == []
 
     with psycopg.connect(dsn) as connection:
@@ -31,7 +31,7 @@ def test_postgres_schema_migrates_idempotently_and_enforces_ownership_constraint
             cursor.execute(
                 "SELECT count(*) FROM ai_tutor.schema_migrations WHERE version IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)"
             )
-            assert cursor.fetchone() == (10,)
+            assert cursor.fetchone() == (11,)
             cursor.execute(
                 "SELECT indexname FROM pg_indexes WHERE schemaname = 'ai_tutor' "
                 "AND indexname IN ('ai_conversations_inactive_retention', "

@@ -14,7 +14,20 @@ public record AttemptResultResponse(
         Instant submittedAt,
         BigDecimal score,
         List<QuestionResult> questionResults,
-        int pendingManual) {
+        int pendingManual,
+        Boolean queued,
+        List<String> socraticHints) {
+
+    public AttemptResultResponse(
+            UUID attemptId,
+            int attemptNumber,
+            QuizAttemptStatus status,
+            Instant submittedAt,
+            BigDecimal score,
+            List<QuestionResult> questionResults,
+            int pendingManual) {
+        this(attemptId, attemptNumber, status, submittedAt, score, questionResults, pendingManual, false, null);
+    }
 
     public record QuestionResult(UUID questionId, Boolean correct, BigDecimal awardedScore) {
     }

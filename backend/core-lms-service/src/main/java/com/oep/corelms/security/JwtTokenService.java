@@ -45,12 +45,18 @@ public class JwtTokenService {
     }
 
     public String issueAccessToken(User user, boolean mustChangePassword) {
+        return issueAccessToken(user, mustChangePassword, java.util.UUID.randomUUID().toString());
+    }
+
+    public String issueAccessToken(User user, boolean mustChangePassword, String jti) {
         Instant now = Instant.now();
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .subject(user.getId().toString())
+                .jwtID(jti)
                 .claim("email", user.getEmail())
                 .claim("role", user.getRole().name())
+                .claim("is_root_admin", user.isRootAdmin())
                 .claim("must_change_password", mustChangePassword)
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(accessTtlSeconds)))

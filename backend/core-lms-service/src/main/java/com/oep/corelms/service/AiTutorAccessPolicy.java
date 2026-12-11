@@ -11,6 +11,8 @@ import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.exam.ActiveExamLock;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -35,7 +37,11 @@ public class AiTutorAccessPolicy {
     private final EnrollmentAccessService enrollmentAccess;
     private final QuizAttemptRepository quizAttempts;
     private final LessonAccessService lessonAccess;
+    private final ExamLockCheckService examLockCheck;
     private final StringRedisTemplate redis;
+
+    @PersistenceContext
+    private EntityManager em;
 
     public record AuthorizedLessonScope(UUID userId, UUID courseId, List<UUID> lessonIds) {
     }
@@ -103,11 +109,14 @@ public class AiTutorAccessPolicy {
     }
 
     private void requireNoActiveExam(UUID userId) {
+
         String cachedExam = null;
-        try {
-            cachedExam = redis.opsForValue().get(ActiveExamLock.key(userId));
-        } catch (RuntimeException ignored) {
-            // Redis is advisory. The primary DB check below is mandatory and fails closed.
+        if (redis != null) {
+            try {
+                cachedExam = redis.opsForValue().get(ActiveExamLock.key(userId));
+            } catch (RuntimeException ignored) {
+                // Redis is advisory. The primary DB check below is mandatory and fails closed.
+            }
         }
         boolean activeExam;
         try {
@@ -117,15 +126,30 @@ public class AiTutorAccessPolicy {
             throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
                     "AI Tutor cannot verify active exam state");
         }
-        if (cachedExam != null && !activeExam) {
+        boolean activeCachedExam = examLockCheck.inspectActiveExamFailClosed(userId).isPresent();
+        if (cachedExam != null && !activeCachedExam && !activeExam && redis != null) {
             try {
                 redis.execute(DELETE_IF_SAME, List.of(ActiveExamLock.key(userId)), cachedExam);
             } catch (RuntimeException ignored) {
                 // A stale key is harmless: the DB remains authoritative on every request.
             }
         }
-        if (activeExam) {
+        if (activeExam || activeCachedExam) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during an active quiz");
         }
+
+    }
+
+    private boolean hasBlockingOfficialOrTimedAttempt(UUID enrollmentId, UUID courseId) {
+        Long count = em.createQuery(
+                        "select count(a) from QuizAttempt a where a.enrollment.id = :eid "
+                                + "and a.quiz.course.id = :cid and a.status = :st "
+                                + "and a.quiz.quizType <> :mini", Long.class)
+                .setParameter("eid", enrollmentId)
+                .setParameter("cid", courseId)
+                .setParameter("st", QuizAttemptStatus.IN_PROGRESS)
+                .setParameter("mini", QuizType.MINI_QUIZ)
+                .getSingleResult();
+        return count != null && count > 0;
     }
 }

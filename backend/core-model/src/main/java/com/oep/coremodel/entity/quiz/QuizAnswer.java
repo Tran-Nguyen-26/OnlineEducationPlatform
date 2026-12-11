@@ -54,4 +54,7 @@ public class QuizAnswer extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "graded_by", nullable = true)
     private User gradedBy;
+
+    @Column(name = "interaction_timestamp", nullable = true)
+    private Instant interactionTimestamp;
 }

@@ -168,6 +168,43 @@ public class MessagingConfig {
         return BindingBuilder.bind(scoreSyncQueue).to(oepExchange).with(MessagingConstants.RK_SCORE_SYNC);
     }
 
+    // ---- Mass Exam async submission pipeline (W01) -----------------------------------------------------------------------
+    @Bean
+    Queue examSubmissionQueue() {
+        return QueueBuilder.durable(MessagingConstants.QUEUE_EXAM_SUBMISSION)
+                .deadLetterExchange(MessagingConstants.DLX)
+                .deadLetterRoutingKey(MessagingConstants.DLQ_EXAM_SUBMISSION_KEY)
+                .build();
+    }
+
+    @Bean
+    Queue examSubmissionDeadLetterQueue() {
+        return QueueBuilder.durable(MessagingConstants.QUEUE_EXAM_SUBMISSION_DLQ).build();
+    }
+
+    @Bean
+    Binding examSubmissionBinding(Queue examSubmissionQueue, TopicExchange oepExchange) {
+        return BindingBuilder.bind(examSubmissionQueue).to(oepExchange).with(MessagingConstants.RK_EXAM_SUBMISSION);
+    }
+
+    @Bean
+    Binding examSubmissionDeadLetterBinding(Queue examSubmissionDeadLetterQueue, DirectExchange deadLetterExchange) {
+        return BindingBuilder.bind(examSubmissionDeadLetterQueue).to(deadLetterExchange)
+                .with(MessagingConstants.DLQ_EXAM_SUBMISSION_KEY);
+    }
+
+    @Bean
+    org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory examSubmissionListenerFactory(
+            org.springframework.boot.autoconfigure.amqp.SimpleRabbitListenerContainerFactoryConfigurer configurer,
+            org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory) {
+        var factory = new org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory();
+        configurer.configure(factory, connectionFactory);
+        factory.setConcurrentConsumers(4);
+        factory.setMaxConcurrentConsumers(8);
+        factory.setPrefetchCount(10);
+        return factory;
+    }
+
     @Bean
     MessageConverter jsonMessageConverter() {
         return new Jackson2JsonMessageConverter();

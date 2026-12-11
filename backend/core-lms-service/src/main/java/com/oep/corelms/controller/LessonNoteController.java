@@ -4,6 +4,7 @@ import com.oep.corelms.repository.LessonNoteRepository;
 import com.oep.corelms.repository.LessonRepository;
 import com.oep.corelms.repository.UserRepository;
 import com.oep.corelms.service.EnrollmentAccessService;
+import com.oep.coremodel.entity.enrollment.Enrollment;
 import com.oep.coremodel.entity.enrollment.LessonNote;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
@@ -49,7 +50,11 @@ public class LessonNoteController {
     @Transactional
     public Map<String, Object> save(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID lessonId, @jakarta.validation.Valid @RequestBody SaveNoteRequest body) {
         UUID studentId = UUID.fromString(jwt.getSubject());
-        requireAccess(lessonId, studentId);
+        Enrollment enrollment = requireAccess(lessonId, studentId);
+        if (enrollment.isEffectivelyArchived(Instant.now())) {
+            throw new BusinessException(ErrorCode.ACCESS_EXPIRED,
+                    "Thời hạn truy cập khóa học đã kết thúc — ghi chú chỉ được phép đọc");
+        }
         String content = body.content() == null ? "" : body.content();
         LessonNote note = notes.findByStudent_IdAndLesson_Id(studentId, lessonId).orElseGet(() -> {
             LessonNote n = new LessonNote();
@@ -63,10 +68,10 @@ public class LessonNoteController {
         return Map.of("content", note.getContent(), "updatedAt", note.getUpdatedAt());
     }
 
-    private void requireAccess(UUID lessonId, UUID studentId) {
+    private Enrollment requireAccess(UUID lessonId, UUID studentId) {
         UUID courseId = lessons.findById(lessonId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Lesson not found"))
                 .getModule().getCourse().getId();
-        access.requireReadableEnrollment(courseId, studentId);
+        return access.requireReadableEnrollment(courseId, studentId);
     }
 }

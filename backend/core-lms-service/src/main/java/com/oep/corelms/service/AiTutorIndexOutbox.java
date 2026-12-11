@@ -52,6 +52,20 @@ public class AiTutorIndexOutbox {
         return publishIfEligible(content, eventId);
     }
 
+    /** Enqueue a DEACTIVATE outbox event when an indexed subtitle/source is removed. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean publishDeactivate(LessonContent content) {
+        if (content.getLesson() == null || content.getLesson().getModule() == null
+                || content.getLesson().getModule().getCourse() == null) {
+            return false;
+        }
+        var event = new AiIndexRequestedEvent(UUID.randomUUID(), content.getId(),
+                content.getLesson().getModule().getCourse().getId(), content.getLesson().getId(),
+                content.getVersionNumber(), "DEACTIVATE");
+        em.persist(OutboxEvents.aiIndex(event, mapper));
+        return true;
+    }
+
     private boolean publishIfEligible(LessonContent content, UUID eventId) {
         if (content.getUploadStatus() != UploadStatus.AVAILABLE
                 || content.getLesson().getModule().getCourse().getLifecycleStatus() != CourseLifecycleStatus.PUBLISHED

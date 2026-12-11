@@ -142,7 +142,7 @@ public class AiTutorFileReplacementService {
     public LessonContentResponse completeUpload(UUID contentId, CompleteUploadRequest request, UUID adminId) {
         return tx.execute(status -> {
             LessonContent content = locked(contentId);
-            if (content.getUploadStatus() != UploadStatus.PENDING) {
+            if (content.getUploadStatus() != UploadStatus.PENDING && !legacy.hasPendingUpload(contentId)) {
                 throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION,
                         "An upload grant must precede file completion");
             }

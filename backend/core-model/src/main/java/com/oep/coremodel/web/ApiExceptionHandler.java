@@ -18,6 +18,7 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.net.URI;
 import java.sql.SQLException;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -31,7 +32,7 @@ public abstract class ApiExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ProblemDetail> handleBusiness(BusinessException ex) {
-        return problem(ex.getCode().status(), ex.getCode().name(), ex.getMessage());
+        return problem(ex.getCode().status(), ex.getCode().name(), ex.getMessage(), ex.getDetails());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -91,11 +92,18 @@ public abstract class ApiExceptionHandler {
     }
 
     protected static ResponseEntity<ProblemDetail> problem(HttpStatusCode status, String code, String message) {
+        return problem(status, code, message, null);
+    }
+
+    protected static ResponseEntity<ProblemDetail> problem(HttpStatusCode status, String code, String message, Map<String, Object> details) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, message);
         pd.setType(URI.create("https://oep.local/problems/" + code.toLowerCase().replace('_', '-')));
         pd.setTitle(code);
         pd.setProperty("code", code);
         pd.setProperty("message", message);
+        if (details != null) {
+            pd.setProperty("details", details);
+        }
         return ResponseEntity.status(status).body(pd);
     }
 }

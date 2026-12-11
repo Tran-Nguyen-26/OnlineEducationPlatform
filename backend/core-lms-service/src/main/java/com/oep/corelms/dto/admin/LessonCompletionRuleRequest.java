@@ -11,5 +11,10 @@ public record LessonCompletionRuleRequest(
         @Min(0) int minimumTimeSeconds,
         @NotNull @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal minVideoPercentage,
         boolean requireQuiz,
-        boolean requireAssignment) {
+        boolean requireAssignment,
+        boolean requireDocRead) {
+    public LessonCompletionRuleRequest(int minimumTimeSeconds, BigDecimal minVideoPercentage,
+                                       boolean requireQuiz, boolean requireAssignment) {
+        this(minimumTimeSeconds, minVideoPercentage, requireQuiz, requireAssignment, false);
+    }
 }

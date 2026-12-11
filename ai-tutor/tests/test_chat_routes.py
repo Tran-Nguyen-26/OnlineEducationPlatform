@@ -64,6 +64,8 @@ def test_admin_chat_quota_requires_distinct_service_scope(chat_dsn: str,
         assert updated.status_code == 200
         assert updated.json()["daily_questions"] == 3
         assert client.get(path, headers=headers("ai:config")).json()["daily_questions"] == 3
+        assert client.put(path, headers=headers("ai:config"),
+                          json={"daily_questions": 20}).status_code == 200
 
 
 class FakeEmbedding:

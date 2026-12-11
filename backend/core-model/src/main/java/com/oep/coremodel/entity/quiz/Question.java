@@ -1,6 +1,7 @@
 package com.oep.coremodel.entity.quiz;
 
 import com.oep.coremodel.entity.BaseEntity;
+import com.oep.coremodel.entity.course.LearningOutcome;
 import com.oep.coremodel.entity.identity.User;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -35,6 +36,14 @@ public class Question extends BaseEntity {
 
     @Column(name = "keyword_answer", nullable = true, length = 255)
     private String keywordAnswer;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "learning_outcome_id", nullable = true)
+    private LearningOutcome learningOutcome;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "bloom_level", nullable = true, length = 20)
+    private BloomLevel bloomLevel;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "created_by", nullable = true)

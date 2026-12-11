@@ -6,4 +6,10 @@ ai-tutor/evaluation/runs/
 graphify-out/
 openspec/
 frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
 frontend/.openapi-mock-combined.yaml
+ai-tutor/.coverage
+ai-tutor/coverage.json
+ai-tutor/htmlcov/
+docs/testing/evidence/playwright-artifacts/

@@ -33,7 +33,7 @@ public class AdminLessonCompletionRuleController {
         LessonCompletionRuleResponse response = ruleService.upsert(lessonId, request);
         auditLogService.record(UUID.fromString(jwt.getSubject()), "SET_LESSON_COMPLETION_RULE", "LESSON", lessonId,
                 Map.of("minimumTimeSeconds", request.minimumTimeSeconds(), "requireQuiz", request.requireQuiz(),
-                        "requireAssignment", request.requireAssignment()));
+                        "requireAssignment", request.requireAssignment(), "requireDocRead", request.requireDocRead()));
         return response;
     }
 

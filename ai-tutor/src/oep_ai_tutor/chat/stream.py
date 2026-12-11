@@ -24,7 +24,7 @@ from oep_ai_tutor.chat.routes import (
     ABSTENTION, CHAT_DEADLINE_SECONDS, GENERIC_PRACTICE, INSTRUCTIONS, LESSON_NUMBER,
     MIN_COSINE_SIMILARITY,
     SendTurn, _check_saved_citations, _check_sources, _cited_chunks, _continue_history,
-    _history,
+    _history, _retrieval_only,
     _clarification_question, _clarify_without_evidence,
     _course_practice_evidence, _instructions, _looks_like_refusal,
     _normalize_citation_markers, _practice_mode, _practice_questions,
@@ -98,7 +98,11 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                                        "Course materials are not indexed yet")
                 claim = claim_chat_request(
                     connection, identity, conversation_id, key,
-                    normalized_payload_hash(question, lesson_ids))
+                    normalized_payload_hash(
+                        question, lesson_ids,
+                        lesson_id=body.lesson_id,
+                        video_timestamp_seconds=body.video_timestamp_seconds,
+                    ))
                 if isinstance(claim, ChatReplay):
                     saved = replay_chat_request(
                         connection, identity, conversation_id, claim,
@@ -158,7 +162,10 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                         dimension=embedding.dimension) if practice_mode in ("feedback", "continue") else
                         retrieve(connection, store=store, embedding=embedding,
                                  course_id=identity.course_id, lesson_ids=lesson_ids,
-                                 space_key=space_key, query=query))
+                                 space_key=space_key, query=query,
+                                 preferred_lesson_id=body.lesson_id,
+                                 video_timestamp_seconds=body.video_timestamp_seconds))
+
                     if not evidence or max(item.score for item in evidence) < MIN_COSINE_SIMILARITY:
                         clarification, check = ((_clarify_without_evidence(client, question, history)
                                                  if lesson_ids else (None, None)))
@@ -241,7 +248,19 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                                             yield frame
                                     client.remaining()
                     except (GenerationProviderError, httpx.TimeoutException):
-                        raise
+                        if pieces:
+                            raise
+                        answer, cited = _retrieval_only(evidence)
+                        client.remaining()
+                        final = finish_chat_request(
+                            connection, identity, conversation_id, claim, question,
+                            answer, answer_status="RETRIEVED", cited_chunk_ids=cited,
+                            readable_lesson_ids=lesson_ids, space_key=space_key,
+                            dimension=embedding.dimension, input_tokens=0, output_tokens=0,
+                            generation_model="retrieval-only")
+                        completed = True
+                        yield _frame("final", final)
+                        return
                     answer = _repair_practice_duplicates(
                         provider, _normalize_citation_markers("".join(pieces)),
                         question=question, history=history, mode=practice_mode,

@@ -25,10 +25,20 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -166,7 +176,7 @@ class Wave0AssessmentHardeningTest {
     }
 
     @Test
-    void uploadVerifiesS3HeadObjectReturnsFileIdSupportsDownloadAndEnforcesBlindGrading() {
+    void uploadVerifiesS3HeadObjectReturnsFileIdSupportsDownloadAndEnforcesBlindGrading() throws Exception {
         Assignment a = new Assignment();
         a.setCourse(course1);
         a.setCreatedBy(admin);
@@ -178,15 +188,23 @@ class Wave0AssessmentHardeningTest {
         a.setMaxScore(BigDecimal.TEN);
         a = assignments.save(a);
 
+        byte[] pdfBytes = buildValidPdfBytes();
         var sub = submissionService.submitText(a.getId(), student.getId(), "Noi dung");
         var uploadUrl = submissionService.requestFileUploadUrl(sub.id(), student.getId(),
-                new RequestFileUploadRequest("bai.pdf", "application/pdf", 1024L));
+                new RequestFileUploadRequest("bai.pdf", "application/pdf", (long) pdfBytes.length));
         assertNotNull(uploadUrl.fileId());
 
         when(s3Client.headObject(any(HeadObjectRequest.class)))
-                .thenReturn(HeadObjectResponse.builder().contentLength(1024L).contentType("application/pdf").build());
-        var completed = submissionService.completeFileUpload(uploadUrl.fileId(), student.getId(), new CompleteFileUploadRequest(1024L));
+                .thenReturn(HeadObjectResponse.builder().contentLength((long) pdfBytes.length).contentType("application/pdf").build());
+        when(s3Client.getObject(any(GetObjectRequest.class)))
+                .thenAnswer(inv -> new ResponseInputStream<>(
+                        GetObjectResponse.builder().contentLength((long) pdfBytes.length).contentType("application/pdf").build(),
+                        new ByteArrayInputStream(pdfBytes)));
+        var completed = submissionService.completeFileUpload(
+                uploadUrl.fileId(), student.getId(), new CompleteFileUploadRequest((long) pdfBytes.length));
         assertEquals(UploadStatus.AVAILABLE, completed.uploadStatus());
+        assertTrue(completed.extractedWordCount() >= 50);
+        assertTrue(completed.extractedCharCount() >= 300);
         assertNotNull(submissionService.getFileViewUrl(uploadUrl.fileId(), gv1.getId(), "INSTRUCTOR"));
 
         // Blind grading on pendingGrading
@@ -257,5 +275,24 @@ class Wave0AssessmentHardeningTest {
                 started.attemptId(), gv1.getId(), "INSTRUCTOR",
                 new QuizGradingDtos.AdjustScoreRequest(BigDecimal.ONE, "Manual override")));
         assertEquals(ErrorCode.FORBIDDEN, ex.getCode());
+    }
+
+    private static byte[] buildValidPdfBytes() throws Exception {
+        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 11);
+                cs.newLineAtOffset(50, 720);
+                for (int i = 1; i <= 10; i++) {
+                    cs.showText("Paragraph " + i + " contains clear analytical reasoning and structured academic essay content.");
+                    cs.newLineAtOffset(0, -16);
+                }
+                cs.endText();
+            }
+            doc.save(out);
+            return out.toByteArray();
+        }
     }
 }

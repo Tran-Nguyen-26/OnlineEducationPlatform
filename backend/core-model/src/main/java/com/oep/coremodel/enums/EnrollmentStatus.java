@@ -5,5 +5,6 @@ public enum EnrollmentStatus {
     COMPLETED,
     WITHDRAWN,
     REMOVED,
-    WAITLISTED
+    WAITLISTED,
+    ARCHIVED_STATIC
 }

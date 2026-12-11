@@ -22,6 +22,9 @@ public final class MessagingConstants {
     public static final String QUEUE_AI_INDEX = "oep.ai-tutor.index";
     public static final String QUEUE_AI_INDEX_DLQ = "oep.ai-tutor.index.dlq";
     public static final String DLQ_AI_INDEX_KEY = "ai.index.dead";
+    public static final String QUEUE_EXAM_SUBMISSION = "oep.worker.exam-submission";
+    public static final String QUEUE_EXAM_SUBMISSION_DLQ = "oep.worker.exam-submission.dlq";
+    public static final String DLQ_EXAM_SUBMISSION_KEY = "exam-submission.dead";
 
     public static final String RK_QUIZ_PUBLISHED = "quiz.published";
     public static final String RK_NOTIFICATION = "notification.requested";
@@ -29,4 +32,5 @@ public final class MessagingConstants {
     public static final String RK_VIDEO_TRANSCODE = "video.transcode";
     public static final String RK_AI_INDEX = "ai.index.requested";
     public static final String RK_SCORE_SYNC = "exam.score.sync";
+    public static final String RK_EXAM_SUBMISSION = "exam.submission";
 }

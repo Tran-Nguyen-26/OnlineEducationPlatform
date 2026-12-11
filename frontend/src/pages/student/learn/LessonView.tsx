@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock, Lock, PartyPopper } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bot, CheckCircle2, Circle, Clock, Lock, PartyPopper, Sparkles, X } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import type { AssignmentResponseLike, FlatLesson } from './types'
-import type { StudentQuizResponse } from '../../../types/api'
+import type { ContentType, StudentQuizResponse } from '../../../types/api'
+import type { TimestampContext } from '../../../types/wave4Ai'
 import { Button } from '../../../components/ui/Button'
 import { CourseQaTab } from '../../../components/CourseQaTab'
 import { LessonContent } from './LessonContent'
+import type { VideoPlayerController } from './HlsVideo'
+import type { ArchivedQuotaInfo } from './useStreamHeartbeat'
 import { NotesPanel } from './NotesPanel'
 import { useVideoProgress } from './useVideoProgress'
+import { AiTutorPanel } from '../course-viewer/AiTutorPanel'
 import { QuizRow } from '../course-viewer/QuizzesTab'
 import { AssignmentRow } from '../course-viewer/AssignmentsTab'
 import type { Citation } from '../course-viewer/AiTutorPanel'
@@ -19,17 +23,35 @@ export function readingMinutes(lesson: FlatLesson) {
   return Math.max(1, Math.round(words / 200))
 }
 
-export function LessonView({ courseId, lesson, prev, next, onGo, onOpenCitation, quizzes, assignments, readOnly, seekSeconds }: {
+export function LessonView({
+  courseId,
+  lesson,
+  prev,
+  next,
+  onGo,
+  onOpenCitation,
+  quizzes,
+  assignments,
+  readOnly,
+  archived,
+  initialSeekSeconds,
+  onNavigateLessonTimestamp,
+  onArchivedQuotaUpdate,
+}: {
+
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
   next: FlatLesson | null
   onGo: (lessonId: string) => void
-  onOpenCitation: (citation: Citation) => void
+  onOpenCitation?: (citation: Citation) => void
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
-  seekSeconds: number | null
+  archived?: boolean
+  initialSeekSeconds?: number | null
+  onNavigateLessonTimestamp?: (lessonId: string, seconds?: number | null) => void
+  onArchivedQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }) {
   if (lesson.locked) {
     return (
@@ -44,37 +66,124 @@ export function LessonView({ courseId, lesson, prev, next, onGo, onOpenCitation,
       </article>
     )
   }
-  return <LessonBody courseId={courseId} lesson={lesson} prev={prev} next={next} onGo={onGo} onOpenCitation={onOpenCitation} quizzes={quizzes} assignments={assignments} readOnly={readOnly} seekSeconds={seekSeconds} />
+  return (
+    <LessonBody
+      courseId={courseId}
+      lesson={lesson}
+      prev={prev}
+      next={next}
+      onGo={onGo}
+      onOpenCitation={onOpenCitation}
+      quizzes={quizzes}
+      assignments={assignments}
+      readOnly={readOnly}
+      archived={archived}
+      initialSeekSeconds={initialSeekSeconds}
+      onNavigateLessonTimestamp={onNavigateLessonTimestamp}
+      onArchivedQuotaUpdate={onArchivedQuotaUpdate}
+    />
+  )
 }
 
-function LessonBody({ courseId, lesson, prev, next, onGo, onOpenCitation, quizzes, assignments, readOnly, seekSeconds }: {
+function LessonBody({
+  courseId,
+  lesson,
+  prev,
+  next,
+  onGo,
+  onOpenCitation,
+  quizzes,
+  assignments,
+  readOnly,
+  archived,
+  initialSeekSeconds,
+  onNavigateLessonTimestamp,
+  onArchivedQuotaUpdate,
+}: {
+
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
   next: FlatLesson | null
   onGo: (lessonId: string) => void
-  onOpenCitation: (citation: Citation) => void
+  onOpenCitation?: (citation: Citation) => void
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
-  seekSeconds: number | null
+  archived?: boolean
+  initialSeekSeconds?: number | null
+  onNavigateLessonTimestamp?: (lessonId: string, seconds?: number | null) => void
+  onArchivedQuotaUpdate?: (info: ArchivedQuotaInfo) => void
 }) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [finished, setFinished] = useState(false)
   const completed = lesson.progressStatus === 'COMPLETED'
   const started = useRef<string | null>(null)
+  const videoControllerRef = useRef<VideoPlayerController | null>(null)
+  const appliedSeekKeyRef = useRef<string | null>(null)
   const [livePercent, setLivePercent] = useState(0)
   const [elapsed, setElapsed] = useState(0)
-  const reportVideo = useVideoProgress(courseId, lesson.id, !readOnly)
-  const onVideoPercent = (p: number) => { setLivePercent((v) => Math.max(v, Math.floor(p))); reportVideo(p) }
+  const [localDocReadAt, setLocalDocReadAt] = useState<string | null>(lesson.docReadAt ?? null)
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
+  const [aiTimestampContext, setAiTimestampContext] = useState<TimestampContext | null>(null)
+  const hasUploadedVideo = lesson.contents.some((c) => c.contentType === 'VIDEO' || Boolean(c.mimeType?.startsWith('video/')))
+  const reportVideo = useVideoProgress(courseId, lesson.id, !readOnly, hasUploadedVideo)
+  const onVideoPercent = (p: number, contentType?: ContentType) => {
+    setLivePercent((v) => Math.max(v, Math.floor(p)))
+    reportVideo(p, contentType)
+  }
+  const handleVideoController = useCallback(
+    (ctrl: VideoPlayerController | null) => {
+      videoControllerRef.current = ctrl
+      if (ctrl && initialSeekSeconds != null && Number.isFinite(initialSeekSeconds) && initialSeekSeconds >= 0) {
+        const key = `${lesson.id}:${initialSeekSeconds}`
+        if (appliedSeekKeyRef.current !== key) {
+          appliedSeekKeyRef.current = key
+          ctrl.seekTo(initialSeekSeconds)
+        }
+      }
+    },
+    [initialSeekSeconds, lesson.id],
+  )
+  useEffect(() => {
+    if (
+      videoControllerRef.current &&
+      initialSeekSeconds != null &&
+      Number.isFinite(initialSeekSeconds) &&
+      initialSeekSeconds >= 0
+    ) {
+      const key = `${lesson.id}:${initialSeekSeconds}`
+      if (appliedSeekKeyRef.current !== key) {
+        appliedSeekKeyRef.current = key
+        videoControllerRef.current.seekTo(initialSeekSeconds)
+      }
+    }
+  }, [initialSeekSeconds, lesson.id])
+  const getVideoTimestamp = useCallback(() => {
+    const ctrl = videoControllerRef.current
+    return ctrl ? Math.floor(ctrl.getCurrentTime()) : null
+  }, [])
+  const handleSeekTimestamp = useCallback((sec: number) => {
+    videoControllerRef.current?.seekTo(sec)
+  }, [])
+  const openAiAtCurrentTimestamp = useCallback(() => {
+    const rawSec = getVideoTimestamp() ?? 0
+    const seconds = Math.max(0, Math.floor(rawSec))
+    setAiTimestampContext({
+      lessonId: lesson.id,
+      lessonTitle: lesson.title,
+      seconds,
+    })
+    setAiDrawerOpen(true)
+  }, [getVideoTimestamp, lesson.id, lesson.title])
 
   const progress = useMutation({
     mutationFn: (status: 'IN_PROGRESS' | 'COMPLETED') => apiClient.patch(`/api/lessons/${lesson.id}/progress`, { status }).then(() => status),
     onSuccess: (status) => {
       setError(null)
       queryClient.invalidateQueries({ queryKey: ['student', 'courses', courseId, 'outline'] })
-      queryClient.invalidateQueries({ queryKey: ['student', 'my-progress'] })
+      queryClient.invalidateQueries({ queryKey: ['student', 'progress'] })
       if (status === 'COMPLETED') {
         if (next) onGo(next.id)
         else setFinished(true)
@@ -82,6 +191,13 @@ function LessonBody({ courseId, lesson, prev, next, onGo, onOpenCitation, quizze
     },
     onError: (e) => setError(getApiErrorMessage(e)),
   })
+
+  useEffect(() => {
+    setLocalDocReadAt(lesson.docReadAt ?? null)
+    setAiDrawerOpen(false)
+    setAiTimestampContext(null)
+    appliedSeekKeyRef.current = null
+  }, [lesson.id, lesson.docReadAt])
 
   // First visit marks the lesson IN_PROGRESS so the server starts counting time on it (completion rules, GAPS G2).
   useEffect(() => {
@@ -99,11 +215,11 @@ function LessonBody({ courseId, lesson, prev, next, onGo, onOpenCitation, quizze
   }, [lesson.id])
 
   const lessonQuizzes = quizzes.filter((q) => q.lessonId === lesson.id)
+  const requiredQuizzes = lessonQuizzes.filter((q) => q.quizType !== 'PRE_TEST')
   const lessonAssignments = assignments.filter((a) => a.lessonId === lesson.id)
+  const effectiveDocReadAt = lesson.docReadAt ?? localDocReadAt
   const videos = lesson.contents.filter((item) => item.contentType === 'VIDEO')
   const vttTracks = lesson.contents.filter((item) => item.contentType === 'FILE' && item.uploadStatus === 'AVAILABLE' && item.fileName?.toLowerCase().endsWith('.vtt'))
-  // The outline has no video-to-track relationship. Avoid attaching a track to
-  // the wrong video when a lesson contains multiple candidates.
   const subtitleContentId = videos.length === 1 && vttTracks.length === 1 ? vttTracks[0].id : null
 
   return (
@@ -114,23 +230,108 @@ function LessonBody({ courseId, lesson, prev, next, onGo, onOpenCitation, quizze
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
         <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-[#f4f3ff] px-3"><Clock size={14} /> ~{readingMinutes(lesson)} phút đọc</span>
         <span className="inline-flex min-h-8 items-center rounded-full bg-[#f4f3ff] px-3">{lesson.required ? 'Bài bắt buộc' : 'Bài tham khảo'}</span>
+        {lesson.fastTracked && (
+          <span className="inline-flex min-h-8 items-center gap-1 rounded-full bg-teal-100 px-3 font-semibold text-teal-800">
+            <Sparkles size={12} /> Fast-Track (Pre-test ≥ 85%)
+          </span>
+        )}
         {completed && <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-emerald-100 px-3 font-semibold text-emerald-900"><CheckCircle2 size={14} /> Đã hoàn thành</span>}
       </div>
+      {lesson.fastTracked && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-xs text-teal-900">
+          <Sparkles size={16} className="mt-0.5 shrink-0 text-teal-700" />
+          <div>
+            <span className="font-semibold">Đã mở khóa Fast-Track (Pre-test ≥ 85%):</span> Bạn đã đạt từ 85% trở lên ở bài kiểm tra đầu vào — được miễn khóa tuần tự và yêu cầu phần trăm xem video cho bài học này.
+          </div>
+        </div>
+      )}
       {lesson.description && <p className="mt-5 text-base leading-8 text-slate-700 sm:text-lg">{lesson.description}</p>}
 
       <div className="mt-4">
-        {lesson.contents.map((c, i) => <LessonContent key={c.id} content={c} idPrefix={`c${i}`} onVideoPercent={onVideoPercent}
-          subtitleContentId={c.id === videos[0]?.id ? subtitleContentId : null}
-          seekSeconds={c.contentType === 'VIDEO' && lesson.contents.find((item) => item.contentType === 'VIDEO')?.id === c.id ? seekSeconds : null} />)}
+        {lesson.contents.map((c, i) => (
+          <LessonContent
+            key={c.id}
+            courseId={courseId}
+            content={c}
+            lessonId={lesson.id}
+            idPrefix={`c${i}`}
+            onVideoPercent={onVideoPercent}
+            requireDocRead={lesson.completionRequirement?.requireDocRead}
+            docReadAt={effectiveDocReadAt}
+            readOnly={readOnly}
+            initialSeekSeconds={initialSeekSeconds}
+            subtitleContentId={c.id === videos[0]?.id ? subtitleContentId : null}
+            onDocReadSuccess={setLocalDocReadAt}
+            onVideoController={handleVideoController}
+            onQuotaUpdate={onArchivedQuotaUpdate}
+          />
+        ))}
+        {hasUploadedVideo && !readOnly && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-2.5">
+            <span className="text-xs text-slate-600">
+              Thắc mắc về đoạn đang xem? Hỏi AI Tutor kèm mốc thời gian video.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={openAiAtCurrentTimestamp}
+            >
+              <Bot size={15} /> Hỏi AI đoạn này (±90s)
+            </Button>
+          </div>
+        )}
         {lesson.contents.length === 0 && <p className="mt-8 text-slate-400">Bài học này chưa có nội dung.</p>}
       </div>
+
+      {aiDrawerOpen && !readOnly && (
+        <aside
+          aria-label="Bảng AI Tutor theo mốc video"
+          className="fixed inset-y-0 right-0 z-40 flex w-full max-w-2xl flex-col border-l border-slate-200 bg-white shadow-2xl"
+        >
+          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Bot size={16} className="text-indigo-600" />
+              <span>AI Tutor · {lesson.title}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAiDrawerOpen(false)}
+              aria-label="Đóng AI Tutor"
+              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-4">
+            <AiTutorPanel
+              courseId={courseId}
+              timestampContext={aiTimestampContext}
+              onClearTimestampContext={() => setAiTimestampContext(null)}
+              onOpenCitation={(citation) => {
+                if (citation.lesson_id === lesson.id) {
+                  if (citation.start_seconds != null) {
+                    handleSeekTimestamp(citation.start_seconds)
+                  }
+                } else if (onNavigateLessonTimestamp) {
+                  onNavigateLessonTimestamp(citation.lesson_id, citation.start_seconds)
+                } else {
+                  onGo(citation.lesson_id)
+                }
+              }}
+            />
+          </div>
+        </aside>
+      )}
 
       {(lessonQuizzes.length > 0 || lessonAssignments.length > 0) && (
         <section className="mt-12">
           <h2 className="mb-3 text-xl font-semibold text-slate-900">Kiểm tra kiến thức</h2>
           <div className="space-y-3">
-            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} onOpenCitation={onOpenCitation} />)}
-            {lessonAssignments.map((a) => <AssignmentRow key={a.id} courseId={courseId} assignment={a as never} />)}
+            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} archived={archived}
+              onOpenCitation={onOpenCitation ?? ((citation) => onGo(citation.lesson_id))} />)}
+            {lessonAssignments.map((a) => <AssignmentRow key={a.id} courseId={courseId} assignment={a as never} readOnly={readOnly} />)}
+
           </div>
         </section>
       )}
@@ -139,7 +340,14 @@ function LessonBody({ courseId, lesson, prev, next, onGo, onOpenCitation, quizze
 
       <section className="mt-12 border-t border-slate-200 pt-6">
         <h2 className="mb-2 text-base font-semibold text-slate-800">Hỏi đáp về bài học này</h2>
-        <CourseQaTab courseId={courseId} lessonId={lesson.id} compact readOnly={readOnly} />
+        <CourseQaTab
+          courseId={courseId}
+          lessonId={lesson.id}
+          compact
+          readOnly={readOnly}
+          getVideoTimestamp={hasUploadedVideo ? getVideoTimestamp : undefined}
+          onSeekTimestamp={hasUploadedVideo ? handleSeekTimestamp : undefined}
+        />
       </section>
 
 
@@ -148,7 +356,8 @@ function LessonBody({ courseId, lesson, prev, next, onGo, onOpenCitation, quizze
           lesson={lesson}
           elapsed={elapsed}
           livePercent={livePercent}
-          quizDone={lessonQuizzes.length === 0 || lessonQuizzes.every((q) => q.passed === true || (q.passed == null && q.attemptsUsed > 0))}
+          docReadAt={effectiveDocReadAt}
+          quizDone={requiredQuizzes.length === 0 || requiredQuizzes.every((q) => q.passed === true || (q.passed == null && q.attemptsUsed > 0))}
           assignmentDone={lessonAssignments.length === 0 || lessonAssignments.every((a) => a.submissionCount > 0)}
         />
       )}
@@ -185,15 +394,16 @@ function LessonBody({ courseId, lesson, prev, next, onGo, onOpenCitation, quizze
   )
 }
 
-function Requirements({ lesson, elapsed, livePercent, quizDone, assignmentDone }: {
-  lesson: FlatLesson; elapsed: number; livePercent: number; quizDone: boolean; assignmentDone: boolean
+function Requirements({ lesson, elapsed, livePercent, docReadAt, quizDone, assignmentDone }: {
+  lesson: FlatLesson; elapsed: number; livePercent: number; docReadAt: string | null; quizDone: boolean; assignmentDone: boolean
 }) {
   const r = lesson.completionRequirement!
   // Server measures time since the lesson was first opened; local counter is a conservative estimate of that.
   const seconds = Math.max(lesson.timeSpentSeconds, elapsed)
   const items: { ok: boolean; text: string }[] = []
   if (r.minimumTimeSeconds > 0) items.push({ ok: seconds >= r.minimumTimeSeconds, text: `Dành ít nhất ${r.minimumTimeSeconds} giây cho bài học (${Math.min(seconds, r.minimumTimeSeconds)}/${r.minimumTimeSeconds}s)` })
-  if (r.minVideoPercentage) { const w = Math.max(lesson.watchedPercent, livePercent); items.push({ ok: w >= r.minVideoPercentage, text: `Xem ít nhất ${r.minVideoPercentage}% video (hiện ${w}%)` }) }
+  if (r.minVideoPercentage && !lesson.fastTracked) { const w = Math.max(lesson.watchedPercent, livePercent); items.push({ ok: w >= r.minVideoPercentage, text: `Xem ít nhất ${r.minVideoPercentage}% video (hiện ${w}%)` }) }
+  if (r.requireDocRead) items.push({ ok: Boolean(docReadAt), text: 'Xác nhận đã đọc tài liệu bài học' })
   if (r.requireQuiz) items.push({ ok: quizDone, text: 'Làm quiz của bài học' })
   if (r.requireAssignment) items.push({ ok: assignmentDone, text: 'Nộp bài tập của bài học' })
   if (items.length === 0) return null

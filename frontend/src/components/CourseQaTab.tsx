@@ -1,31 +1,45 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Paperclip, Send, X } from 'lucide-react'
+import { Clock, Paperclip, Send, X } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../lib/apiClient'
 import type { MessageResponse } from '../types/api'
 import { Button } from './ui/Button'
+import { Tooltip } from './ui/Tooltip'
+
+function formatTimestamp(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  const mins = Math.floor(s / 60)
+  const secs = s % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
 
 export function CourseQaTab({
   courseId,
   lessonId,
   compact,
   readOnly,
+  getVideoTimestamp,
+  onSeekTimestamp,
 }: {
   courseId: string
   lessonId?: string
   compact?: boolean
   readOnly?: boolean
+  getVideoTimestamp?: () => number | null
+  onSeekTimestamp?: (sec: number) => void
 }) {
   const queryClient = useQueryClient()
   const [content, setContent] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
+  const [attachTimestamp, setAttachTimestamp] = useState(true)
   const queryKey = ['course-messages', courseId, lessonId ?? 'general']
 
   useEffect(() => {
     setContent('')
     setFiles([])
     setError(null)
+    setAttachTimestamp(true)
   }, [courseId, lessonId])
 
   const messagesQuery = useQuery({
@@ -38,7 +52,14 @@ export function CourseQaTab({
 
   const sendMutation = useMutation({
     mutationFn: async () => {
-      const { data: msg } = await apiClient.post<MessageResponse>(`/api/courses/${courseId}/messages`, { content, lessonId: lessonId ?? null })
+      const rawTs = lessonId && attachTimestamp && getVideoTimestamp ? getVideoTimestamp() : null
+      const videoTimestampSeconds =
+        rawTs !== null && Number.isFinite(rawTs) ? Math.max(0, Math.floor(rawTs)) : undefined
+      const payload =
+        videoTimestampSeconds !== undefined
+          ? { content, lessonId: lessonId ?? null, videoTimestampSeconds }
+          : { content, lessonId: lessonId ?? null }
+      const { data: msg } = await apiClient.post<MessageResponse>(`/api/courses/${courseId}/messages`, payload)
       for (const f of files) {
         const { data: up } = await apiClient.post<{ uploadUrl: string; objectKey: string }>(`/api/courses/${courseId}/messages/${msg.id}/attachments/upload-url`, {
           fileName: f.name, mimeType: f.type || 'application/octet-stream', fileSize: f.size,
@@ -69,7 +90,7 @@ export function CourseQaTab({
         {messagesQuery.data?.length === 0 && <p className="text-sm text-slate-400">Chưa có câu hỏi nào — hãy là người đầu tiên hỏi!</p>}
         {messagesQuery.data?.map((m) => (
           <div key={m.id} className="rounded-md bg-slate-50 p-3">
-            <div className="mb-1 flex items-center gap-2 text-xs">
+            <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
               <span className="font-medium text-slate-800">{m.senderName}</span>
               <span
                 className={
@@ -82,6 +103,18 @@ export function CourseQaTab({
               >
                 {m.senderRole === 'INSTRUCTOR' ? 'Giáo viên' : m.senderRole === 'ADMIN' ? 'Admin' : 'Học sinh'}
               </span>
+              {m.videoTimestampSeconds != null && (
+                <Tooltip content={`Mốc video ${formatTimestamp(m.videoTimestampSeconds)}`}>
+                  <button
+                    type="button"
+                    onClick={() => onSeekTimestamp?.(m.videoTimestampSeconds!)}
+                    className={`inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 ${onSeekTimestamp ? 'hover:bg-indigo-200 cursor-pointer' : 'cursor-default'}`}
+                  >
+                    <Clock size={11} />
+                    {formatTimestamp(m.videoTimestampSeconds)}
+                  </button>
+                </Tooltip>
+              )}
               <span className="text-slate-400">{new Date(m.createdAt).toLocaleString('vi-VN')}</span>
             </div>
             <p className="whitespace-pre-wrap text-sm text-slate-700">{m.content}</p>
@@ -111,20 +144,38 @@ export function CourseQaTab({
           Khóa học đã kết thúc — chế độ chỉ đọc.
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-slate-200 p-3">
-          <label className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100" title="Đính kèm file (tối đa 3 file, 10MB mỗi file)">
-            <Paperclip size={16} />
-            <input type="file" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles((fs) => [...fs, ...picked].slice(0, 3)); e.target.value = '' }} />
-          </label>
-          <input
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="Nhập câu hỏi hoặc câu trả lời..."
-            className="h-10 flex-1 rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-slate-500"
-          />
-          <Button type="submit" size="sm" disabled={sendMutation.isPending || !content.trim()}>
-            <Send size={14} />
-          </Button>
+        <form onSubmit={handleSubmit} className="border-t border-slate-200 p-3">
+          {lessonId && getVideoTimestamp && (
+            <div className="mb-2 flex items-center justify-between">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={attachTimestamp}
+                  onChange={(e) => setAttachTimestamp(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600"
+                />
+                <Clock size={12} className="text-indigo-500" />
+                <span>Gắn mốc video hiện tại</span>
+              </label>
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <Tooltip content="Đính kèm file (tối đa 3 file, 10MB mỗi file)">
+              <label className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100">
+                <Paperclip size={16} />
+                <input type="file" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles((fs) => [...fs, ...picked].slice(0, 3)); e.target.value = '' }} />
+              </label>
+            </Tooltip>
+            <input
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Nhập câu hỏi hoặc câu trả lời..."
+              className="h-10 flex-1 rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-slate-500"
+            />
+            <Button type="submit" size="sm" disabled={sendMutation.isPending || !content.trim()}>
+              <Send size={14} />
+            </Button>
+          </div>
         </form>
       )}
       {error && <p className="px-3 pb-2 text-xs text-red-600">{error}</p>}

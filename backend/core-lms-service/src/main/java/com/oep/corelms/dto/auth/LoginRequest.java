@@ -5,5 +5,11 @@ import jakarta.validation.constraints.NotBlank;
 
 public record LoginRequest(
         @Email @NotBlank String email,
-        @NotBlank String password) {
+        @NotBlank String password,
+        String deviceId,
+        Boolean confirmExamHandover) {
+
+    public LoginRequest(String email, String password) {
+        this(email, password, null, null);
+    }
 }
