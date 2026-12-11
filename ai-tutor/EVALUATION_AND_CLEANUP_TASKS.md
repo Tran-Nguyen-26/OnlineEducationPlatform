@@ -12,12 +12,12 @@ Updated: 2026-12-11. Tick a task only after its evidence and checks are saved. T
 ## Integration and delivery
 
 - [x] Commit the previously uncommitted AI Tutor work locally (`db90770`).
-- [ ] Resolve integration conflicts with the current `origin/dev-2` and pass relevant Python, Java and frontend checks.
-- [ ] Complete the merge commit and push AI Tutor work to `dev-2` without rewriting remote history.
+- [x] Resolve integration conflicts with `origin/dev-2`; Python 918 passed, focused exam-lock Java tests passed, frontend AI Tutor/auth tests and build passed. Full-suite infrastructure/timeouts are documented in [non-functional status](docs/nonfunctional-status-2026-12-11.md).
+- [x] Complete merge commit `0158272` and push AI Tutor work to `dev-2` without rewriting remote history.
 
 ## Non-functional requirements
 
-- [ ] Audit every open N1–N3 item in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), complete feasible code and measurement work, and leave unmet production or independent-review gates visibly open.
+- [x] Audit N1–N3, finish the feasible browser-cache isolation fix and saved evaluation measurements, and leave unmet production or independent-review gates open. See [non-functional status](docs/nonfunctional-status-2026-12-11.md).
 - [ ] Save measurements and update checked subitems with evidence in the plan; create and push a separate commit for this phase.
 
 ## Documentation cleanup

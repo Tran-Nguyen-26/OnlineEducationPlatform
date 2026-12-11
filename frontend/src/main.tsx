@@ -18,7 +18,7 @@ createRoot(document.getElementById('root')!).render(
     <OfflineBanner />
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthProvider>
+        <AuthProvider queryClient={queryClient}>
           <App />
         </AuthProvider>
       </BrowserRouter>

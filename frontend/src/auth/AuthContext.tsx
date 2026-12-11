@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import type { QueryClient } from '@tanstack/react-query'
 import { apiClient } from '../lib/apiClient'
 import { getDeviceId } from '../lib/deviceId'
 import { tokenStore } from '../lib/tokenStore'
@@ -16,7 +17,7 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children, queryClient }: { children: ReactNode; queryClient?: QueryClient }) {
   const [user, setUser] = useState<MeResponse | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -34,12 +35,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshMe()
       .catch(() => {
         tokenStore.clear()
+        queryClient?.clear()
         setUser(null)
       })
       .finally(() => setLoading(false))
   }, [])
 
   async function completeAuth(data: AuthResponse): Promise<MeResponse> {
+    queryClient?.clear()
     tokenStore.setTokens(data.accessToken, data.refreshToken)
     return refreshMe()
   }
@@ -73,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .catch(() => undefined)
     }
     tokenStore.clear()
+    queryClient?.clear()
     setUser(null)
   }
 
