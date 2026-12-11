@@ -1,5 +1,9 @@
 # AI-Tutor implementation checkpoint
 
+## Continuation — 11/12/2026 (DeepSeek 20-call diagnosis)
+
+- Corrected the interpretation of the earlier 20-chat public load result: that run used Jina/Groq and cannot establish a DeepSeek limit. The current local API container uses Jina/DeepSeek. A direct concurrent adapter probe returned 20/20 DeepSeek generations, while ungated Jina query embeddings returned 7/20 with 13 HTTP 429s. A two-slot process-local Jina query gate returned 20/20 direct embeddings at p95 3.539 seconds; 17 focused tests passed. Rebuilt the local API image, verified the two-slot gate in its running process and `/readyz` HTTP 200. The full public Gateway → M7 20-chat load target is still unverified because this session lacks evaluation learner credentials. See [diagnosis](evaluation/DIRECT_CONCURRENCY_2026-12-11.md).
+
 ## Continuation — 11/12/2026 (dataset, evaluation and integration)
 
 - Validated the private 30-pilot/120-dev/150-test release. Benchmarked frozen RAG variants on dev and one selected configuration on test; retained Jina 1024, 3000/300 chunks, course-scoped exact top 8, threshold 0.15, 3000-character excerpts and the current prompt. The held-out offline run matched 124/136 expected statuses with zero provider errors. Saved per-configuration latency/token/projected cost tables in [configuration evaluation](evaluation/CONFIG_OPTIMIZATION_2026-12-11.md); a 20% quality-preserving cost reduction was not demonstrated.

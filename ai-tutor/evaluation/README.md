@@ -4,6 +4,8 @@ The private frozen corpus has 18 approved documents across machine learning, dat
 
 The [configuration evaluation](CONFIG_OPTIMIZATION_2026-12-11.md) records the December 2026 RAG tuning and held-out result. The [provider comparison](PROVIDER_COMPARISON_2026-12-11.md) explains the paired DeepSeek/Groq decision, latency and projected USD trade-off. [`configs/baseline.yaml`](configs/baseline.yaml) pins the selected settings, and [`configs/metrics.yaml`](configs/metrics.yaml) defines the offline metrics. The reproducible runners are `scripts/run_evaluation.py` (retrieval), `scripts/run_generation.py` (answer diagnostic), `scripts/judge_generation.py` (model-judged support diagnostic), `scripts/summarize_tradeoffs.py` and `scripts/summarize_provider_comparison.py` (cost/quality aggregates), and `scripts/estimate_indexing_cost.py` (stratified Jina usage estimate). Raw outputs and original source material stay ignored by Git.
 
+The [20-call concurrency diagnosis](DIRECT_CONCURRENCY_2026-12-11.md) separates current Jina and DeepSeek adapter capacity from the older Jina/Groq public load run. It does not replace the N1 end-to-end chat load gate.
+
 From `ai-tutor/`, validate the approved cases against the frozen source snapshot:
 
 ```powershell

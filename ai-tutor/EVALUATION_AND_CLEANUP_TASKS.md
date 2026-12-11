@@ -17,6 +17,8 @@ Updated: 2026-12-11. Tick a task only after its evidence and checks are saved. T
 
 ## Non-functional requirements
 
+- [x] Diagnose the old 20-chat failure against the current DeepSeek setup: 20/20 direct DeepSeek calls succeeded, while ungated Jina embeddings received 13/20 HTTP 429s. Add a two-slot process-local Jina query gate and confirm 20/20 direct embedding calls; see [concurrency diagnosis](evaluation/DIRECT_CONCURRENCY_2026-12-11.md).
+- [ ] Repeat 20 simultaneous public chats with an authorized evaluation learner after its credentials are configured; measure committed answers and end-to-end p95 before closing the N1 load target.
 - [x] Audit N1–N3, finish the feasible browser-cache isolation fix and saved evaluation measurements, and leave unmet production or independent-review gates open. See [non-functional status](docs/nonfunctional-status-2026-12-11.md).
 - [x] Save measurements and update checked N1–N3 subitems with evidence in the plan; non-functional commit `85311ce` was pushed separately.
 

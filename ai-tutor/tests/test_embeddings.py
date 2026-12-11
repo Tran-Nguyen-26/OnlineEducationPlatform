@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Lock
+import time
 
 import httpx
 import pytest
@@ -39,6 +42,35 @@ def test_jina_uses_distinct_retrieval_tasks_and_reorders_batch() -> None:
         assert provider.embed_query("question") == [1.0, 0.0, 0.0]
     assert [body["task"] for _, body in requests] == ["retrieval.passage", "retrieval.query"]
     assert all(str(request.url) == "https://api.jina.ai/v1/embeddings" for request, _ in requests)
+
+
+def test_jina_query_burst_is_bounded_before_provider_dispatch() -> None:
+    barrier = Barrier(20)
+    lock = Lock()
+    inflight = 0
+    peak = 0
+
+    def respond(request):
+        nonlocal inflight, peak
+        with lock:
+            inflight += 1
+            peak = max(peak, inflight)
+        time.sleep(.02)
+        with lock:
+            inflight -= 1
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [1.0, 0, 0]}]})
+
+    with _client(respond) as client:
+        provider = JinaEmbeddingProvider("jina-embeddings-v5-text-small", 3, "secret", client)
+
+        def one(_):
+            barrier.wait(timeout=5)
+            return provider.embed_query("question")
+
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            vectors = list(pool.map(one, range(20)))
+    assert len(vectors) == 20
+    assert peak <= 2
 
 
 def test_openai_uses_one_batch_and_requested_dimension() -> None:

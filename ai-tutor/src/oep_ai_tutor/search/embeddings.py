@@ -10,11 +10,17 @@ from dataclasses import dataclass
 import math
 import os
 import re
+from threading import BoundedSemaphore
 from typing import Protocol
 
 import httpx
 
 from oep_ai_tutor.generation.http import provider_post
+
+
+# The account's Jina query-embedding concurrency is lower than DeepSeek's.
+# Keep bursts of public chat requests queued briefly within one M7 process.
+_JINA_QUERY_GATE = BoundedSemaphore(2)
 
 
 class EmbeddingProviderError(RuntimeError):
@@ -131,7 +137,12 @@ class JinaEmbeddingProvider(_HttpEmbeddingProvider):
         return self._embed(passages, "retrieval.passage")
 
     def embed_query(self, query: str) -> list[float]:
-        return self._embed([query], "retrieval.query")[0]
+        if not _JINA_QUERY_GATE.acquire(timeout=5):
+            raise EmbeddingProviderError("Embedding provider busy", category="rate_limited")
+        try:
+            return self._embed([query], "retrieval.query")[0]
+        finally:
+            _JINA_QUERY_GATE.release()
 
 
 class OpenAIEmbeddingProvider(_HttpEmbeddingProvider):
