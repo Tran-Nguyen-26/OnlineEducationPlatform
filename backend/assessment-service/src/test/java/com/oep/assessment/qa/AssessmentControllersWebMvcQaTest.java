@@ -191,7 +191,7 @@ class AssessmentControllersWebMvcQaTest {
                 .andExpect(status().isOk());
 
         when(quizAttemptService.review(attemptId, studentId))
-                .thenReturn(new AttemptReviewResponse(attemptId, 1, List.of()));
+                .thenReturn(new AttemptReviewResponse(attemptId, 1, List.of(), List.of()));
         mvc.perform(get("/api/attempts/" + attemptId + "/review").with(roleJwt(studentId, "STUDENT")))
                 .andExpect(status().isOk());
 
