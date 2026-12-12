@@ -82,7 +82,7 @@ Java 21, Spring Boot 3.3.5, Maven multi-module. Hạ tầng dev: PostgreSQL 16 (
 - `core-model` là thư viện dùng chung (jar, không chạy độc lập): entity, enum, event, exception, cấu hình routing DataSource, công thức `FinalGrade`. Ba service Spring Boot cùng dùng.
 - `api-gateway` chạy WebFlux và **không** phụ thuộc `core-model`.
 - `frontend/` (React SPA) nằm cùng repo, gọi API qua `http://localhost:8080/api/...` (hoặc qua Nginx/CloudFront ở prod).
-- `ai-tutor/` (Python/FastAPI + 2 worker) nằm cùng repo, sở hữu DB `ai-postgres` (PG17 + `pgvector`) theo `ai-tutor/adr/0015-ai-relational-ownership.md` và giao tiếp với `core-lms-service` qua signed JWT assertion + RabbitMQ.
+- `ai-tutor/` (Python/FastAPI + 2 worker) nằm cùng repo, sở hữu DB `ai-postgres` (PG17 + `pgvector`) theo `ai-tutor/docs/architecture.md` và giao tiếp với `core-lms-service` qua signed JWT assertion + RabbitMQ.
 - **Đã triển khai:** PostgreSQL 16 Primary + Read Replica (routing đọc/ghi cho cả `core-lms-service` và `assessment-service`), Flyway `V1–V6`, JWT RS256 + JWKS xoay khóa + Redis token revocation, MinIO/AWS S3 presigned URL, FFmpeg HLS `360p/720p`, Transactional Outbox + RabbitMQ + DLQ, Terraform AWS (`infra/aws/ec2-demo`, `ecs-managed`), `ai-tutor` Document RAG 4 định dạng (`TEXT/PDF/MD/JSON`).
 - **Kế hoạch bổ sung MVP theo BRD v1.4:** xem chi tiết trong [BRD v1.4](../docs/BRD_Project8_OEP.md) và [STATUS.md](STATUS.md) (gồm Email verify, Root Admin, LO tùy chọn, Access Period/Archived + 2 rào chắn, 4 loại Quiz + Mass Exam 500 CCU Redis/Queue, Rubric + Claim 30p, nâng cấp AI Tutor Socratic/Timestamp/Mistake Cache/Eval P5, đưa `ai-tutor` vào `docker-compose.prod.yml`/Terraform, Edge HLS Signed Cookies).
 

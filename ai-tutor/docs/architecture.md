@@ -13,7 +13,7 @@ AI Tutor answers Student questions from currently authorized course documents. T
 
 Core LMS writes versioned UPSERT events to its outbox. RabbitMQ delivers them to M7's durable job table; a separate worker fetches the exact current source from M2, parses it, embeds passages and marks the revision `READY` only after a second eligibility check. Replayed events are idempotent.
 
-For an edit or deletion, M2 first makes the content unavailable, then waits for M7's signed deactivation acknowledgement before publishing a new version or completing deletion. M7 excludes the old revision before acknowledging. A daily reconciliation job repairs missing index events and resends course publication state. [ADR 0010](../adr/0010-content-invalidation-handshake.md) records the consistency decision.
+For an edit or deletion, M2 first makes the content unavailable, then waits for M7's signed deactivation acknowledgement before publishing a new version or completing deletion. M7 excludes the old revision before acknowledging. A daily reconciliation job repairs missing index events and resends course publication state.
 
 ## Chat and storage
 
@@ -33,4 +33,4 @@ Jina embeddings and exact pgvector search are the current defaults. DeepSeek is 
 | `ai-tutor/src/oep_ai_tutor/generation` | Model providers and circuit breaker |
 | `ai-tutor/src/oep_ai_tutor/operations` | Retention, status and migration tools |
 
-Run the local stack and tests with the [testing guide](../TESTING_GUIDE.md). Current evidence and open checks are in the [flow status](verification.md) and [implementation plan](../IMPLEMENTATION_PLAN.md).
+Run the local stack with the [README](../README.md). Current evidence and open checks are in the [implementation plan](../IMPLEMENTATION_PLAN.md).

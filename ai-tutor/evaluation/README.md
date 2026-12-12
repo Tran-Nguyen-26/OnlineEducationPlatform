@@ -12,7 +12,7 @@ The approved private benchmark contains 300 cases across three courses: 30 pilot
 | [Generation providers](generation-providers.md) | Use DeepSeek first, with configured fallbacks |
 | [Provider concurrency](provider-concurrency.md) | Jina query capacity and the local process gate |
 
-The reports distinguish offline model-judged results from independently reviewed answers and public chat. The latter gates remain in the [implementation plan](../IMPLEMENTATION_PLAN.md) and [verification report](../docs/verification.md).
+The reports distinguish offline model-judged results from independently reviewed answers and public chat. The latter gates remain in the [implementation plan](../IMPLEMENTATION_PLAN.md).
 
 ## Reproduce
 
@@ -22,4 +22,4 @@ From `ai-tutor/`, validate the private dataset against its approved fixture regi
 uv run python evaluation/scripts/validate_dataset.py evaluation/datasets/v1/pilot.jsonl evaluation/datasets/v1/dev.jsonl evaluation/datasets/v1/test.jsonl --fixtures evaluation/fixtures/registry.m5.json --mode golden
 ```
 
-The main runners are `scripts/run_evaluation.py` for retrieval, `scripts/run_generation.py` for answers and `scripts/judge_generation.py` for model-judged support. [Metrics](configs/metrics.yaml) defines offline scoring; [authoring reference](docs/README.md) records dataset preparation. These runners do not test public authorization, source freshness, SSE or production load.
+The main runners are `scripts/run_evaluation.py` for retrieval, `scripts/run_generation.py` for answers and `scripts/judge_generation.py` for model-judged support. [Metrics](configs/metrics.yaml) defines offline scoring; [methodology](methodology.md) records dataset review rules. These runners do not test public authorization, source freshness, SSE or production load.

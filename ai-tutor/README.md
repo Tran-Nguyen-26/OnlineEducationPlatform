@@ -24,7 +24,16 @@ The main entry point is `oep_ai_tutor.app:create_app`. Run migrations before sta
 
 ## Local run and tests
 
-Use the [Vietnamese testing guide](TESTING_GUIDE.md) for the verified Compose stack, demo accounts and upload/chat checks. For standalone M7 development, copy [.env.example](.env.example) to ignored `.env.local`, set a distinct `AI_TUTOR_SERVICE_JWT_SECRET` of at least 32 bytes and the selected provider credentials, then load it with `scripts/load-local-env.ps1`. From `ai-tutor/`:
+For the local Compose stack, keep `backend/.env` and `ai-tutor/.env.local` outside Git. The historical demo database has an incompatible applied Flyway V9 checksum; on this machine use the fresh LMS test database in the same PowerShell session as Compose:
+
+```powershell
+Set-Location backend
+$env:OEP_DEV_DB_NAME='oep_ai_tutor_flow_1212'
+docker compose --profile ai-tutor up -d --build
+docker compose --profile ai-tutor ps
+```
+
+At another installation, create a fresh LMS database and set its name instead. The local frontend is at <http://127.0.0.1:5173/>, Gateway at <http://127.0.0.1:8080/>, and M7 readiness at <http://127.0.0.1:8000/readyz>. Demo `hs01@oep.demo` / `Demo@12345` works only while that Student still has daily quota. For standalone M7 development, copy [.env.example](.env.example) to ignored `.env.local`, set a distinct `AI_TUTOR_SERVICE_JWT_SECRET` of at least 32 bytes and the selected provider credentials, then load it with `scripts/load-local-env.ps1`. From `ai-tutor/`:
 
 ```powershell
 uv sync --locked
@@ -45,4 +54,4 @@ Set `AI_TUTOR_TEST_DATABASE_URL` to a fresh disposable pgvector database and `AI
 
 ## Project status
 
-The [current flow report](docs/verification.md) lists verified public paths and remaining coverage. The [implementation plan](IMPLEMENTATION_PLAN.md) is the single acceptance checklist. The SSE first delta measured 5.203 seconds in one public turn, accepted by the owner as approximately 5 seconds; this is not a p95 measurement. Historical work is in [PROGRESS.md](PROGRESS.md); operational and design documents are indexed in [docs/README.md](docs/README.md).
+The [implementation plan](IMPLEMENTATION_PLAN.md) is the single place for current verification, acceptance and remaining work. The SSE first delta measured 5.203 seconds in one public turn, accepted by the owner as approximately 5 seconds; this is not a p95 measurement. Operational procedures are in the linked runbooks, and model decisions are indexed in [evaluation/README.md](evaluation/README.md).
