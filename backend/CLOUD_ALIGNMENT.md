@@ -153,7 +153,9 @@ Phân tích baseline (mục 1–6) dựa trên code và cấu hình thật của
 - Có bắt buộc làm AI tutor không, hay chỉ cần các demo còn lại?
 
 
-## 7. Cập nhật tiến độ hiện tại — Đồng bộ [BRD v1.4](../docs/BRD_Project8_OEP.md) (27/11/2026)
+## 7. Cập nhật tiến độ hiện tại — Đồng bộ [BRD v1.4](../docs/BRD_Project8_OEP.md) (**12/12/2026**)
+
+*(Trạng thái đã xác minh trên nhánh `dev-2`: k6 `mass-exam-500` đạt 500/500 `0%` lỗi; `read-mix` 200 VUs `p95 = 10,82 ms`; Chaos 6 kịch bản hồi phục sạch; Open Badges 3.0 + Admin thu hồi chứng chỉ; AI Tutor Document-only RAG + HNSW `768/1024` + fast Mistake Cache; bộ seed `seed-scale-demo.sql` 1.000 HV / 30 giáo trình; còn mở PA-B R2 ở >1 TB/tháng, deploy `ecs-managed`, và đánh giá blind/quota thật N1–N3 AI Tutor).*
 
 | Giai đoạn | Trạng thái | Hiện trạng đã làm & Khoảng trống còn lại theo BRD v1.4 |
 |---|---|---|

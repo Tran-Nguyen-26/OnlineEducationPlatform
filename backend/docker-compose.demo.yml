@@ -1,12 +1,35 @@
-# Small-instance override (4 GB RAM + 2 GB swap) for the class demo. Used after docker-compose.aws.yml.
+# Small-instance override (4-8 GB RAM + 4 GB swap) for the class demo & AWS $37 ec2-demo.
+# Used after docker-compose.aws.yml:
 #   docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml -f docker-compose.demo.yml --env-file .env.prod up -d --build
 # Observability (Prometheus/Grafana/Jaeger) stays off: it is behind the "observability" profile.
 services:
-  worker-service:
-    mem_limit: 768m                      # prod: 1536m. Use short demo videos (ffmpeg transcoding is slower here)
+  core-lms-service:
+    mem_limit: 896m
     environment:
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError -Dsun.net.inetaddr.ttl=10
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=65 -XX:+ExitOnOutOfMemoryError -Dsun.net.inetaddr.ttl=10 -Dsun.net.inetaddr.negative.ttl=1
+  assessment-service:
+    mem_limit: 512m
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=65 -XX:+ExitOnOutOfMemoryError -Dsun.net.inetaddr.ttl=10
+  api-gateway:
+    mem_limit: 512m
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=65 -XX:+ExitOnOutOfMemoryError -Dsun.net.inetaddr.ttl=10
+  worker-service:
+    mem_limit: 640m                      # prod: 1536m. Use short demo videos (ffmpeg transcoding is slower here)
+    environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=45 -XX:+ExitOnOutOfMemoryError -Dsun.net.inetaddr.ttl=10
   postgres:
     mem_limit: 512m
+  ai-postgres:
+    mem_limit: 384m
+  redis:
+    mem_limit: 192m
   rabbitmq:
     mem_limit: 384m
+  ai-tutor-api:
+    mem_limit: 384m
+  ai-index-consumer:
+    mem_limit: 192m
+  ai-index-worker:
+    mem_limit: 256m

@@ -5,7 +5,12 @@
 **Phiên bản:** `1.4 (Bản Chốt Chính Thức — Đồng bộ Toàn diện BRD v1.4, Kiến trúc Logic v1.4 & Mã nguồn Thực tế)`  
 **Chuẩn áp dụng:** [ISO/IEC/IEEE 29148:2018](https://standards.ieee.org/standard/29148-2018.html) (thay thế IEEE 830-1998)  
 **Tài liệu nguồn đồng bộ:** [BRD_Project8_OEP.md](BRD_Project8_OEP.md) · [architecture_logical_project8_oep.md](architecture_logical_project8_oep.md) · [ARCHITECTURE_AI_CONTEXT.md](ARCHITECTURE_AI_CONTEXT.md) · [BUSINESS.md](../backend/BUSINESS.md)  
-**Ngày ban hành:** 28/11/2026
+**Ngày ban hành:** 28/11/2026 *(Cập nhật đồng bộ thực tế `dev-2`: **12/12/2026**)*
+
+> **Ghi chú đồng bộ 12/12/2026 (hiệu lực ưu tiên cho Phần 4 & 5 bên dưới):**
+> - **Phạm vi AI Tutor (`FR-026`):** Chỉ lập chỉ mục tài liệu học (`TEXT`, `PDF`, `MD`, `JSON`, `DOCX`); đã loại bỏ `.vtt`/`.srt`/`VIDEO` và trích dẫn mốc video khỏi RAG (`AiTutorIndexOutbox`, `AiTutorSourceReadService`, `parsing.py`). Phụ đề `.vtt` giữ nguyên cho `<track>` trình phát `HlsVideo.tsx`. `FR-029` AI Quiz Generator loại khỏi MVP (`[STRETCH]`).
+> - **Hoàn thành khóa & Chứng chỉ (`FR-07`):** Hoàn thành khóa bắt buộc đã gửi khảo sát CSAT/NPS (`CourseCompletionService`); Admin có API & UI thu hồi chứng chỉ `POST /api/admin/certificates/{certificateNumber}/revoke` ghi `AuditLog` (`REVOKE_CERTIFICATE`).
+> - **Edge Media CDN (`GW-01`):** Đã triển khai **PA-A** (`CloudFront + S3 OAC + Signed URLs`) trong Terraform/code theo [ADR-005](adr/ADR-005-edge-media-cdn.md); phương án **PA-B (Cloudflare R2)** giữ làm lộ trình tối ưu chi phí nếu egress vượt `> 1 TB/tháng`.
 
 > **Nguyên tắc biên soạn & Quy ước Đánh dấu Trạng thái v1.4:**
 > 1. **Tách biệt "Cái gì" (What) và "Như thế nào" (How):** Chương 4 (`FR-001`..`FR-040`) và Chương 5 (`NFR-*`) đặc tả hành vi quan sát được, đầu vào/đầu ra, tiêu chí kiểm chứng và ngưỡng đo lường. Các ràng buộc công nghệ và kiến trúc hệ thống thực tế được cô lập tại **Mục 2.5**.

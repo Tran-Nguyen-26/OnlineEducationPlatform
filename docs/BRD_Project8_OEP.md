@@ -8,9 +8,9 @@
 
 **Quy mô hướng tới:** Production-oriented MVP (1.000 – 2.000 học viên · 5–7 sinh viên · ca thi đỉnh 500 CCU)
 
-**Ngày cập nhật:** 27/11/2026 *(Bản chốt hoàn chỉnh Mục 1–8 & Phụ lục A, đã đồng bộ 100% với [BUSINESS.md](../backend/BUSINESS.md))*
+**Ngày cập nhật:** 12/12/2026 *(Đồng bộ thực tế nhánh `dev-2`: Waves 0–4 + Post-Audit Hardening, [BUSINESS.md](../backend/BUSINESS.md), [ADR-005](adr/ADR-005-edge-media-cdn.md))*
 
-**Điều chỉnh phạm vi AI Tutor ngày 06/12/2026:** AI Tutor chỉ hỏi đáp từ tài liệu khóa học; không dùng transcript VTT/video, không có “Hỏi AI tại mốc video” hoặc nhảy tới trích dẫn video. AI Quiz Generator được bỏ khỏi phạm vi dự án. Các câu mô tả v1.4 còn nhắc các tính năng này ở phần tổng hợp bên dưới được thay thế bằng quyết định này cho đến khi đồng bộ toàn văn. Phụ đề video phục vụ trình phát, không phải nguồn RAG.
+**Điều chỉnh phạm vi AI Tutor (06/12 & 12/12/2026):** AI Tutor chỉ hỏi đáp từ tài liệu khóa học (`TEXT`, `PDF`, `MD`, `JSON`, `DOCX`); đã gỡ bỏ nạp `.vtt`/`.srt`/`VIDEO` khỏi đường AI RAG (`V12` chuyển revision `VIDEO` cũ về `INACTIVE`), không có “Hỏi AI tại mốc video” hay AI Quiz Generator. Phụ đề `.vtt` tiếp tục phục vụ riêng trình phát video (`<track>` trên `HlsVideo.tsx`). Đồng thời, hoàn thành khóa học bắt buộc đã nộp khảo sát CSAT/NPS và Admin hỗ trợ thu hồi chứng chỉ Open Badge 3.0 kèm `AuditLog` (`REVOKE_CERTIFICATE`).
 
 **Quy ước đánh dấu trạng thái trong v1.4:**
 * **`[ĐÃ TRIỂN KHAI]`** = Tính năng/quy tắc đã có trong mã nguồn (`backend/` / `frontend/` / `ai-tutor/` / `infra/`) và khớp với v1.4.
