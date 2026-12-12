@@ -82,11 +82,11 @@ describe('Wave 4 Learner AI, Timestamp Jump (±90s) & Mistake Explanation UX', (
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByTestId('ai-quota-badge')).toHaveTextContent('Còn 0/20 lượt hôm nay')
+    expect(await screen.findByTestId('ai-quota-badge')).toHaveTextContent('Còn 0/20 lượt trong 24 giờ')
     const input = screen.getByLabelText('Câu hỏi cho AI Tutor')
     expect(input).toBeDisabled()
     expect(screen.getByRole('button', { name: /Gửi/i })).toBeDisabled()
-    expect(screen.getByRole('alert')).toHaveTextContent('hết lượt hỏi AI Tutor hôm nay')
+    expect(screen.getByRole('alert')).toHaveTextContent('hết lượt hỏi AI Tutor trong 24 giờ gần đây')
   })
 
   it('AiTutorPanel streams SSE events, renders FALLBACK amber banner with Top-3 citations and clickable MM:SS pills', async () => {
@@ -156,7 +156,7 @@ describe('Wave 4 Learner AI, Timestamp Jump (±90s) & Mistake Explanation UX', (
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByTestId('ai-quota-badge')).toHaveTextContent('Còn 19/20 lượt hôm nay')
+    expect(await screen.findByTestId('ai-quota-badge')).toHaveTextContent('Còn 19/20 lượt trong 24 giờ')
     const input = screen.getByLabelText('Câu hỏi cho AI Tutor')
     fireEvent.change(input, { target: { value: 'Đạo hàm là gì?' } })
     fireEvent.click(screen.getByRole('button', { name: /Gửi/i }))
@@ -387,7 +387,7 @@ describe('Wave 4 Learner AI, Timestamp Jump (±90s) & Mistake Explanation UX', (
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByTestId('ai-quota-badge')).toHaveTextContent('Còn 1/20 lượt hôm nay')
+    expect(await screen.findByTestId('ai-quota-badge')).toHaveTextContent('Còn 1/20 lượt trong 24 giờ')
     const input = screen.getByLabelText('Câu hỏi cho AI Tutor')
     fireEvent.change(input, { target: { value: 'Câu 1?' } })
     fireEvent.click(screen.getByRole('button', { name: /Gửi/i }))
@@ -405,7 +405,7 @@ describe('Wave 4 Learner AI, Timestamp Jump (±90s) & Mistake Explanation UX', (
 
     await waitFor(() => {
       expect(input).toBeDisabled()
-      expect(screen.getByTestId('ai-quota-badge')).toHaveTextContent('Còn 0/20 lượt hôm nay')
+      expect(screen.getByTestId('ai-quota-badge')).toHaveTextContent('Còn 0/20 lượt trong 24 giờ')
     })
   })
 

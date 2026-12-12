@@ -336,7 +336,7 @@ describe('QA Frontend Auth Guards, Course Tasks & Defect Characterizations', () 
     )
 
     // 1. Alice loads her ProfilePage
-    expect(await screen.findByTestId('active-auth-user')).toHaveTextContent('alice@oep.vn')
+    await waitFor(() => expect(screen.getByTestId('active-auth-user')).toHaveTextContent('alice@oep.vn'))
     await waitFor(() => expect(screen.getByDisplayValue('0901112222')).toBeInTheDocument())
     expect(screen.getByDisplayValue('Alice private PII bio')).toBeInTheDocument()
 

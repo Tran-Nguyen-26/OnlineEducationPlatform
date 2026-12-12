@@ -183,7 +183,7 @@ export function AiTutorPanel({
     }
 
     if (response.status === 429) {
-      let msg = 'Bạn đã sử dụng hết lượt hỏi AI Tutor hôm nay.'
+      let msg = 'Bạn đã sử dụng hết lượt hỏi AI Tutor trong 24 giờ gần đây.'
       let code: string | null = 'AI_QUOTA_EXCEEDED'
       try {
         const body = (await response.json()) as { message?: string; code?: string }
@@ -495,7 +495,7 @@ export function AiTutorPanel({
                     : 'bg-emerald-50 text-emerald-800'
               }`}
             >
-              Còn {quotaHit429 ? 0 : quota.data.remaining}/{quota.data.limit} lượt hôm nay
+              Còn {quotaHit429 ? 0 : quota.data.remaining}/{quota.data.limit} lượt trong 24 giờ
             </span>
           )}
         </div>
@@ -675,7 +675,7 @@ export function AiTutorPanel({
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder={
                   isQuotaExhausted
-                    ? 'Đã hết lượt hỏi AI Tutor hôm nay'
+                    ? 'Đã hết lượt hỏi AI Tutor trong 24 giờ gần đây'
                     : status.data?.ready_sources
                       ? 'Hỏi về tài liệu của khóa học...'
                       : 'Đang chờ tài liệu sẵn sàng'
