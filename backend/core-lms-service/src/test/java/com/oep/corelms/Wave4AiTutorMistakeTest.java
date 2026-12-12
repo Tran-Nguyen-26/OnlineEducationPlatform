@@ -93,13 +93,13 @@ import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -123,7 +123,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "oep.storage.bucket=oep-content",
         "spring.rabbitmq.listener.simple.auto-startup=false",
         "oep.ai-tutor.enabled=true",
-        "oep.ai-tutor.daily-quota=20",
         "oep.ai-tutor.service-jwt-secret=test-ai-tutor-secret-key-minimum-32-bytes-long"
 })
 @AutoConfigureMockMvc
@@ -138,6 +137,8 @@ class Wave4AiTutorMistakeTest {
 
     private static final HttpServer AI_SERVER = startMockAiServer();
     private static final List<RecordedRequest> RECORDED_REQUESTS = new CopyOnWriteArrayList<>();
+    private static final AtomicInteger AI_USED = new AtomicInteger();
+    private static final Set<String> AI_SEEN_KEYS = ConcurrentHashMap.newKeySet();
 
     private record RecordedRequest(String method, String path, String authorization, String body) {}
 
@@ -159,12 +160,24 @@ class Wave4AiTutorMistakeTest {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         RECORDED_REQUESTS.add(new RecordedRequest(method, path, auth, body));
 
+        if (path.endsWith("/quota")) {
+            int used = AI_USED.get();
+            byte[] resp = ("{\"used\":" + used + ",\"limit\":20,\"remaining\":"
+                    + Math.max(0, 20 - used) + ",\"resetAt\":\""
+                    + Instant.now().plusSeconds(86400) + "\"}").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            try (OutputStream out = exchange.getResponseBody()) { out.write(resp); }
+            return;
+        }
+
         if (path.endsWith("/deactivate")) {
             exchange.sendResponseHeaders(204, -1);
             exchange.close();
             return;
         }
         if (path.endsWith("/messages/stream")) {
+            AI_USED.incrementAndGet();
             exchange.getResponseHeaders().set("Content-Type", "text/event-stream;charset=UTF-8");
             exchange.sendResponseHeaders(200, 0);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -178,6 +191,18 @@ class Wave4AiTutorMistakeTest {
             return;
         }
         if (path.endsWith("/messages")) {
+            String key = exchange.getRequestHeaders().getFirst("Idempotency-Key");
+            if (key == null || AI_SEEN_KEYS.add(key)) {
+                if (AI_USED.getAndIncrement() >= 20) {
+                    AI_USED.decrementAndGet();
+                    byte[] resp = "{\"error\":{\"code\":\"AI_RATE_LIMITED\"}}"
+                            .getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(429, resp.length);
+                    try (OutputStream out = exchange.getResponseBody()) { out.write(resp); }
+                    return;
+                }
+            }
             byte[] resp = "{\"assistant_message\":{\"content\":\"Hãy xem lại mục [1]\"}}"
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -261,6 +286,8 @@ class Wave4AiTutorMistakeTest {
     @BeforeEach
     void resetMockRequestsAndPanic() {
         RECORDED_REQUESTS.clear();
+        AI_USED.set(0);
+        AI_SEEN_KEYS.clear();
         examPanicService.setState(false, null, null);
     }
 
@@ -454,10 +481,8 @@ class Wave4AiTutorMistakeTest {
         massAttempt.setStatus(QuizAttemptStatus.GRADED);
         quizAttempts.save(massAttempt);
 
-        // 4. Exhaust 20/day quota -> 21st returns 429 AI_QUOTA_EXCEEDED without calling Python
-        String todayKey = "ai:quota:" + student.getId() + ":"
-                + LocalDate.now(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE);
-        redis.opsForValue().set(todayKey, "20");
+        // M7 is the quota authority; the public proxy forwards its 429.
+        AI_USED.set(20);
         int requestsBefore = RECORDED_REQUESTS.size();
 
         mvc.perform(post("/api/courses/{courseId}/ai/conversations/{conversationId}/messages", course.id(), convId)
@@ -466,10 +491,8 @@ class Wave4AiTutorMistakeTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"message\":\"Over quota\"}"))
                 .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("AI_QUOTA_EXCEEDED"));
-        assertEquals(requestsBefore, RECORDED_REQUESTS.size());
-
-        redis.delete(todayKey);
+                .andExpect(jsonPath("$.code").value("AI_RATE_LIMITED"));
+        assertEquals(requestsBefore + 1, RECORDED_REQUESTS.size());
     }
 
     @Test

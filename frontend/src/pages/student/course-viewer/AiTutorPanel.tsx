@@ -650,7 +650,7 @@ export function AiTutorPanel({
             )}
             {isQuotaExhausted && (
               <p role="alert" className="mb-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
-                Bạn đã dùng hết lượt hỏi AI Tutor hôm nay ({quotaHit429 ? 0 : quota.data?.remaining ?? 0}/{quota.data?.limit ?? 20}). Vui lòng quay lại vào ngày mai.
+                Bạn đã dùng hết lượt hỏi AI Tutor trong 24 giờ gần đây ({quotaHit429 ? 0 : quota.data?.remaining ?? 0}/{quota.data?.limit ?? 20}). Vui lòng thử lại khi lượt hỏi cũ hết hạn.
               </p>
             )}
             {error && (

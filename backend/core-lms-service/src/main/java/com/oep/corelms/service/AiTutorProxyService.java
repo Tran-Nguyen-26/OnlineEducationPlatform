@@ -43,9 +43,6 @@ public class AiTutorProxyService {
     private final String baseUrl;
     private final HttpClient streamClient;
 
-    @Autowired(required = false)
-    private AiQuotaService quotaService;
-
     @Autowired
     public AiTutorProxyService(AiTutorAccessPolicy accessPolicy, AiTutorAssertionIssuer issuer,
                                RestClient.Builder builder, ObjectMapper mapper,
@@ -90,6 +87,10 @@ public class AiTutorProxyService {
 
     public ResponseEntity<byte[]> status(UUID userId, String role, UUID courseId, UUID requestId) {
         return forward(userId, role, courseId, requestId, HttpMethod.GET, "status", null);
+    }
+
+    public ResponseEntity<byte[]> quota(UUID userId, String role, UUID courseId, UUID requestId) {
+        return forward(userId, role, courseId, requestId, HttpMethod.GET, "quota", null);
     }
 
     public ResponseEntity<byte[]> createConversation(UUID userId, String role, UUID courseId,
@@ -137,9 +138,6 @@ public class AiTutorProxyService {
         if (lessonId != null && !lessonIds.contains(lessonId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Lesson is not readable for this student");
         }
-        if (quotaService != null) {
-            quotaService.consumeOrThrow(userId, idempotencyKey);
-        }
         String assertion = issuer.issueStudentWithLessonScope(userId, courseId, requestId, lessonIds);
         Map<String, Object> body = buildChatPayload(message, lessonIds, lessonId, videoTimestampSeconds);
         return execute(courseId, requestId, HttpMethod.POST,
@@ -158,9 +156,6 @@ public class AiTutorProxyService {
         }
         if (streamClient == null || baseUrl.isBlank()) {
             throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
-        }
-        if (quotaService != null) {
-            quotaService.consumeOrThrow(userId, idempotencyKey);
         }
         String assertion = issuer.issueStudentWithLessonScope(userId, courseId, requestId, lessonIds);
         Map<String, Object> payload = buildChatPayload(message, lessonIds, lessonId, videoTimestampSeconds);

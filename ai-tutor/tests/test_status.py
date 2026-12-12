@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import jwt
@@ -148,3 +148,42 @@ def test_status_requires_an_active_embedding_space(monkeypatch: pytest.MonkeyPat
         )
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "AI_TUTOR_UNAVAILABLE"
+
+
+@pytest.mark.integration
+def test_student_quota_uses_configured_rolling_ledger(monkeypatch: pytest.MonkeyPatch) -> None:
+    dsn = os.environ.get("AI_TUTOR_TEST_DATABASE_URL")
+    if not dsn:
+        pytest.skip("Set AI_TUTOR_TEST_DATABASE_URL to an isolated PostgreSQL database")
+    migrate(dsn)
+    monkeypatch.setenv("AI_TUTOR_SERVICE_JWT_SECRET", SECRET)
+    monkeypatch.setenv("AI_TUTOR_DATABASE_URL", dsn)
+    user, other_user, course = uuid4(), uuid4(), uuid4()
+    path = f"/internal/v1/ai/courses/{course}/quota"
+    with psycopg.connect(dsn) as connection:
+        for owner, age in ((user, 1), (user, 2), (user, 25), (other_user, 1)):
+            conversation = uuid4()
+            connection.execute(
+                "INSERT INTO ai_tutor.ai_conversations (id,user_id,course_id,title) "
+                "VALUES (%s,%s,%s,'Quota test')", (conversation, owner, course))
+            connection.execute(
+                "INSERT INTO ai_tutor.ai_chat_requests "
+                "(id,user_id,conversation_id,idempotency_key,payload_hash,status,created_at) "
+                "VALUES (%s,%s,%s,%s,%s,'FAILED_FINAL',now() - (%s * interval '1 hour'))",
+                (uuid4(), owner, conversation, uuid4(), "a" * 64, age))
+        connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 1")
+    try:
+        with TestClient(create_app()) as client:
+            assert client.get(path).status_code == 401
+            assert client.get(path, headers=headers(user, uuid4(), uuid4())).status_code == 401
+            response = client.get(path, headers=headers(user, course, uuid4()))
+            assert response.status_code == 200
+            assert (response.json()["used"], response.json()["limit"],
+                    response.json()["remaining"]) == (2, 1, 0)
+            assert datetime.fromisoformat(response.json()["resetAt"]) > (
+                datetime.now(timezone.utc) + timedelta(hours=22))
+            other = client.get(path, headers=headers(uuid4(), course, uuid4())).json()
+            assert (other["used"], other["remaining"]) == (0, 1)
+    finally:
+        with psycopg.connect(dsn) as connection:
+            connection.execute("UPDATE ai_tutor.chat_quota_settings SET daily_questions = 20")
