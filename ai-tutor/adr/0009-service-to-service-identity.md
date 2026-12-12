@@ -51,5 +51,5 @@ Revisit when the platform security team publishes a shared service-auth standard
 
 ## References
 
-- [M7 trust-boundary requirements](../docs/m7-ai-tutor.md)
+- [M7 trust-boundary requirements](../docs/architecture.md)
 - [Gateway configuration](../../backend/api-gateway/src/main/resources/application.yml)

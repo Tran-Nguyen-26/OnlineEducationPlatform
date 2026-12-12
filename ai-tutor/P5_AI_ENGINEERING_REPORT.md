@@ -1,6 +1,6 @@
 # P5 AI Engineering — AI Tutor evidence report
 
-> Historical submission snapshot, updated 3 December 2026. Later dataset, RAG and provider measurements are in the [current evaluation index](evaluation/README.md), and current N1–N3 acceptance status is in [the non-functional status](docs/nonfunctional-status-2026-12-11.md). The numbers below retain their original measurement scope.
+> Historical submission snapshot, updated 3 December 2026. Later dataset, RAG and provider measurements are in the [current evaluation index](evaluation/README.md); current acceptance status is in the [implementation plan](IMPLEMENTATION_PLAN.md). The numbers below retain their original measurement scope.
 
 **Updated 3 December 2026.** Scope: document-grounded Q&A for authorized
 students in OnlineEducationPlatform. The report covers the local demo and
@@ -17,7 +17,7 @@ owns AI conversations, messages, indexing jobs, source revisions and vectors.
 The Spring API checks Student access to the course and readable lessons, then
 sends a signed, short-lived assertion to M7. The assertion binds the Student,
 course, request and lesson-scope hash. M7 repeats ownership and scope checks
-for each conversation operation. The [service design](docs/m7-ai-tutor.md),
+for each conversation operation. The [service design](docs/architecture.md),
 [cross-service contract](docs/java-python-api.md) and [retrieval ADR](adr/0004-retrieval-and-ranking.md)
 describe the trust boundaries and source-version rules.
 
@@ -126,7 +126,7 @@ At a planning assumption of ten questions per Student in the chosen period:
 
 These numbers are from an isolated candidate-prompt probe, not production
 chat billing. They omit embedding, failed-call billing, indexing, storage,
-network and infrastructure. The [cost worksheet](evaluation/CONFIG_OPTIMIZATION_2026-12-11.md)
+network and infrastructure. The [cost worksheet](evaluation/rag-configuration.md)
 and calculator accept verified model prices as inputs; no unverified currency
 figure or 20% saving is claimed. The provider account's 429 responses also
 prevent a reliable scale or cost projection from these short runs.

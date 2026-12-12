@@ -42,5 +42,5 @@ Revisit if the product changes request semantics, supports streaming, or require
 
 ## References
 
-- [M7 idempotency contract](../docs/m7-ai-tutor.md)
+- [M7 idempotency contract](../docs/architecture.md)
 - [M7 send-message OpenAPI](../openapi/m7-ai-tutor.yaml)

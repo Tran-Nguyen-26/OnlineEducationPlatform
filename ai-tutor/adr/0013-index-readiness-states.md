@@ -42,5 +42,5 @@ Revisit if the UI or operations team needs to distinguish “no eligible content
 
 ## References
 
-- [M7 status API and readiness rules](../docs/m7-ai-tutor.md)
+- [M7 status API and readiness rules](../docs/architecture.md)
 - [M7 OpenAPI status schema](../openapi/m7-ai-tutor.yaml)

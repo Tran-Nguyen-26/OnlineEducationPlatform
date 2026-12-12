@@ -4,9 +4,26 @@ import os
 from uuid import uuid4
 
 import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 import pytest
 
 from oep_ai_tutor.migrate import MigrationDriftError, migrate, migration_files
+
+
+@pytest.fixture
+def migration_dsn():
+    base = os.environ.get("AI_TUTOR_TEST_DATABASE_URL")
+    if not base:
+        pytest.skip("Set AI_TUTOR_TEST_DATABASE_URL to a PostgreSQL admin database")
+    name = "oep_ai_migration_" + uuid4().hex
+    with psycopg.connect(base, autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    try:
+        yield make_conninfo(base, dbname=name)
+    finally:
+        with psycopg.connect(base, autocommit=True) as admin:
+            admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
 
 
 def test_migration_versions_are_consecutive_and_database_url_is_required() -> None:
@@ -18,10 +35,9 @@ def test_migration_versions_are_consecutive_and_database_url_is_required() -> No
 @pytest.mark.integration
 def test_postgres_schema_migrates_idempotently_and_enforces_ownership_constraints(
     monkeypatch: pytest.MonkeyPatch,
+    migration_dsn: str,
 ) -> None:
-    dsn = os.environ.get("AI_TUTOR_TEST_DATABASE_URL")
-    if not dsn:
-        pytest.skip("Set AI_TUTOR_TEST_DATABASE_URL to an isolated PostgreSQL database")
+    dsn = migration_dsn
 
     assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     assert migrate(dsn) == []
@@ -29,7 +45,7 @@ def test_postgres_schema_migrates_idempotently_and_enforces_ownership_constraint
     with psycopg.connect(dsn) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT count(*) FROM ai_tutor.schema_migrations WHERE version IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)"
+                "SELECT count(*) FROM ai_tutor.schema_migrations"
             )
             assert cursor.fetchone() == (11,)
             cursor.execute(

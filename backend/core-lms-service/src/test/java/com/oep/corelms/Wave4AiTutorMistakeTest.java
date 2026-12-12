@@ -370,9 +370,20 @@ class Wave4AiTutorMistakeTest {
                         .content("{\"message\":\"Hi\",\"videoTimestampSeconds\":-5}"))
                 .andExpect(status().isBadRequest());
 
+        UUID firstMessageKey = UUID.randomUUID();
         mvc.perform(post("/api/courses/{courseId}/ai/conversations/{conversationId}/messages", course.id(), convId)
                         .header("Authorization", studentAuth)
-                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .header("Idempotency-Key", firstMessageKey.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of(
+                                "message", "Câu hỏi ở phút 1",
+                                "lessonId", lesson.id(),
+                                "videoTimestampSeconds", 60))))
+                .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/courses/{courseId}/ai/conversations/{conversationId}/messages", course.id(), convId)
+                        .header("Authorization", studentAuth)
+                        .header("Idempotency-Key", firstMessageKey.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(mapper.writeValueAsString(Map.of(
                                 "message", "Câu hỏi ở phút 1",

@@ -24,7 +24,7 @@ def test_purge_requires_explicit_age_and_removes_only_old_deleted_conversations(
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     dsn = make_conninfo(base, dbname=name)
     try:
-        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        assert migrate(dsn) == list(range(1, 12))
         now = datetime.now(timezone.utc)
         user, course = uuid4(), uuid4()
         old, recent, active = uuid4(), uuid4(), uuid4()

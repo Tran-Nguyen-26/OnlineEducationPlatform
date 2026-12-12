@@ -49,5 +49,5 @@ Revisit after privacy/legal review, user feedback or the team has measured stora
 
 ## References
 
-- [M7 conversation lifecycle](../docs/m7-ai-tutor.md)
+- [M7 conversation lifecycle](../docs/architecture.md)
 - [M7 OpenAPI delete endpoint](../openapi/m7-ai-tutor.yaml)

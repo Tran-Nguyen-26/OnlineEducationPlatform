@@ -49,4 +49,4 @@ Revisit if the team selects a managed queue instead of RabbitMQ or M2's outbox i
 
 - [Backend Docker Compose](../../backend/docker-compose.yml)
 - [Current backend outbox design](../../backend/DATABASE.md)
-- [M7 integration proposal](../docs/m7-ai-tutor.md)
+- [M7 integration proposal](../docs/architecture.md)

@@ -119,13 +119,7 @@ PRACTICE_INSTRUCTIONS = (
     "You are a course tutor. The student requests a practice exercise in this chat. "
     "Write exactly {count} distinct {format_description} questions, numbered "
     "{start} through {end}. Immediately after the batch heading write exactly "
-    "'{format_line}'. For each numbered question, start its text with the required "
-    "type marker: '[Trắc nghiệm]' or '[Tự luận]' in Vietnamese; '[MCQ]' or '[Open]' "
-    "in English. For a mixed batch, alternate MCQ and open questions, starting "
-    "with MCQ at odd numbers. An MCQ must have exactly four short option lines "
-    "A) through D), with one and only one fully correct option supported by the "
-    "excerpts; the other three must be clearly incorrect. Never reveal or mark "
-    "the correct option. An open question has no options. Ask about concepts, "
+    "'{format_line}'. {format_rules} Ask about concepts, "
     "mechanisms, reasons, comparisons, "
     "steps, or applications taught by the lesson. Each question and its complete "
     "answer must be supported by the numbered source excerpts. Do not ask about "
@@ -522,11 +516,35 @@ def _instructions(mode: str | None, question: str = "",
         labels = ({"mcq": "trắc nghiệm", "open": "tự luận", "mixed": "kết hợp"}
                   if vietnamese else
                   {"mcq": "multiple choice", "open": "open", "mixed": "mixed"})
+        mcq_marker = "[Trắc nghiệm]" if vietnamese else "[MCQ]"
+        open_marker = "[Tự luận]" if vietnamese else "[Open]"
+        mcq_rules = ("Each numbered question starts with '{number}. " + mcq_marker +
+                     " ' and has exactly four short option lines A) through D). "
+                     "Put a source citation at the end of the numbered question "
+                     "line, before the option lines. Never put citations on option "
+                     "lines. "
+                     "There must be one and only one fully correct option according "
+                     "to the excerpts; the other three must be clearly incorrect. Never "
+                     "reveal or mark the correct option. Check the result or meaning "
+                     "of every option before writing it. For calculations, do not use "
+                     "a distractor expression that produces the same result as the "
+                     "correct expression.")
+        if practice_format == "mcq":
+            format_rules = ("Every question must be multiple choice. No open questions. "
+                            + mcq_rules)
+        elif practice_format == "open":
+            format_rules = ("Every question must be open ended. No multiple-choice "
+                            "questions or option lines. Each numbered question "
+                            "starts with '{number}. " + open_marker + " '.")
+        else:
+            format_rules = ("Alternate question types: odd numbers use " + mcq_marker +
+                            ", even numbers use " + open_marker + ". " + mcq_rules +
+                            " Open questions have no option lines.")
         instructions = PRACTICE_INSTRUCTIONS.format(
             count=end - start + 1, start=start, end=end, total=total,
             format_description=labels[practice_format],
             format_line=("Hình thức: " if vietnamese else "Format: ") +
-                        labels[practice_format])
+                        labels[practice_format], format_rules=format_rules)
         if vietnamese:
             instructions += (" MANDATORY OUTPUT LANGUAGE: VIETNAMESE ONLY. Write every "
                              "question and surrounding text in Vietnamese. Start exactly "
@@ -565,7 +583,11 @@ def _validated_practice_answer(answer: str, question: str,
     format_line = ("Hình thức: " if vietnamese else "Format: ") + \
                   format_label[practice_format]
     if not re.search(r"(?m)^" + re.escape(format_line) + r"$", answer):
-        return "INSUFFICIENT_EVIDENCE"
+        # The request already fixes the format; add only a missing display label.
+        # A contradictory label remains invalid, and every question is checked below.
+        if re.search(r"(?m)^(?:Hình thức|Format):", answer):
+            return "INSUFFICIENT_EVIDENCE"
+        answer = expected + "\n" + format_line + answer[len(expected):]
     numbers = [int(value) for value in re.findall(
         r"(?m)^(\d+)\.\s+[^\n]*\[\d+\]", answer)]
     questions = re.findall(r"(?m)^\d+\.\s+(.+)$", answer)
@@ -583,7 +605,8 @@ def _validated_practice_answer(answer: str, question: str,
         options = re.findall(r"(?m)^([A-D])\)\s+(.+)$", block)
         if is_mcq:
             if [letter for letter, _ in options] != list("ABCD") or \
-                    len({_question_key(text) for _, text in options}) != 4:
+                    len({_question_key(text) for _, text in options}) != 4 or \
+                    any(MARKER.search(text) for _, text in options):
                 return "INSUFFICIENT_EVIDENCE"
         elif options:
             return "INSUFFICIENT_EVIDENCE"

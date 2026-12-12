@@ -71,7 +71,7 @@ def isolated_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         dsn = make_conninfo(base, dbname=name)
-        assert migrate(dsn) == list(range(1, 11))
+        assert migrate(dsn) == list(range(1, 12))
         yield dsn
     finally:
         with psycopg.connect(base, autocommit=True) as admin:

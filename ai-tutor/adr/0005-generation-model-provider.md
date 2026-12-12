@@ -49,7 +49,7 @@ Revisit when provider terms, model availability, measured cost/latency or the pr
 
 ## References
 
-- [M7 answer-generation rules](../docs/m7-ai-tutor.md)
+- [M7 answer-generation rules](../docs/architecture.md)
 - [Project GCP architecture](../../backend/CLAUDE.md)
 - [Groq GPT-OSS 120B model](https://console.groq.com/docs/model/openai/gpt-oss-120b)
 - [Groq API compatibility](https://console.groq.com/docs/openai)

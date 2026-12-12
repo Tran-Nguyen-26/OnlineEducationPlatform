@@ -138,7 +138,7 @@ public class AiTutorProxyService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Lesson is not readable for this student");
         }
         if (quotaService != null) {
-            quotaService.consumeOrThrow(userId);
+            quotaService.consumeOrThrow(userId, idempotencyKey);
         }
         String assertion = issuer.issueStudentWithLessonScope(userId, courseId, requestId, lessonIds);
         Map<String, Object> body = buildChatPayload(message, lessonIds, lessonId, videoTimestampSeconds);
@@ -160,7 +160,7 @@ public class AiTutorProxyService {
             throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE, "AI Tutor is unavailable");
         }
         if (quotaService != null) {
-            quotaService.consumeOrThrow(userId);
+            quotaService.consumeOrThrow(userId, idempotencyKey);
         }
         String assertion = issuer.issueStudentWithLessonScope(userId, courseId, requestId, lessonIds);
         Map<String, Object> payload = buildChatPayload(message, lessonIds, lessonId, videoTimestampSeconds);

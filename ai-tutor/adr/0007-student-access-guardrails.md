@@ -49,6 +49,6 @@ Revisit if the team later changes completed-student course-content access, the q
 
 ## References
 
-- [M7 authorization matrix](../docs/m7-ai-tutor.md)
+- [M7 authorization matrix](../docs/architecture.md)
 - [Current backend business rules](../../backend/BUSINESS.md)
 - [Current backend enrollment schema](../../backend/DATABASE.md)

@@ -47,5 +47,5 @@ Revisit after the first course evaluation set or when the corpus grows enough to
 
 ## References
 
-- [M7 retrieval and answer rules](../docs/m7-ai-tutor.md)
+- [M7 retrieval and answer rules](../docs/architecture.md)
 - [pgvector filtering behavior](https://github.com/pgvector/pgvector/blob/master/README.md#filtering)

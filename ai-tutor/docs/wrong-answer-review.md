@@ -22,7 +22,7 @@ Sau khi nộp quiz, học viên biết mình chọn sai nhưng thường chưa b
 - Hai học viên sai cùng câu/cùng lựa chọn nhận cache hit ở lần sau; đo được **0 token generation** cho hit. Sửa đáp án hoặc prompt gây miss đúng phiên bản.
 - Câu hỏi thuộc khóa X không dùng tài liệu của khóa Y; học viên không ghi danh và người xem attempt của học viên khác bị chặn.
 - Nguồn bị ẩn/xóa không còn xuất hiện trong giải thích mới, cache hoặc citation cũ.
-- Nếu provider tạo câu trả lời lỗi, API có thể trả trạng thái chỉ truy xuất với tối đa ba liên kết nguồn hợp lệ, không hiển thị nội dung nguồn thô. Retry không tạo hai bản cache khác nhau. DeepSeek là provider mặc định hiện tại; xem [so sánh provider](../evaluation/PROVIDER_COMPARISON_2026-12-11.md).
+- Nếu provider tạo câu trả lời lỗi, API có thể trả trạng thái chỉ truy xuất với tối đa ba liên kết nguồn hợp lệ, không hiển thị nội dung nguồn thô. Retry không tạo hai bản cache khác nhau. DeepSeek là provider mặc định hiện tại; xem [so sánh provider](../evaluation/generation-providers.md).
 
 ## Các mục còn mở
 

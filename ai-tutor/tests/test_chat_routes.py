@@ -206,7 +206,7 @@ def chat_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         dsn = make_conninfo(base, dbname=name)
-        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        assert migrate(dsn) == list(range(1, 12))
         yield dsn
     finally:
         with psycopg.connect(base, autocommit=True) as admin:
@@ -341,15 +341,19 @@ def test_grounded_turn_replay_abstention_and_revocation(
         fallback_key = uuid4()
         fallback = client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
                                json=body)
-        assert fallback.status_code == 503
-        assert fallback.json()["error"]["code"] == "AI_PROVIDER_UNAVAILABLE"
-        assert "citations" not in fallback.text
+        assert fallback.status_code == 201
+        assert fallback.json()["assistant_message"]["answer_status"] == "RETRIEVED"
+        assert 1 <= len(fallback.json()["assistant_message"]["citations"]) <= 3
+        assert "The source states the answer" not in fallback.text
         history_path = f"/internal/v1/ai/courses/{course}/conversations/{conversation}/messages"
         saved = client.get(history_path, headers=_headers(user, course, (lesson,), uuid4()))
         assert saved.status_code == 200
         monkeypatch.setattr(chat_routes, "generation_provider_from_env", lambda _: FakeGeneration())
         monkeypatch.setattr(chat_routes, "generation_fallback_from_env", lambda _: None)
-        recovered = client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
+        replayed = client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
+                               json=body)
+        assert replayed.status_code == 201 and replayed.json() == fallback.json()
+        recovered = client.post(path, headers=_headers(user, course, (lesson,), uuid4()),
                                 json=body)
         assert recovered.status_code == 201
         assert recovered.json()["assistant_message"]["answer_status"] == "ANSWERED"
@@ -412,7 +416,7 @@ def test_grounded_turn_replay_abstention_and_revocation(
                 "SELECT count(*) FROM ai_tutor.ai_messages WHERE conversation_id = %s",
                 (conversation,),
             ).fetchone()[0]
-        assert count == 12
+        assert count == 14
 
 
 @pytest.mark.integration
@@ -563,8 +567,8 @@ def test_sse_turn_replay_and_terminal_error(chat_dsn: str,
         fallback = client.post(path, headers=_headers(user, course, (lesson,), fallback_key),
                                json=body)
         assert fallback.status_code == 200
-        assert "event: error" in fallback.text and "AI_PROVIDER_UNAVAILABLE" in fallback.text
-        assert "event: final" not in fallback.text and "citations" not in fallback.text
+        assert "event: final" in fallback.text and '"RETRIEVED"' in fallback.text
+        assert "event: error" not in fallback.text
 
         class FailingGeneration:
             def stream(self, instructions, messages):

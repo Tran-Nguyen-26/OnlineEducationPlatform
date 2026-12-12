@@ -46,7 +46,7 @@ Revisit after the target cloud database is selected or when staging load shows t
 
 - [Project architecture](../../backend/CLAUDE.md)
 - [Current backend database design](../../backend/DATABASE.md)
-- [Current M7 design](../docs/m7-ai-tutor.md)
+- [Current M7 design](../docs/architecture.md)
 - [Google Cloud SQL supported extensions](https://docs.cloud.google.com/sql/docs/postgres/extensions)
 - [pgvector filtering and iterative scans](https://github.com/pgvector/pgvector/blob/master/README.md#filtering)
 - [Pinecone production checklist](https://docs.pinecone.io/guides/operations/moving-to-production)

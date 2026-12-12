@@ -42,6 +42,6 @@ Revisit only if the project adopts a stronger transactional cross-service mechan
 
 ## References
 
-- [M7 invalidation protocol](../docs/m7-ai-tutor.md)
+- [M7 invalidation protocol](../docs/architecture.md)
 - [M7 internal API](../openapi/m7-ai-tutor.yaml)
 - [Live M2 lesson-content deletion service](../../backend/core-lms-service/src/main/java/com/oep/corelms/service/AdminLessonContentService.java)

@@ -1,4 +1,4 @@
-"""Check local relative Markdown links in tracked AI Tutor documents."""
+"""Check local relative Markdown links in versioned and new AI Tutor documents."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +13,8 @@ LINK = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
 
 def main() -> None:
     tracked = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--", "ai-tutor"], cwd=ROOT, text=True
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", "ai-tutor"],
+        cwd=ROOT, text=True,
     ).splitlines()
     broken: list[str] = []
     for relative in tracked:

@@ -23,7 +23,7 @@ def test_reembedding_seed_is_idempotent_and_space_scoped() -> None:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     dsn = make_conninfo(base, dbname=name)
     try:
-        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        assert migrate(dsn) == list(range(1, 12))
         content, course, lesson = uuid4(), uuid4(), uuid4()
         with psycopg.connect(dsn, autocommit=True) as connection:
             connection.execute(

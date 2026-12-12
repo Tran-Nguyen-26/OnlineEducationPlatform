@@ -53,4 +53,4 @@ Revisit after retrieval evaluation identifies missed cross-paragraph answers, po
 ## References
 
 - [Live M2 lesson-content service](../../backend/core-lms-service/src/main/java/com/oep/corelms/service/AdminLessonContentService.java)
-- [Current M7 ingestion proposal](../docs/m7-ai-tutor.md)
+- [Current M7 ingestion proposal](../docs/architecture.md)
