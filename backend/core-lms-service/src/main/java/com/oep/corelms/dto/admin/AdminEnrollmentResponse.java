@@ -22,5 +22,29 @@ public record AdminEnrollmentResponse(
         PaymentStatus paymentStatus,
         Instant accessExpiresAt,
         Instant archivedAt,
-        boolean effectivelyArchived) {
+        boolean effectivelyArchived,
+        String certificateNumber,
+        boolean certificateRevoked,
+        String certificateRevocationReason) {
+
+    public AdminEnrollmentResponse(
+            UUID enrollmentId,
+            UUID studentId,
+            String studentEmail,
+            String studentFullName,
+            EnrollmentStatus status,
+            Instant enrolledAt,
+            Instant completedAt,
+            Instant withdrawnAt,
+            Instant removedAt,
+            BigDecimal feeAmount,
+            BigDecimal totalPaid,
+            PaymentStatus paymentStatus,
+            Instant accessExpiresAt,
+            Instant archivedAt,
+            boolean effectivelyArchived) {
+        this(enrollmentId, studentId, studentEmail, studentFullName, status, enrolledAt, completedAt,
+                withdrawnAt, removedAt, feeAmount, totalPaid, paymentStatus, accessExpiresAt, archivedAt,
+                effectivelyArchived, null, false, null);
+    }
 }

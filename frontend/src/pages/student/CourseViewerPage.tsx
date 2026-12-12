@@ -140,6 +140,7 @@ export function CourseViewerPage() {
   useEffect(() => {
     if (!menuOpen) return
     const previousOverflow = document.body.style.overflow
+    const tocButton = tocButtonRef.current
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false) }
     document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKeyDown)
@@ -147,7 +148,7 @@ export function CourseViewerPage() {
     return () => {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', onKeyDown)
-      requestAnimationFrame(() => tocButtonRef.current?.focus())
+      requestAnimationFrame(() => tocButton?.focus())
     }
   }, [menuOpen])
 

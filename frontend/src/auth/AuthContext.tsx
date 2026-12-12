@@ -75,6 +75,9 @@ export function AuthProvider({ children, queryClient: queryClientProp }: { child
     return data
   }
 
+  const queryClientRef = useRef(queryClient)
+  queryClientRef.current = queryClient
+
   useEffect(() => {
     if (!tokenStore.getAccessToken()) {
       setLoading(false)
@@ -83,7 +86,7 @@ export function AuthProvider({ children, queryClient: queryClientProp }: { child
     refreshMe()
       .catch(() => {
         tokenStore.clear()
-        queryClient?.clear()
+        queryClientRef.current?.clear()
         setUser(null)
       })
       .finally(() => setLoading(false))

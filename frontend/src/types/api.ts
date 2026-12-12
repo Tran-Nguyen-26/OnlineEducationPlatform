@@ -415,6 +415,9 @@ export interface MyEnrollmentResponse {
   accessExpiresAt?: string | null
   archivedAt?: string | null
   effectivelyArchived?: boolean
+  certificateNumber?: string | null
+  certificateRevoked?: boolean
+  certificateRevocationReason?: string | null
 }
 
 export interface AdminEnrollmentResponse {
@@ -433,6 +436,9 @@ export interface AdminEnrollmentResponse {
   accessExpiresAt?: string | null
   archivedAt?: string | null
   effectivelyArchived?: boolean
+  certificateNumber?: string | null
+  certificateRevoked?: boolean
+  certificateRevocationReason?: string | null
 }
 
 export type LessonProgressStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'

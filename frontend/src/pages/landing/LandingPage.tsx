@@ -167,7 +167,7 @@ export function LandingPage() {
     queryFn: () => apiClient.get<Overview>('/api/public/overview').then((r) => r.data),
   })
   const stats = overview.data?.stats
-  const courses = overview.data?.courses ?? []
+  const courses = useMemo(() => overview.data?.courses ?? [], [overview.data?.courses])
   const subjects = useMemo(() => [...new Set(courses.map((c) => c.subjectName))], [courses])
   const shown = courses.filter((c) => (!subject || c.subjectName === subject) && `${c.title} ${c.subjectName} ${c.description ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()))
 

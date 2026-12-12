@@ -232,6 +232,9 @@ export function StudentsTab({ courseId }: { courseId: string }) {
 
   const [removing, setRemoving] = useState<AdminEnrollmentResponse | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
+  const [revokingCert, setRevokingCert] = useState<AdminEnrollmentResponse | null>(null)
+  const [revokeReason, setRevokeReason] = useState('')
+  const [revokeError, setRevokeError] = useState<string | null>(null)
   const [paying, setPaying] = useState<AdminEnrollmentResponse | null>(null)
   const [waiving, setWaiving] = useState<AdminEnrollmentResponse | null>(null)
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -262,6 +265,19 @@ export function StudentsTab({ courseId }: { courseId: string }) {
       setRemoving(null)
     },
     onError: (err) => setRemoveError(getApiErrorMessage(err)),
+  })
+
+  const revokeCertificateMutation = useMutation({
+    mutationFn: ({ certificateNumber, reason }: { certificateNumber: string; reason: string }) =>
+      apiClient.post(`/api/admin/certificates/${encodeURIComponent(certificateNumber)}/revoke`, { reason }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'enrollments'] })
+      queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
+      setRevokingCert(null)
+      setRevokeReason('')
+      setRevokeError(null)
+    },
+    onError: (err) => setRevokeError(getApiErrorMessage(err)),
   })
 
   const allRows = enrollmentsQuery.data ?? []
@@ -309,7 +325,21 @@ export function StudentsTab({ courseId }: { courseId: string }) {
                 <td className="px-4 py-3 font-medium text-slate-900">{row.studentFullName ?? '—'}</td>
                 <td className="px-4 py-3 text-slate-500">{row.studentEmail}</td>
                 <td className="px-4 py-3">
-                  <Badge status={row.status} />
+                  <div className="flex flex-col items-start gap-1">
+                    <Badge status={row.status} />
+                    {row.certificateNumber && (
+                      <span
+                        className={`inline-block rounded px-1.5 py-0.5 font-mono text-[11px] ${
+                          row.certificateRevoked
+                            ? 'bg-rose-50 text-rose-700 line-through'
+                            : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                        title={row.certificateRevocationReason ?? undefined}
+                      >
+                        {row.certificateNumber}{row.certificateRevoked ? ' (Đã thu hồi)' : ''}
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-slate-500">{new Date(row.enrolledAt).toLocaleDateString('vi-VN')}</td>
                 <td className="px-4 py-3">
@@ -365,6 +395,20 @@ export function StudentsTab({ courseId }: { courseId: string }) {
                       </button>
                     </div>
                   )}
+                  {row.certificateNumber && !row.certificateRevoked && (
+                    <div className="flex justify-end gap-3">
+                      <button
+                        className="whitespace-nowrap text-sm text-rose-600 hover:underline"
+                        onClick={() => {
+                          setRevokingCert(row)
+                          setRevokeReason('')
+                          setRevokeError(null)
+                        }}
+                      >
+                        Thu hồi chứng chỉ
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -397,6 +441,45 @@ export function StudentsTab({ courseId }: { courseId: string }) {
             {statusMutation.isPending ? 'Đang xử lý...' : 'Xác nhận loại khỏi khóa'}
           </Button>
         </div>
+      </Modal>
+
+      <Modal title="Thu hồi chứng chỉ Open Badge" open={revokingCert !== null} onClose={() => setRevokingCert(null)}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!revokingCert?.certificateNumber || !revokeReason.trim()) return
+            revokeCertificateMutation.mutate({
+              certificateNumber: revokingCert.certificateNumber,
+              reason: revokeReason.trim(),
+            })
+          }}
+        >
+          <p className="mb-3 text-sm text-slate-600">
+            Thu hồi chứng chỉ <strong className="font-mono">{revokingCert?.certificateNumber}</strong> của{' '}
+            <strong>{revokingCert?.studentFullName ?? revokingCert?.studentEmail}</strong>? Trang xác thực công khai sẽ
+            gắn trạng thái đã thu hồi cùng lý do bên dưới.
+          </p>
+          <label htmlFor="revoke-cert-reason" className="mb-1 block text-xs font-medium text-slate-700">
+            Lý do thu hồi *
+          </label>
+          <Input
+            id="revoke-cert-reason"
+            value={revokeReason}
+            onChange={(e) => setRevokeReason(e.target.value)}
+            maxLength={500}
+            required
+            placeholder="Ví dụ: Vi phạm quy chế thi / Cấp nhầm"
+          />
+          {revokeError && <p className="mt-2 text-sm text-red-600">{revokeError}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setRevokingCert(null)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="danger" disabled={revokeCertificateMutation.isPending || !revokeReason.trim()}>
+              {revokeCertificateMutation.isPending ? 'Đang thu hồi...' : 'Xác nhận thu hồi'}
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       <Pager page={pg.page} pages={pg.pages} total={pg.total} setPage={pg.setPage} label="học sinh" />
