@@ -23,10 +23,18 @@ from oep_ai_tutor.evaluation.core import percentile
 CLIENTS = 20
 
 
-def run(*, base_url: str, course_id: UUID, question: str, email: str,
+def run(*, base_url: str, course_id: UUID, question: str | None = None,
+        questions: list[str] | None = None, email: str,
         password: str, output: Path, client_factory=httpx.Client) -> dict:
-    if not question.strip() or not email or not password:
-        raise ValueError("Question and evaluation account are required")
+    if (question is None) == (questions is None):
+        raise ValueError("Supply either one question or 20 questions")
+    if questions is not None and (not isinstance(questions, list) or len(questions) != CLIENTS):
+        raise ValueError("Exactly 20 questions are required")
+    selected_questions = questions if questions is not None else [question] * CLIENTS
+    if any(not isinstance(item, str) or not item.strip() for item in selected_questions) or not email or not password:
+        raise ValueError("Nonempty questions and evaluation account are required")
+    if questions is not None and len({item.strip().casefold() for item in questions}) != CLIENTS:
+        raise ValueError("The 20 questions must be distinct")
     base_url = base_url.rstrip("/")
     if base_url not in ("http://127.0.0.1:8080", "http://localhost:8080"):
         raise ValueError("Chat load benchmark requires the local gateway on port 8080")
@@ -66,7 +74,7 @@ def run(*, base_url: str, course_id: UUID, question: str, email: str,
                 sent = client.post(
                     f"{endpoint}/{conversation_id}/messages",
                     headers={**headers, "Idempotency-Key": str(uuid4())},
-                    json={"message": question})
+                    json={"message": selected_questions[index]})
                 row["send_ms"] = round((time.perf_counter() - start) * 1000, 3)
                 row["send_status"] = sent.status_code
                 if sent.status_code == 201:
@@ -108,6 +116,7 @@ def run(*, base_url: str, course_id: UUID, question: str, email: str,
         "kind": "local_public_chat_20_clients",
         "clients": CLIENTS,
         "course_id": str(course_id),
+        "question_mode": "distinct" if questions is not None else "shared",
         "wall_seconds": wall_seconds,
         "created": sum(row["create_status"] == 201 for row in rows),
         "completed_answers": len(successful),
@@ -129,12 +138,18 @@ def run(*, base_url: str, course_id: UUID, question: str, email: str,
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--course-id", type=UUID, required=True)
-    parser.add_argument("--question", required=True)
+    question_group = parser.add_mutually_exclusive_group(required=True)
+    question_group.add_argument("--question")
+    question_group.add_argument("--questions-file", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--base-url", default="http://127.0.0.1:8080")
     args = parser.parse_args()
+    questions = None
+    if args.questions_file is not None:
+        questions = json.loads(args.questions_file.read_text(encoding="utf-8"))
     report = run(base_url=args.base_url, course_id=args.course_id,
-                 question=args.question, email=os.environ["AI_TUTOR_EVAL_EMAIL"],
+                 question=args.question, questions=questions,
+                 email=os.environ["AI_TUTOR_EVAL_EMAIL"],
                  password=os.environ["AI_TUTOR_EVAL_PASSWORD"], output=args.output)
     print(json.dumps({key: value for key, value in report.items()
                       if key != "results"}, indent=2))
