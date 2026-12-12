@@ -8,14 +8,15 @@ interface ProtectedRouteProps {
 
 /** Guards a route subtree: requires login, forces the first-login password change, then checks role. */
 export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
-  const { user, loading } = useAuth()
+  const { user, loading, sessionEnded } = useAuth()
   const location = useLocation()
 
   if (loading) {
     return <div className="flex h-screen items-center justify-center text-slate-500">Đang tải...</div>
   }
   if (!user) {
-    return <Navigate to="/login" state={{ from: location }} replace />
+    // After an explicit sign-out do not remember the page: the next person to sign in must land on their own home.
+    return <Navigate to="/login" state={sessionEnded ? undefined : { from: location }} replace />
   }
   if (user.mustChangePassword && location.pathname !== '/change-password') {
     return <Navigate to="/change-password" replace />

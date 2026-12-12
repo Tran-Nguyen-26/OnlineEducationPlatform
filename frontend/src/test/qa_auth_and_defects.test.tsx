@@ -251,7 +251,7 @@ describe('QA Frontend Auth Guards, Course Tasks & Defect Characterizations', () 
   // BUG-FE-UNIT-01 Characterization Tests
   // ==========================================================================
 
-  it('clears the private QueryClient cache when switching accounts', async () => {
+  it('BUG-FE-UNIT-01a (fixed): logout clears the QueryClient cache, so User B never sees User A ["profile"]', async () => {
     // Match production QueryClient settings from src/main.tsx (staleTime: 15_000)
     const sharedQueryClient = new QueryClient({
       defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: false } },
@@ -336,20 +336,22 @@ describe('QA Frontend Auth Guards, Course Tasks & Defect Characterizations', () 
     )
 
     // 1. Alice loads her ProfilePage
-    expect(await screen.findByTestId('active-auth-user')).toHaveTextContent('alice@oep.vn')
+    await waitFor(() => expect(screen.getByTestId('active-auth-user')).toHaveTextContent('alice@oep.vn'))
     await waitFor(() => expect(screen.getByDisplayValue('0901112222')).toBeInTheDocument())
     expect(screen.getByDisplayValue('Alice private PII bio')).toBeInTheDocument()
 
-    // 2. Logout clears Alice's private query data before another user signs in.
+    // 2. Alice logs out -> tokens, user AND the cached responses are dropped
     fireEvent.click(screen.getByText('btn-logout'))
     await waitFor(() => expect(screen.getByTestId('active-auth-user')).toHaveTextContent('logged-out'))
-    expect(sharedQueryClient.getQueryData<ProfileResponse>(['profile'])).toBeUndefined()
+    await waitFor(() => expect(sharedQueryClient.getQueryData<ProfileResponse>(['profile'])).toBeUndefined())
 
-    // 3. Bob sees only his own profile on the same browser tab.
+    // 3. Bob logs in on the same tab -> he sees only his own profile
     fireEvent.click(screen.getByText('btn-login-bob'))
     await waitFor(() => expect(screen.getByTestId('active-auth-user')).toHaveTextContent('bob@oep.vn'))
     await waitFor(() => expect(screen.getByDisplayValue('0989998888')).toBeInTheDocument())
     expect(screen.getByDisplayValue('bob@oep.vn')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('alice@oep.vn')).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue('0901112222')).not.toBeInTheDocument()
     expect(screen.queryByDisplayValue('Alice private PII bio')).not.toBeInTheDocument()
   })
 

@@ -20,6 +20,14 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
 fi
 
 cd backend
+# An instance created before the AI Tutor stack existed has no AI secrets in .env.prod, and docker-compose.prod.yml would fall back
+# to its public "change_me" defaults. Generate random ones once and keep them (the ai-postgres volume is created with this password).
+add_secret() {  # $1 = variable name
+  grep -q "^$1=" .env.prod || { echo "$1=$(openssl rand -hex 20)" >> .env.prod; echo "== generated $1 in .env.prod"; }
+}
+add_secret AI_DB_PASSWORD
+add_secret AI_TUTOR_SERVICE_JWT_SECRET
+grep -q '^AI_DB_NAME=' .env.prod || printf 'AI_DB_NAME=oep_ai\nAI_DB_USER=oep_ai\n' >> .env.prod
 set -a; . ./.env.prod; set +a
 mkdir -p /opt/oep-backups
 DUMP="/opt/oep-backups/oep-$(date -u +%Y%m%dT%H%M%SZ)-before-${SHA:0:7}.sql.gz"
