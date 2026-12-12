@@ -308,6 +308,21 @@ def require_signed_lesson_scope(assertion: StudentAssertion, lesson_ids: list[st
         ) from exc
 
 
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+84|0)(?:[\s.-]?\d){8,10}(?!\d)")
+_CCCD_RE = re.compile(r"(?<!\d)\d{12}(?!\d)")
+
+
+def redact_pii(text: str) -> str:
+    """Strip common personal identifiers (email, VN phone, 12-digit ID) before external LLM calls."""
+    if not text:
+        return text
+    cleaned = _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+    cleaned = _PHONE_RE.sub("[REDACTED_PHONE]", cleaned)
+    cleaned = _CCCD_RE.sub("[REDACTED_ID]", cleaned)
+    return cleaned
+
+
 def require_student_or_index_assertion(request: Request) -> StudentAssertion | UUID:
     """FastAPI dependency accepting either ai:student or ai:index internal assertions."""
     authorization = request.headers.get("authorization", "")

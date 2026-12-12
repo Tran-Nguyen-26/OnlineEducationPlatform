@@ -292,7 +292,7 @@ export function StudentsTab({ courseId }: { courseId: string }) {
       )}
 
       {enrollmentsQuery.data && <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
+        <table className="w-full min-w-[680px] text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="px-4 py-3 font-medium">Học sinh</th>
@@ -324,18 +324,18 @@ export function StudentsTab({ courseId }: { courseId: string }) {
                 <td className="px-4 py-3 text-right">
                   {row.status === 'ACTIVE' && (
                     <div className="flex justify-end gap-3">
-                      <button className="text-sm text-slate-500 hover:text-blue-700" onClick={() => setWaiving(row)}>
+                      <button className="whitespace-nowrap text-sm text-slate-500 hover:text-blue-700" onClick={() => setWaiving(row)}>
                         Miễn trừ
                       </button>
                       <button
-                        className="text-sm text-slate-500 hover:text-green-700"
+                        className="whitespace-nowrap text-sm text-slate-500 hover:text-green-700"
                         disabled={statusMutation.isPending}
                         onClick={() => statusMutation.mutate({ enrollmentId: row.enrollmentId, status: 'COMPLETED' })}
                       >
                         Đánh dấu hoàn thành
                       </button>
                       <button
-                        className="text-sm text-slate-500 hover:text-red-600"
+                        className="whitespace-nowrap text-sm text-slate-500 hover:text-red-600"
                         onClick={() => {
                           setRemoving(row)
                           setRemoveError(null)
@@ -348,14 +348,14 @@ export function StudentsTab({ courseId }: { courseId: string }) {
                   {row.status === 'WAITLISTED' && (
                     <div className="flex justify-end gap-3">
                       <button
-                        className="text-sm text-slate-500 hover:text-green-700"
+                        className="whitespace-nowrap text-sm text-slate-500 hover:text-green-700"
                         disabled={statusMutation.isPending}
                         onClick={() => statusMutation.mutate({ enrollmentId: row.enrollmentId, status: 'ACTIVE' })}
                       >
                         Thăng vào học
                       </button>
                       <button
-                        className="text-sm text-slate-500 hover:text-red-600"
+                        className="whitespace-nowrap text-sm text-slate-500 hover:text-red-600"
                         onClick={() => {
                           setRemoving(row)
                           setRemoveError(null)

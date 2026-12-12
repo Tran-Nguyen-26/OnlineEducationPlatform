@@ -37,6 +37,13 @@ const ACTION_LABEL: Record<string, string> = {
   UPDATE_USER_STATUS: 'Khóa/mở tài khoản', GENERATE_RESET_LINK: 'Tạo link đặt lại mật khẩu', BROADCAST: 'Gửi thông báo hệ thống',
   RECORD_PAYMENT: 'Ghi nhận thu học phí', RECORD_DISCOUNT: 'Ghi nhận miễn giảm', RECORD_REFUND: 'Ghi nhận hoàn tiền',
   CREATE_SESSION: 'Tạo buổi học', DELETE_SESSION: 'Xóa buổi học', MARK_ATTENDANCE: 'Điểm danh', WAIVE_COMPLETION_ITEM: 'Miễn trừ quiz/bài tập',
+  QUIZ_PREWARM: 'Làm nóng đề thi',
+  USER_REGISTERED: 'Đăng ký tài khoản',
+  EMAIL_VERIFIED: 'Xác thực email',
+  DEVICE_EVICTED: 'Thu hồi phiên thiết bị cũ',
+  ACCOUNT_REACTIVATED: 'Kích hoạt lại tài khoản',
+  FLAG_CONTENT_ISSUE: 'Báo lỗi nội dung',
+  RESOLVE_CONTENT_ISSUE: 'Xử lý báo lỗi nội dung',
   REMOVE_COMPLETION_WAIVER: 'Bỏ miễn trừ', SELF_COMPLETE_COURSE: 'Học sinh tự hoàn thành khóa', DELETE_BANK_QUESTION: 'Xóa câu hỏi khỏi ngân hàng',
 }
 
@@ -74,8 +81,8 @@ export function AuditLogPage() {
         <span className="text-sm text-slate-500">{pg.total} bản ghi</span>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <table className="w-full min-w-[680px] text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="px-4 py-3 font-medium">Thời gian</th>
@@ -97,7 +104,10 @@ export function AuditLogPage() {
               <tr key={row.id}>
                 <td className="whitespace-nowrap px-4 py-3 text-slate-500">{new Date(row.createdAt).toLocaleString('vi-VN')}</td>
                 <td className="px-4 py-3 text-slate-700">{row.actorEmail}</td>
-                <td className="px-4 py-3 font-medium text-slate-900">{ACTION_LABEL[row.action] ?? row.action}<div className="font-mono text-[10px] font-normal text-slate-400">{row.action}</div></td>
+                <td className="px-4 py-3 font-medium text-slate-900">
+                  {ACTION_LABEL[row.action] ?? row.action}
+                  {ACTION_LABEL[row.action] && <div className="font-mono text-[10px] font-normal text-slate-400">{row.action}</div>}
+                </td>
                 <td className="px-4 py-3 text-slate-500">
                   {row.targetType} <span className="text-xs text-slate-400">({row.targetId.slice(0, 8)})</span>
                 </td>

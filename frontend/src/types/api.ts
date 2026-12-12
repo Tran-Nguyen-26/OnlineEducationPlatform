@@ -5,7 +5,7 @@ export type LearningMode = 'FREE_NAVIGATION' | 'SEQUENTIAL'
 export type BloomLevel = 'REMEMBER' | 'UNDERSTAND' | 'APPLY'
 export type QuizType = 'LEGACY' | 'PRE_TEST' | 'POST_TEST' | 'MINI_QUIZ' | 'MASS_EXAM'
 export type InviteCodeType = 'ENROLLMENT' | 'EXTENSION'
-export type ContentFlagTargetType = 'LESSON' | 'LESSON_CONTENT' | 'QUIZ' | 'ASSIGNMENT' | 'RUBRIC'
+export type ContentFlagTargetType = 'LESSON' | 'LESSON_CONTENT' | 'QUIZ' | 'ASSIGNMENT' | 'RUBRIC' | 'QA'
 export type ContentFlagCategory = 'CONTENT_ERROR' | 'RUBRIC_ISSUE' | 'BROKEN_MEDIA' | 'OTHER'
 export type ContentFlagStatus = 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'DISMISSED'
 
@@ -787,7 +787,7 @@ export interface ProfileResponse {
 }
 
 export interface GradebookColumn { id: string; kind: 'QUIZ' | 'ASSIGNMENT'; title: string; maxScore: number | null; deadline: string | null }
-export interface GradebookCell { score: number | null; attempts: number; status: 'NONE' | 'SUBMITTED' | 'GRADED' }
+export interface GradebookCell { score: number | null; attempts: number; status: 'NONE' | 'IN_PROGRESS' | 'SUBMITTED' | 'GRADED' }
 export interface GradebookRow {
   enrollmentId: string
   studentId: string

@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -95,6 +96,34 @@ public class CertificateService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Certificate not found"));
         certificate = ensureOpenBadgePopulated(certificate);
         return openBadgeService.parseJson(certificate.getOpenBadgeJson());
+    }
+
+    /** Revokes an issued certificate with an explicit audit reason; idempotency is rejected once already revoked. */
+    @Transactional
+    public CertificateResponse revoke(String certificateNumber, String reason) {
+        String normalizedCode = certificateNumber == null ? "" : certificateNumber.trim();
+        String normalizedReason = reason == null ? "" : reason.trim();
+        if (normalizedCode.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Certificate number must not be blank");
+        }
+        if (normalizedReason.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Revocation reason must not be blank");
+        }
+        Certificate certificate = certificates.findByCertificateNumber(normalizedCode)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Certificate not found"));
+        if (certificate.getRevokedAt() != null) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Certificate is already revoked");
+        }
+        certificate = ensureOpenBadgePopulated(certificate);
+        certificate.setRevokedAt(Instant.now());
+        certificate.setRevocationReason(normalizedReason);
+        Certificate saved = certificates.saveAndFlush(certificate);
+
+        Enrollment enrollment = saved.getEnrollment();
+        notifier.send(enrollment.getStudent().getId(), "CERTIFICATE_REVOKED", "Chứng chỉ đã bị thu hồi",
+                "Chứng chỉ " + saved.getCertificateNumber() + " đã bị thu hồi. Lý do: " + normalizedReason,
+                "certificate:" + enrollment.getId(), enrollment.getCourse().getId());
+        return toResponse(saved);
     }
 
     private Certificate ensureOpenBadgePopulated(Certificate certificate) {

@@ -8,6 +8,7 @@ import com.oep.corelms.repository.QuizAttemptRepository;
 import com.oep.corelms.repository.QuizRepository;
 import com.oep.coremodel.entity.enrollment.Enrollment;
 import com.oep.coremodel.enums.EnrollmentStatus;
+import com.oep.coremodel.enums.QuizAttemptStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,8 +48,9 @@ public class CalendarService {
             }
             for (var q : quizzes.findByCourse_IdOrderByCreatedAtDesc(courseId)) {
                 if (!q.isLocked() && q.getDeadline() != null && inRange(q.getDeadline(), from, to)) {
-                    out.add(new Event("QUIZ_DEADLINE", q.getId(), q.getTitle(), courseId, courseTitle, q.getDeadline(), null, null,
-                            attempts.existsByQuiz_IdAndEnrollment_Id(q.getId(), e.getId())));
+                    boolean inProgress = attempts.existsByQuiz_IdAndEnrollment_IdAndStatus(q.getId(), e.getId(), QuizAttemptStatus.IN_PROGRESS);
+                    boolean done = !inProgress && attempts.existsByQuiz_IdAndEnrollment_IdAndStatusNot(q.getId(), e.getId(), QuizAttemptStatus.IN_PROGRESS);
+                    out.add(new Event("QUIZ_DEADLINE", q.getId(), q.getTitle(), courseId, courseTitle, q.getDeadline(), null, null, done));
                 }
             }
             for (var a : assignments.findByCourse_IdOrderByCreatedAtDesc(courseId)) {

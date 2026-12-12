@@ -48,7 +48,7 @@ x-ai-tutor: &ai-tutor
     AI_TUTOR_DATABASE_URL: postgresql://${AI_DB_USER:-oep_ai}:${AI_DB_PASSWORD:-oep_ai_prod_change_me}@ai-postgres:5432/${AI_DB_NAME:-oep_ai}
     AI_TUTOR_M2_BASE_URL: http://core-lms-service:8081
     AI_TUTOR_RABBITMQ_URL: amqp://${RABBIT_USER}:${RABBIT_PASSWORD}@rabbitmq:5672/%2F
-    AI_TUTOR_STORAGE_ORIGIN: ${STORAGE_PUBLIC_ORIGIN}
+    AI_TUTOR_STORAGE_ORIGIN: ${AI_TUTOR_STORAGE_ORIGIN:-http://minio:9000}
     AI_TUTOR_SERVICE_JWT_SECRET: ${AI_TUTOR_SERVICE_JWT_SECRET:-oep-prod-ai-jwt-secret-change-me-32chars}
     AI_TUTOR_EMBEDDING_SPACE_KEY: ${AI_TUTOR_EMBEDDING_SPACE_KEY:-gemini:gemini-embedding-001:768}
     AI_TUTOR_EMBEDDING_PROVIDER: ${AI_TUTOR_EMBEDDING_PROVIDER:-gemini}

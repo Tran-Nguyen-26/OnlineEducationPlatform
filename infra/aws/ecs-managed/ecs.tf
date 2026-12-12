@@ -37,7 +37,7 @@ locals {
   storage_env = {
     STORAGE_BUCKET = aws_s3_bucket.content.bucket
   }
-  ai_env = {
+  ai_env = merge({
     VECTOR_STORE                 = "pgvector"
     AI_TUTOR_M2_BASE_URL         = "http://core-lms-service.${local.name}.local:8081"
     AI_TUTOR_STORAGE_ORIGIN      = local.s3_origin
@@ -48,7 +48,9 @@ locals {
     AI_TUTOR_GENERATION_PROVIDER = "gemini"
     AI_TUTOR_GENERATION_MODEL    = "gemini-2.5-flash"
     AI_TUTOR_DAILY_BUDGET_USD    = "10.0"
-  }
+    }, var.otlp_endpoint != "" ? {
+    OTLP_ENDPOINT = var.otlp_endpoint
+  } : {})
   sm = {
     for k in [
       "db_password",

@@ -80,6 +80,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /** Starts/submits quiz attempts and auto-grades choice + keyword-fill questions. */
@@ -121,6 +122,10 @@ public class QuizAttemptService {
 
     @Autowired(required = false)
     private io.micrometer.core.instrument.MeterRegistry meters;
+
+    private record CachedPrewarm(String rawJson, PrewarmPublicPayload payload) {}
+
+    private final ConcurrentHashMap<UUID, CachedPrewarm> prewarmLocalCache = new ConcurrentHashMap<>();
 
     @Transactional(readOnly = true)
     public List<StudentQuizResponse> listForCourse(UUID courseId, UUID studentId) {
@@ -328,13 +333,15 @@ public class QuizAttemptService {
                 : now;
         Instant effectiveEnd = computeEffectiveEnd(quiz, attempt);
         if (effectiveEnd != null) {
-            Instant graceLimit = effectiveEnd.plusSeconds(LATE_GRACE_SECONDS);
-            if (interactionTs.isAfter(graceLimit)) {
+            Instant cutoff = quiz.getQuizType() == QuizType.MASS_EXAM
+                    ? effectiveEnd
+                    : effectiveEnd.plusSeconds(LATE_GRACE_SECONDS);
+            if (interactionTs.isAfter(cutoff)) {
                 throw new BusinessException(ErrorCode.DEADLINE_PASSED, "Đã quá thời gian làm bài");
             }
             if (request != null && request.answers() != null) {
                 for (DraftAnswerPayload ans : request.answers()) {
-                    if (ans.interactionTimestamp() != null && ans.interactionTimestamp().isAfter(graceLimit)) {
+                    if (ans.interactionTimestamp() != null && ans.interactionTimestamp().isAfter(cutoff)) {
                         throw new BusinessException(ErrorCode.DEADLINE_PASSED, "Đã quá thời gian làm bài");
                     }
                 }
@@ -551,6 +558,11 @@ public class QuizAttemptService {
             UUID studentId,
             SubmitAttemptRequest request,
             Instant now) {
+        Instant effectiveEnd = computeEffectiveEnd(quiz, attempt);
+        if (effectiveEnd != null && now.isAfter(effectiveEnd.plusSeconds(LATE_GRACE_SECONDS))) {
+            throw new BusinessException(ErrorCode.DEADLINE_PASSED, "Đã quá cửa sổ ân hạn nộp bài thi");
+        }
+        Instant recordedInteraction = (effectiveEnd != null && now.isAfter(effectiveEnd)) ? effectiveEnd : now;
         if (request != null && request.answers() != null && !request.answers().isEmpty()) {
             long submitSeq = Math.max(now.toEpochMilli(), System.currentTimeMillis());
             List<DraftAnswerPayload> payloads = request.answers().stream()
@@ -560,17 +572,20 @@ public class QuizAttemptService {
                             a.selectedOptionIds(),
                             a.textAnswer(),
                             null,
-                            now,
+                            recordedInteraction,
                             submitSeq))
                     .toList();
-            mergeDraftAnswers(attempt.getId(), payloads, now);
+            boolean redisOk = mergeDraftAnswersWithStatus(attempt.getId(), payloads, recordedInteraction);
+            if (!redisOk) {
+                persistSubmitAnswersFallback(attempt, quiz, request.answers(), recordedInteraction);
+            }
         }
 
         attempt.setStatus(QuizAttemptStatus.QUEUED);
         attempt.setQueuedAt(now);
         attempt.setSubmittedAt(now);
-        if (attempt.getInteractionTimestamp() == null || now.isAfter(attempt.getInteractionTimestamp())) {
-            attempt.setInteractionTimestamp(now);
+        if (attempt.getInteractionTimestamp() == null || recordedInteraction.isAfter(attempt.getInteractionTimestamp())) {
+            attempt.setInteractionTimestamp(recordedInteraction);
         }
         attempts.save(attempt);
 
@@ -646,9 +661,7 @@ public class QuizAttemptService {
         boolean failedUnder70 = maxScore.signum() > 0 && isUnder70Percent(total, maxScore);
         boolean suppressForMiniQuiz = quiz.getQuizType() == QuizType.MINI_QUIZ && failedUnder70;
         Instant now = Instant.now();
-        boolean postTestWindowOpen = quiz.getQuizType() == QuizType.POST_TEST
-                && ((quiz.getEndTime() != null && now.isBefore(quiz.getEndTime()))
-                || (quiz.getDeadline() != null && now.isBefore(quiz.getDeadline())));
+        boolean postTestWindowOpen = isPostTestWindowOpen(quiz, now);
         boolean showDetails = canReleaseCorrectAnswers(quiz, total, maxScore, attempt.getAttemptNumber(), now)
                 && !postTestWindowOpen;
         List<QuestionResult> shownDetails = showDetails ? questionResults : List.of();
@@ -731,6 +744,9 @@ public class QuizAttemptService {
         if (quiz.getQuizType() != QuizType.POST_TEST || maxScore.signum() <= 0) {
             return new PostTestGate(false, false, null, null);
         }
+        if (existing.size() >= effectiveMaxAttempts(quiz)) {
+            return new PostTestGate(false, false, null, null);
+        }
         Optional<QuizAttempt> latestFinishedOpt = existing.stream()
                 .filter(a -> a.getStatus() != QuizAttemptStatus.IN_PROGRESS && a.getStatus() != QuizAttemptStatus.QUEUED)
                 .max(Comparator.comparingInt(QuizAttempt::getAttemptNumber));
@@ -755,7 +771,7 @@ public class QuizAttemptService {
 
         int videoPercent = computeRemediationVideoPercent(quiz, enrollment, failedAt);
         boolean remediationRequired = videoPercent < 100;
-        return new PostTestGate(cooldownActive, remediationRequired, videoPercent, cooldownUntil);
+        return new PostTestGate(cooldownActive, remediationRequired, videoPercent, cooldownActive ? cooldownUntil : null);
     }
 
     private int computeRemediationVideoPercent(Quiz quiz, Enrollment enrollment, Instant failedAt) {
@@ -834,12 +850,22 @@ public class QuizAttemptService {
         try {
             String raw = redis.opsForValue().get(PREWARM_KEY_PREFIX + quizId);
             if (raw == null || raw.isBlank()) {
+                prewarmLocalCache.remove(quizId);
                 return null;
+            }
+            CachedPrewarm cached = prewarmLocalCache.get(quizId);
+            if (cached != null && raw.equals(cached.rawJson())) {
+                return cached.payload();
             }
             PrewarmPublicPayload payload = objectMapper.readValue(raw, PrewarmPublicPayload.class);
             if (payload == null || payload.questions() == null || payload.questions().isEmpty()) {
+                prewarmLocalCache.remove(quizId);
                 return null;
             }
+            if (prewarmLocalCache.size() > 64) {
+                prewarmLocalCache.clear();
+            }
+            prewarmLocalCache.put(quizId, new CachedPrewarm(raw, payload));
             return payload;
         } catch (Exception e) {
             log.warn("Prewarm cache read failed for quiz {}: {}", quizId, e.getMessage());
@@ -950,6 +976,23 @@ public class QuizAttemptService {
             UUID attemptId,
             List<DraftAnswerPayload> incoming,
             Instant fallbackTs) {
+        Map<UUID, DraftAnswerPayload> current = buildMergedDraftMap(attemptId, incoming, fallbackTs);
+        writeDraftMapToRedis(attemptId, current);
+        return current;
+    }
+
+    private boolean mergeDraftAnswersWithStatus(
+            UUID attemptId,
+            List<DraftAnswerPayload> incoming,
+            Instant fallbackTs) {
+        Map<UUID, DraftAnswerPayload> current = buildMergedDraftMap(attemptId, incoming, fallbackTs);
+        return writeDraftMapToRedis(attemptId, current);
+    }
+
+    private Map<UUID, DraftAnswerPayload> buildMergedDraftMap(
+            UUID attemptId,
+            List<DraftAnswerPayload> incoming,
+            Instant fallbackTs) {
         Map<UUID, DraftAnswerPayload> current = readDraftMap(attemptId);
         if (incoming != null) {
             for (DraftAnswerPayload item : incoming) {
@@ -970,12 +1013,43 @@ public class QuizAttemptService {
                 }
             }
         }
+        return current;
+    }
+
+    private boolean writeDraftMapToRedis(UUID attemptId, Map<UUID, DraftAnswerPayload> current) {
         try {
             redis.opsForValue().set(DRAFT_KEY_PREFIX + attemptId, objectMapper.writeValueAsString(current), DRAFT_TTL);
+            return true;
         } catch (Exception e) {
             log.warn("Failed to write draft cache for attempt {}: {}", attemptId, e.getMessage());
+            return false;
         }
-        return current;
+    }
+
+    private void persistSubmitAnswersFallback(
+            QuizAttempt attempt,
+            Quiz quiz,
+            List<AnswerInput> inputs,
+            Instant interactionTs) {
+        List<QuizQuestion> pool = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId());
+        Map<UUID, Question> qById = pool.stream()
+                .map(QuizQuestion::getQuestion)
+                .collect(Collectors.toMap(Question::getId, q -> q, (a, b) -> a));
+        Map<UUID, QuizAnswer> existingByQ = quizAnswers.findByAttempt_Id(attempt.getId()).stream()
+                .collect(Collectors.toMap(a -> a.getQuestion().getId(), a -> a, (a, b) -> a));
+        for (AnswerInput input : inputs) {
+            if (input == null || input.questionId() == null) continue;
+            Question q = qById.get(input.questionId());
+            if (q == null) continue;
+            QuizAnswer ans = existingByQ.getOrDefault(q.getId(), new QuizAnswer());
+            ans.setAttempt(attempt);
+            ans.setQuestion(q);
+            ans.setSelectedOptionData(toJson(input.selectedOptionIds() == null ? List.of() : input.selectedOptionIds()));
+            ans.setTextAnswer(input.textAnswer());
+            ans.setInteractionTimestamp(interactionTs);
+            quizAnswers.save(ans);
+        }
+        quizAnswers.flush();
     }
 
     private List<DraftAnswerPayload> readDraftList(UUID attemptId) {
@@ -1210,8 +1284,10 @@ public class QuizAttemptService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal score = quizResults.findByAttempt_Id(attemptId)
                 .map(QuizResult::getFinalScore).orElse(BigDecimal.ZERO);
+        Instant now = Instant.now();
+        boolean postTestWindowOpen = isPostTestWindowOpen(attempt.getQuiz(), now);
         boolean showFeedback = canReleaseCorrectAnswers(attempt.getQuiz(), score, maxScore,
-                attempt.getAttemptNumber(), Instant.now());
+                attempt.getAttemptNumber(), now) && !postTestWindowOpen;
         var essays = submittedAnswers.stream()
                 .filter(a -> a.getQuestion().getQuestionType() == QuestionType.ESSAY)
                 .map(a -> new com.oep.assessment.dto.AttemptReviewResponse.EssayReview(a.getQuestion().getQuestionText(), a.getTextAnswer(),
@@ -1299,6 +1375,12 @@ public class QuizAttemptService {
             case MINI_QUIZ -> Integer.MAX_VALUE;
             default -> quiz.getMaxAttempts();
         };
+    }
+
+    static boolean isPostTestWindowOpen(Quiz quiz, Instant now) {
+        return quiz.getQuizType() == QuizType.POST_TEST
+                && ((quiz.getEndTime() != null && now.isBefore(quiz.getEndTime()))
+                || (quiz.getDeadline() != null && now.isBefore(quiz.getDeadline())));
     }
 
     static boolean canReleaseCorrectAnswers(Quiz quiz, BigDecimal score,

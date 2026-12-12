@@ -85,6 +85,7 @@ public class FastTrackEvaluationService {
 
         Map<UUID, UUID> exemptLessonToQuiz = new HashMap<>();
         List<Lesson> courseLessons = null;
+        Map<UUID, UUID> lessonToModuleId = null;
 
         for (Quiz preTest : preTests) {
             List<QuizAttempt> completedAttempts = quizAttempts
@@ -123,10 +124,17 @@ public class FastTrackEvaluationService {
                     .anyMatch(qq -> qq.getQuestion().getLearningOutcome() != null);
 
             if (courseLessons == null) {
-                courseLessons = modules.findByCourse_IdOrderByPositionAsc(courseId).stream()
-                        .flatMap(m -> lessons.findByModule_IdOrderByPositionAsc(m.getId()).stream())
-                        .sorted(Comparator.comparingInt(Lesson::getPosition))
-                        .toList();
+                Map<UUID, UUID> moduleByLesson = new HashMap<>();
+                List<Lesson> collected = new java.util.ArrayList<>();
+                for (var m : modules.findByCourse_IdOrderByPositionAsc(courseId)) {
+                    for (Lesson lesson : lessons.findByModule_IdOrderByPositionAsc(m.getId())) {
+                        moduleByLesson.put(lesson.getId(), m.getId());
+                        collected.add(lesson);
+                    }
+                }
+                collected.sort(Comparator.comparingInt(Lesson::getPosition));
+                courseLessons = collected;
+                lessonToModuleId = moduleByLesson;
             }
 
             if (hasLearningOutcomes) {
@@ -143,8 +151,16 @@ public class FastTrackEvaluationService {
                         .map(QuizQuestion::getPoints)
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
                 if (isAtLeast85Percent(bestScore, totalMax)) {
+                    UUID scopedModuleId = preTest.getModule() != null
+                            ? preTest.getModule().getId()
+                            : (preTest.getLesson() != null && preTest.getLesson().getModule() != null
+                                    ? preTest.getLesson().getModule().getId()
+                                    : null);
                     for (Lesson lesson : courseLessons) {
-                        exemptLessonToQuiz.putIfAbsent(lesson.getId(), preTest.getId());
+                        UUID lessonModuleId = lessonToModuleId.get(lesson.getId());
+                        if (scopedModuleId == null || scopedModuleId.equals(lessonModuleId)) {
+                            exemptLessonToQuiz.putIfAbsent(lesson.getId(), preTest.getId());
+                        }
                     }
                 }
             }

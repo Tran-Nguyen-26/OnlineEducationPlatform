@@ -1,0 +1,42 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration
+    ✓ 'p(95)<500' p(95)=10.82ms
+    ✓ 'p(99)<1500' p(99)=64.75ms
+
+      {name:GET /api/courses}
+      ✓ 'p(95)<600' p(95)=10.42ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 14989   82.727856/s
+    checks_succeeded...: 100.00% 14989 out of 14989
+    checks_failed......: 0.00%   0 out of 14989
+
+    ✓ read 200
+
+    HTTP
+    http_req_duration..............: avg=6.49ms med=5.14ms p(90)=8.65ms p(95)=10.82ms p(99)=64.75ms max=132.86ms
+      { expected_response:true }...: avg=6.49ms med=5.14ms p(90)=8.65ms p(95)=10.82ms p(99)=64.75ms max=132.86ms
+      { name:GET /api/courses }....: avg=6.26ms med=5.68ms p(90)=8.6ms  p(95)=10.42ms p(99)=15.01ms max=99.5ms  
+    http_req_failed................: 0.00% 0 out of 15389
+    http_reqs......................: 15389 84.935551/s
+
+    EXECUTION
+    iteration_duration.............: avg=2.01s  med=2.01s  p(90)=2.8s   p(95)=2.91s   p(99)=2.98s   max=3.08s   
+    iterations.....................: 14989 82.727856/s
+    vus............................: 4     min=4          max=200
+    vus_max........................: 200   min=200        max=200
+
+    NETWORK
+    data_received..................: 37 MB 203 kB/s
+    data_sent......................: 13 MB 72 kB/s
+
+
+

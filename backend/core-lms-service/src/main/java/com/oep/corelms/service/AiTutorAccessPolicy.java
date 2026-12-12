@@ -126,6 +126,9 @@ public class AiTutorAccessPolicy {
             throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
                     "AI Tutor cannot verify active exam state");
         }
+        if (activeExam && em != null) {
+            activeExam = hasUnexpiredBlockingAttempt(userId);
+        }
         boolean activeCachedExam = examLockCheck.inspectActiveExamFailClosed(userId).isPresent();
         if (cachedExam != null && !activeCachedExam && !activeExam && redis != null) {
             try {
@@ -140,16 +143,60 @@ public class AiTutorAccessPolicy {
 
     }
 
+    private boolean hasUnexpiredBlockingAttempt(UUID userId) {
+        var q = em.createQuery(
+                "select a from QuizAttempt a join fetch a.quiz q "
+                        + "where a.enrollment.student.id = :uid and a.status = :st "
+                        + "and q.quizType <> :mini",
+                com.oep.coremodel.entity.quiz.QuizAttempt.class);
+        if (q == null) {
+            return true;
+        }
+        List<com.oep.coremodel.entity.quiz.QuizAttempt> list = q
+                .setParameter("uid", userId)
+                .setParameter("st", QuizAttemptStatus.IN_PROGRESS)
+                .setParameter("mini", QuizType.MINI_QUIZ)
+                .getResultList();
+        java.time.Instant now = java.time.Instant.now();
+        for (var attempt : list) {
+            if (!isAttemptExpired(attempt, now)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAttemptExpired(com.oep.coremodel.entity.quiz.QuizAttempt attempt, java.time.Instant now) {
+        var quiz = attempt.getQuiz();
+        if (quiz.getQuizType() == QuizType.MASS_EXAM) {
+            java.time.Instant end = quiz.getEndTime();
+            if (quiz.getTimeLimitSeconds() != null && attempt.getStartedAt() != null) {
+                java.time.Instant byLimit = attempt.getStartedAt().plusSeconds(quiz.getTimeLimitSeconds());
+                end = (end == null || byLimit.isBefore(end)) ? byLimit : end;
+            }
+            return end != null && now.isAfter(end.plusSeconds(30L));
+        }
+        boolean pastLimit = quiz.getTimeLimitSeconds() != null && attempt.getStartedAt() != null
+                && now.isAfter(attempt.getStartedAt().plusSeconds(quiz.getTimeLimitSeconds() + 30L));
+        boolean pastDeadline = quiz.getDeadline() != null && now.isAfter(quiz.getDeadline().plusSeconds(30L));
+        return pastLimit || pastDeadline;
+    }
+
     private boolean hasBlockingOfficialOrTimedAttempt(UUID enrollmentId, UUID courseId) {
-        Long count = em.createQuery(
-                        "select count(a) from QuizAttempt a where a.enrollment.id = :eid "
-                                + "and a.quiz.course.id = :cid and a.status = :st "
-                                + "and a.quiz.quizType <> :mini", Long.class)
-                .setParameter("eid", enrollmentId)
+        var q = em.createQuery(
+                "select a from QuizAttempt a join fetch a.quiz q where a.enrollment.id = :eid "
+                        + "and q.course.id = :cid and a.status = :st "
+                        + "and q.quizType <> :mini", com.oep.coremodel.entity.quiz.QuizAttempt.class);
+        if (q == null) {
+            return true;
+        }
+        java.time.Instant now = java.time.Instant.now();
+        return q.setParameter("eid", enrollmentId)
                 .setParameter("cid", courseId)
                 .setParameter("st", QuizAttemptStatus.IN_PROGRESS)
                 .setParameter("mini", QuizType.MINI_QUIZ)
-                .getSingleResult();
-        return count != null && count > 0;
+                .getResultList()
+                .stream()
+                .anyMatch(a -> !isAttemptExpired(a, now));
     }
 }

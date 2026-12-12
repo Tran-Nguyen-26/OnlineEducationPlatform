@@ -114,6 +114,10 @@ public class QuizGradingService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Attempt not found"));
         Quiz quiz = attempt.getQuiz();
         requireGrader(quiz.getCourse().getId(), userId, role);
+        if (quiz.getQuizType() == com.oep.coremodel.enums.QuizType.MASS_EXAM) {
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "Không được chỉnh sửa tổng điểm thủ công cho kỳ thi tập trung; chỉ chấm từng câu tự luận");
+        }
         List<QuizQuestion> qs = quizQuestions.findByQuiz_IdOrderByPositionAsc(quiz.getId());
         boolean hasEssay = qs.stream().anyMatch(qq -> qq.getQuestion().getQuestionType() == com.oep.coremodel.enums.QuestionType.ESSAY);
         if (!hasEssay) {

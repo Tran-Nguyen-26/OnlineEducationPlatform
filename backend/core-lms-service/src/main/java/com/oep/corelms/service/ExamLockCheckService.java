@@ -1,5 +1,6 @@
 package com.oep.corelms.service;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.oep.corelms.repository.QuizAttemptRepository;
 import com.oep.corelms.repository.RefreshTokenRepository;
@@ -46,12 +47,12 @@ public class ExamLockCheckService {
     private final AuditLogService audit;
 
     public record ActiveExamInfo(
-            UUID attemptId,
-            UUID quizId,
-            UUID courseId,
-            String quizType,
-            String deviceId,
-            Instant expiresAt) {}
+            @JsonAlias("attempt_id") UUID attemptId,
+            @JsonAlias("quiz_id") UUID quizId,
+            @JsonAlias("course_id") UUID courseId,
+            @JsonAlias("quiz_type") String quizType,
+            @JsonAlias("device_id") String deviceId,
+            @JsonAlias("expires_at") Instant expiresAt) {}
 
     /** Primary-routed (not readOnly) so DB fallback sees immediately committed quiz_attempts without replica lag. */
     @Transactional(propagation = Propagation.REQUIRED)
@@ -112,7 +113,9 @@ public class ExamLockCheckService {
         if (!previous.isEmpty()) {
             refreshTokens.saveAll(previous);
         }
-        tokenRevocation.revokeAllAccessTokens(userId);
+        // Revoke pre-handover tokens only up to "now" (not now+1s), so the replacement token issued
+        // immediately afterward in AuthService.issueTokens within the same second remains valid.
+        tokenRevocation.revokeAccessTokens(userId);
 
         ActiveExamInfo updated = new ActiveExamInfo(
                 info.attemptId(),

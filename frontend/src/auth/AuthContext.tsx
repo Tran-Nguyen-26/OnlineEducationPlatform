@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { apiClient } from '../lib/apiClient'
+import { apiClient, refreshAccessToken } from '../lib/apiClient'
 import { getDeviceId } from '../lib/deviceId'
 import { tokenStore } from '../lib/tokenStore'
 import type { AuthResponse, MeResponse, RegisterResponse } from '../types/api'
@@ -122,7 +122,16 @@ export function AuthProvider({ children, queryClient: queryClientProp }: { child
     if (refreshToken && accessToken) {
       apiClient
         .post('/api/auth/logout', { refreshToken }, { headers: { Authorization: `Bearer ${accessToken}` } })
-        .catch(() => undefined)
+        .catch(async (err: { response?: { status?: number } }) => {
+          if (err?.response?.status === 401) {
+            const refreshed = await refreshAccessToken()
+            if (refreshed) {
+              await apiClient
+                .post('/api/auth/logout', { refreshToken }, { headers: { Authorization: `Bearer ${refreshed}` } })
+                .catch(() => undefined)
+            }
+          }
+        })
     }
     tokenStore.clear()
     queryClient?.clear()

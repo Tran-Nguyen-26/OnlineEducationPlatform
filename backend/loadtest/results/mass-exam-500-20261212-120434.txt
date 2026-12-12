@@ -1,0 +1,59 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:GET attempt-status}
+    ✓ 'p(95)<500' p(95)=0s
+
+    http_req_duration{name:POST start-attempt}
+    ✓ 'p(95)<1500' p(95)=1.02s
+
+    http_req_duration{name:POST submit-attempt}
+    ✓ 'p(95)<1500' p(95)=16.31ms
+
+    http_req_duration{name:PUT draft-sync}
+    ✓ 'p(95)<500' p(95)=140.33ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    mass_exam_graded
+    ✓ 'count>=495' count=500
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 1500    37.104327/s
+    checks_succeeded...: 100.00% 1500 out of 1500
+    checks_failed......: 0.00%   0 out of 1500
+
+    ✓ start 200
+    ✓ draft 200
+    ✓ submit 200 or 202
+
+    CUSTOM
+    mass_exam_graded.................: 500    12.368109/s
+    submit_to_graded_ms..............: avg=12.936   med=12       p(90)=16       p(95)=17       p(99)=20      max=156     
+
+    HTTP
+    http_req_duration................: avg=627.91ms med=201.67ms p(90)=2.07s    p(95)=2.45s    p(99)=2.57s   max=2.62s   
+      { expected_response:true }.....: avg=627.91ms med=201.67ms p(90)=2.07s    p(95)=2.45s    p(99)=2.57s   max=2.62s   
+      { name:GET attempt-status }....: avg=0s       med=0s       p(90)=0s       p(95)=0s       p(99)=0s      max=0s      
+      { name:POST start-attempt }....: avg=740.1ms  med=843.77ms p(90)=991.46ms p(95)=1.02s    p(99)=1.04s   max=1.04s   
+      { name:POST submit-attempt }...: avg=12.61ms  med=11.71ms  p(90)=15.17ms  p(95)=16.31ms  p(99)=19.26ms max=155.75ms
+      { name:PUT draft-sync }........: avg=26.3ms   med=7.75ms   p(90)=38.14ms  p(95)=140.33ms p(99)=419.3ms max=583.42ms
+    http_req_failed..................: 0.00%  0 out of 2003
+    http_reqs........................: 2003   49.546645/s
+
+    EXECUTION
+    iteration_duration...............: avg=33.07s   med=32.95s   p(90)=37.48s   p(95)=38.45s   p(99)=39.72s  max=40.3s   
+    iterations.......................: 500    12.368109/s
+    vus..............................: 4      min=4         max=500
+    vus_max..........................: 500    min=500       max=500
+
+    NETWORK
+    data_received....................: 3.2 MB 79 kB/s
+    data_sent........................: 2.5 MB 61 kB/s
+
+
+

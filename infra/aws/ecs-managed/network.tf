@@ -123,6 +123,13 @@ resource "aws_security_group" "app" {
     protocol    = "tcp"
     self        = true
   }
+  ingress {
+    description = "service-to-ai-tutor"
+    from_port   = 8000
+    to_port     = 8000
+    protocol    = "tcp"
+    self        = true
+  }
   egress {
     from_port   = 0
     to_port     = 0

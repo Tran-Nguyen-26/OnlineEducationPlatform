@@ -22,7 +22,7 @@ from oep_ai_tutor.chat.requests import (
 from oep_ai_tutor.chat.db import connect_chat, release_chat_deadline
 from oep_ai_tutor.chat.routes import (
     ABSTENTION, CHAT_DEADLINE_SECONDS, GENERIC_PRACTICE, INSTRUCTIONS, LESSON_NUMBER,
-    MIN_COSINE_SIMILARITY,
+    MIN_COSINE_SIMILARITY, PROMPT_VERSION,
     SendTurn, _check_saved_citations, _check_sources, _cited_chunks, _continue_history,
     _history, _retrieval_only,
     _clarification_question, _clarify_without_evidence,
@@ -40,9 +40,10 @@ from oep_ai_tutor.generation.provider import (
 )
 from oep_ai_tutor.generation.circuit import GENERATION_CIRCUIT
 from oep_ai_tutor.generation.http import DeadlineClient
+from oep_ai_tutor.resilience import llm_timeout_seconds
 from oep_ai_tutor.search.retrieval import has_ready_source, retrieve
 from oep_ai_tutor.security import (
-    StudentAssertion, ephemeral_session_hash, require_signed_lesson_scope,
+    StudentAssertion, ephemeral_session_hash, redact_pii, require_signed_lesson_scope,
     require_student_assertion,
 )
 from oep_ai_tutor.indexing.source_client import SourceFetchError, SourceUnavailable
@@ -74,12 +75,18 @@ def _safe_error(exc: Exception, request_id: UUID) -> bytes:
 
 def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
           body: SendTurn, key: UUID) -> Iterator[bytes]:
+    started_at = time.monotonic()
     lesson_ids = require_signed_lesson_scope(identity, body.readable_lesson_ids)
+    if body.lesson_id is not None and body.lesson_id not in lesson_ids:
+        raise AiTutorError("AI_LESSON_ACCESS_DENIED", 403, "Lesson is outside authorized scope")
     dsn = request.app.state.database_url
     space_key = request.app.state.embedding_space_key
     if not dsn or not space_key:
         raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503, "AI Tutor is unavailable")
     question = body.message.strip()
+    secret = os.environ.get("AI_TUTOR_SERVICE_JWT_SECRET", "")
+    session_hash = ephemeral_session_hash(identity.user_id, conversation_id, secret) if secret else None
+    timeout_seconds = llm_timeout_seconds()
     with DeadlineClient(deadline=time.monotonic() + CHAT_DEADLINE_SECONDS,
                         timeout=30.0) as client:
         try:
@@ -170,18 +177,21 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                         clarification, check = ((_clarify_without_evidence(client, question, history)
                                                  if lesson_ids else (None, None)))
                         client.remaining()
+                        latency_ms = max(0, int((time.monotonic() - started_at) * 1000))
                         final = finish_chat_request(
                             connection, identity, conversation_id, claim, question,
                             clarification or ABSTENTION,
                             answer_status="CLARIFYING" if clarification else "ABSTAINED",
                             input_tokens=check.input_tokens if check else None,
                             output_tokens=check.output_tokens if check else None,
-                            generation_model=check.model if check else None)
+                            generation_model=check.model if check else None,
+                            latency_ms=latency_ms, prompt_version=PROMPT_VERSION,
+                            ephemeral_session_hash=session_hash,
+                            video_timestamp_seconds=body.video_timestamp_seconds)
                         completed = True
                         yield _frame("final", final)
                         return
                     base_url = os.environ.get("AI_TUTOR_M2_BASE_URL", "")
-                    secret = os.environ.get("AI_TUTOR_SERVICE_JWT_SECRET", "")
                     _check_sources(evidence, base_url=base_url, secret=secret, client=client)
                     provider = generation_provider_from_env(client)
                     fallback = generation_fallback_from_env(client)
@@ -192,10 +202,15 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                         if fallback is not None:
                             fallback.max_output_tokens = provider.max_output_tokens
                     if hasattr(provider, "session_hash"):
-                        provider.session_hash = ephemeral_session_hash(
+                        provider.session_hash = session_hash or ephemeral_session_hash(
                             identity.user_id, conversation_id, secret)
                     if fallback is not None and hasattr(fallback, "session_hash"):
                         fallback.session_hash = getattr(provider, "session_hash", None)
+                    sanitized_history = [
+                        GenerationMessage(m.role, redact_pii(m.content) if m.role == "user" else m.content)
+                        for m in history
+                    ]
+                    sanitized_question = redact_pii(question)
                     pieces: list[str] = []
                     pending = ""
                     clarification_stream: bool | None = None
@@ -219,13 +234,13 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
 
                     try:
                         with client.budget(20.0):
-                            prompt_messages = history + [GenerationMessage(
-                                "user", _prompt(question, evidence, previous_questions))]
+                            prompt_messages = sanitized_history + [GenerationMessage(
+                                "user", _prompt(sanitized_question, evidence, previous_questions))]
                             try:
                                 with client.budget(8.0):
                                     with GENERATION_CIRCUIT.guard(provider):
                                         for piece in provider.stream(_instructions(
-                                                practice_mode, question, history,
+                                                practice_mode, sanitized_question, sanitized_history,
                                                 previous_questions), prompt_messages):
                                             client.remaining()
                                             pieces.append(piece)
@@ -239,7 +254,7 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                                 provider = fallback
                                 with GENERATION_CIRCUIT.guard(provider):
                                     for piece in provider.stream(_instructions(
-                                            practice_mode, question, history,
+                                            practice_mode, sanitized_question, sanitized_history,
                                             previous_questions), prompt_messages):
                                         client.remaining()
                                         pieces.append(piece)
@@ -252,12 +267,15 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                             raise
                         answer, cited = _retrieval_only(evidence)
                         client.remaining()
+                        latency_ms = max(0, int((time.monotonic() - started_at) * 1000))
                         final = finish_chat_request(
                             connection, identity, conversation_id, claim, question,
                             answer, answer_status="RETRIEVED", cited_chunk_ids=cited,
                             readable_lesson_ids=lesson_ids, space_key=space_key,
                             dimension=embedding.dimension, input_tokens=0, output_tokens=0,
-                            generation_model="retrieval-only")
+                            generation_model="retrieval-only", latency_ms=latency_ms,
+                            prompt_version=PROMPT_VERSION, ephemeral_session_hash=session_hash,
+                            video_timestamp_seconds=body.video_timestamp_seconds)
                         completed = True
                         yield _frame("final", final)
                         return
@@ -268,11 +286,16 @@ def _turn(request: Request, identity: StudentAssertion, conversation_id: UUID,
                         client=client)
                     answer = _validated_practice_answer(
                         answer, question, history, practice_mode, previous_questions)
+                    latency_ms = max(0, int((time.monotonic() - started_at) * 1000))
                     usage = getattr(provider, "stream_usage", None)
                     generation_fields = {
                         "input_tokens": usage[0] if usage else None,
                         "output_tokens": usage[1] if usage else None,
                         "generation_model": getattr(provider, "model", None),
+                        "latency_ms": latency_ms,
+                        "prompt_version": PROMPT_VERSION,
+                        "ephemeral_session_hash": session_hash,
+                        "video_timestamp_seconds": body.video_timestamp_seconds,
                     }
                     clarification = _clarification_question(answer)
                     if clarification is not None:

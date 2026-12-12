@@ -276,6 +276,7 @@ class Wave4BadgesAnalyticsTest {
         });
 
         String studentBearer = "Bearer " + jwtTokenService.issueAccessToken(f.student(), false);
+        String adminBearer = "Bearer " + jwtTokenService.issueAccessToken(f.admin(), false);
 
         // 1. Survey status before submission: submitted=false, eligible=true
         mvc.perform(get("/api/courses/{courseId}/survey/me", f.course().getId()).header("Authorization", studentBearer))
@@ -283,6 +284,10 @@ class Wave4BadgesAnalyticsTest {
                 .andExpect(jsonPath("$.submitted").value(false))
                 .andExpect(jsonPath("$.eligible").value(true))
                 .andExpect(jsonPath("$.survey").doesNotExist());
+
+        // 1b. Direct manual completion without CSAT/NPS survey is rejected
+        mvc.perform(post("/api/courses/{courseId}/complete", f.course().getId()).header("Authorization", studentBearer))
+                .andExpect(status().isConflict());
 
         // 2. Validation rejects invalid CSAT/NPS bounds
         mvc.perform(post("/api/courses/{courseId}/survey", f.course().getId())
@@ -364,11 +369,34 @@ class Wave4BadgesAnalyticsTest {
                 .andExpect(jsonPath("$.type[0]").value("Profile"))
                 .andExpect(jsonPath("$.id").value(endsWith("/api/public/open-badges/issuer")));
 
-        // 5. Revoked certificate reports revoked=true + reason; tampered JWS reports signatureValid=false
+        // 5. Non-admin cannot revoke; Admin revokes via API + AuditLog + idempotency guard; tampered JWS reports signatureValid=false
+        mvc.perform(post("/api/admin/certificates/{code}/revoke", certNumber)
+                        .header("Authorization", studentBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Not admin\"}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/admin/certificates/{code}/revoke", certNumber)
+                        .header("Authorization", adminBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Academic misconduct\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.revoked").value(true))
+                .andExpect(jsonPath("$.revocationReason").value("Academic misconduct"));
+
+        mvc.perform(post("/api/admin/certificates/{code}/revoke", certNumber)
+                        .header("Authorization", adminBearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Duplicate revoke\"}"))
+                .andExpect(status().isConflict());
+
+        Integer revokeAuditCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE actor_id = ? AND action = 'REVOKE_CERTIFICATE'",
+                Integer.class, f.admin().getId());
+        assertEquals(1, revokeAuditCount);
+
         new TransactionTemplate(txManager).executeWithoutResult(s -> {
             Certificate cert = certificates.findByCertificateNumber(certNumber).orElseThrow();
-            cert.setRevokedAt(Instant.now());
-            cert.setRevocationReason("Academic misconduct");
             cert.setOpenBadgeJwt(cert.getOpenBadgeJwt() + "tampered");
             certificates.save(cert);
         });

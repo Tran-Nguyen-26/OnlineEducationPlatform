@@ -1,6 +1,8 @@
 package com.oep.corelms.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.oep.corelms.repository.LessonContentRepository;
 import com.oep.corelms.security.AiTutorAssertionIssuer;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
@@ -21,6 +23,9 @@ public class AiTutorAdminIndexService {
     private final AdminCourseService courses;
     private final AiTutorAssertionIssuer issuer;
     private final RestClient client;
+
+    @Autowired(required = false)
+    private LessonContentRepository lessonContents;
 
     @Autowired
     public AiTutorAdminIndexService(AdminCourseService courses, AiTutorAssertionIssuer issuer,
@@ -60,10 +65,48 @@ public class AiTutorAdminIndexService {
                 throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
                         "AI Tutor returned an invalid index status");
             }
+            enrichMissingTitles(courseId, body);
             return body;
         } catch (RestClientException exception) {
             throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
                     "AI Tutor index status is unavailable");
+        }
+    }
+
+    private void enrichMissingTitles(UUID courseId, JsonNode body) {
+        if (lessonContents == null) {
+            return;
+        }
+        java.util.Map<UUID, String> titlesById = null;
+        for (JsonNode item : body.path("items")) {
+            if (!(item instanceof ObjectNode obj)) {
+                continue;
+            }
+            String existingTitle = obj.path("source_title").asText("").trim();
+            if (!existingTitle.isEmpty()) {
+                continue;
+            }
+            String rawId = obj.path("content_id").asText("");
+            try {
+                UUID contentId = UUID.fromString(rawId);
+                if (titlesById == null) {
+                    titlesById = new java.util.HashMap<>();
+                    for (var lc : lessonContents.findWithLessonByCourseId(courseId)) {
+                        String title = lc.getLesson() != null && lc.getLesson().getTitle() != null
+                                ? lc.getLesson().getTitle() + " · " + lc.getTitle()
+                                : lc.getTitle();
+                        if (title != null && !title.isBlank()) {
+                            titlesById.put(lc.getId(), title);
+                        }
+                    }
+                }
+                String resolved = titlesById.get(contentId);
+                if (resolved != null) {
+                    obj.put("source_title", resolved);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Skip non-UUID content_id safely
+            }
         }
     }
 }

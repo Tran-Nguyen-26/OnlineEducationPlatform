@@ -382,6 +382,12 @@ class EnrollmentCertificateBadgeAndUserServiceUnitTest {
         when(modRepo.findByCourse_IdOrderByPositionAsc(courseId)).thenReturn(List.of(mod));
         when(lessonRepo.findByModule_IdOrderByPositionAsc(mod.getId())).thenReturn(List.of(reqLesson));
         when(progRepo.findByEnrollmentId(enrollment.getId())).thenReturn(List.of(lp));
+        when(surveyRepo.existsByEnrollment_Id(enrollment.getId())).thenReturn(false);
+
+        assertEquals(ErrorCode.COMPLETION_RULE_NOT_MET, assertThrows(BusinessException.class,
+                () -> completionService.complete(courseId, studentId)).getCode(),
+                "Course completion must require CSAT/NPS survey submission");
+
         when(surveyRepo.existsByEnrollment_Id(enrollment.getId())).thenReturn(true);
 
         var statusResp = completionService.status(courseId, studentId);

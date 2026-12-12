@@ -104,7 +104,12 @@ export function SubjectsPage() {
                   <Badge status={subject.active ? 'ACTIVE' : 'DISABLED'} />
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <button onClick={() => openEdit(subject)} className="text-slate-400 hover:text-slate-700">
+                  <button
+                    type="button"
+                    aria-label={`Chỉnh sửa ${subject.name}`}
+                    onClick={() => openEdit(subject)}
+                    className="text-slate-400 hover:text-slate-700"
+                  >
                     <Pencil size={16} />
                   </button>
                 </td>

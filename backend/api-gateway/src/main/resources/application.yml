@@ -96,6 +96,10 @@ spring:
                 redis-rate-limiter.replenishRate: 5
                 redis-rate-limiter.burstCapacity: 25
                 key-resolver: "#{@routeUserKeyResolver}"
+            - name: CircuitBreaker
+              args:
+                name: coreLms
+                statusCodes: 502,503,504
         - id: ai-tutor-stream
           uri: ${CORE_LMS_URL:http://localhost:8081}
           predicates:

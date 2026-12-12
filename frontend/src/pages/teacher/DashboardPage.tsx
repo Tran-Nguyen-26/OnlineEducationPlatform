@@ -28,7 +28,7 @@ export function TeacherDashboardPage() {
     <div>
       <PageHeader title={`Xin chào, ${user?.fullName ?? user?.email}`} subtitle="Tổng quan các khóa bạn đang phụ trách." />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stat('Khóa học phụ trách', d?.courseCount ?? '—', BookOpen, 'indigo')}
         {stat('Học sinh đang học', d?.activeStudents ?? '—', Users, 'teal')}
         {stat('Bài chờ chấm', waiting.length, ClipboardCheck, 'amber')}
@@ -41,19 +41,20 @@ export function TeacherDashboardPage() {
           <Link to="/teacher/grading" className="text-sm text-blue-600 hover:underline">Xem tất cả</Link>
         </div>
         {waiting.slice(0, 5).map((w) => (
-          <div key={w.submissionId} className="flex justify-between border-b border-slate-50 py-1.5 text-sm last:border-0">
-            <Link to={`/teacher/courses/${w.courseId}?tab=grading`} className="text-slate-900 hover:underline">
+          <div key={w.submissionId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-50 py-1.5 text-sm last:border-0">
+            <Link to={`/teacher/courses/${w.courseId}?tab=grading`} className="min-w-0 text-slate-900 hover:underline">
               {w.studentName} — {w.assignmentTitle} <span className="text-slate-400">· {w.courseTitle}</span>
             </Link>
-            <span className="text-slate-500">{new Date(w.submittedAt).toLocaleString('vi-VN')}</span>
+            <span className="shrink-0 text-slate-500">{new Date(w.submittedAt).toLocaleString('vi-VN')}</span>
           </div>
         ))}
         {waiting.length === 0 && <p className="text-sm text-slate-400">Không có bài nào đang chờ chấm.</p>}
       </section>
 
-      <section className="rounded-lg border border-slate-200 bg-white">
+      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <h2 className="px-4 pt-4 font-semibold text-slate-900">Khóa học của tôi</h2>
-        <table className="mt-2 w-full text-left text-sm">
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="px-4 py-3 font-medium">Khóa học</th>
@@ -83,6 +84,7 @@ export function TeacherDashboardPage() {
             )}
           </tbody>
         </table>
+        </div>
       </section>
     </div>
   )

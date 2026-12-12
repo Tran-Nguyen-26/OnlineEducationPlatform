@@ -460,6 +460,13 @@ def chunk_passages(passages: list[Passage], *, max_chars: int = 3000,
             continue
         grouped.append(passage)
         group_parent = curr_parent
+    # Coalesce adjacent short VTT cue passages when a transcript has many fine-grained cues
+    if len(passages) > 20 and all(p.start_seconds is not None for p in grouped):
+        cues = [
+            (p.start_seconds or 0, p.end_seconds or (p.start_seconds or 0), p.text)
+            for p in grouped
+        ]
+        grouped = _group_cues(cues)
     chunks: list[Chunk] = []
     for passage in grouped:
         text = passage.text.strip()

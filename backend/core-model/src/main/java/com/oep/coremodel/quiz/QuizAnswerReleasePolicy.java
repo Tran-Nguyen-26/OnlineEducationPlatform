@@ -15,7 +15,8 @@ public final class QuizAnswerReleasePolicy {
         if (!Boolean.TRUE.equals(quiz.getShowCorrectAnswers())) return false;
         QuizType type = quiz.getQuizType();
         if (type == QuizType.MASS_EXAM) {
-            return quiz.getDeadline() != null && !now.isBefore(quiz.getDeadline());
+            Instant releaseAt = quiz.getEndTime() != null ? quiz.getEndTime() : quiz.getDeadline();
+            return releaseAt != null && !now.isBefore(releaseAt);
         }
         boolean passed = maxScore.signum() > 0
                 && score.multiply(BigDecimal.valueOf(100))

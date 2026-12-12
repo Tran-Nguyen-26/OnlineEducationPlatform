@@ -3,6 +3,7 @@ package com.oep.corelms.security;
 import com.nimbusds.jose.JOSEException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -22,6 +23,7 @@ import java.util.List;
 
 /** Core LMS is both the token issuer (see JwtTokenService/JwksController) and a resource server for its own endpoints. */
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean

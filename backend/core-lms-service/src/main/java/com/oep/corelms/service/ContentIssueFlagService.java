@@ -196,6 +196,19 @@ public class ContentIssueFlagService {
                     throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Rubric criterion does not belong to this course");
                 }
             }
+            case QA -> {
+                List<UUID> qaCourseIds = em.createQuery(
+                                "select m.channel.course.id from Message m where m.id = :id and m.deletedAt is null",
+                                UUID.class)
+                        .setParameter("id", targetId)
+                        .getResultList();
+                if (qaCourseIds.isEmpty()) {
+                    throw new BusinessException(ErrorCode.NOT_FOUND, "Q&A message not found");
+                }
+                if (!qaCourseIds.get(0).equals(courseId)) {
+                    throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Q&A message does not belong to this course");
+                }
+            }
         }
     }
 

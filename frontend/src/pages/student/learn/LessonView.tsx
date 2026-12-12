@@ -328,7 +328,7 @@ function LessonBody({
         <section className="mt-12">
           <h2 className="mb-3 text-xl font-semibold text-slate-900">Kiểm tra kiến thức</h2>
           <div className="space-y-3">
-            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} archived={archived}
+            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} archived={archived} readOnly={readOnly}
               onOpenCitation={onOpenCitation ?? ((citation) => onGo(citation.lesson_id))} />)}
             {lessonAssignments.map((a) => <AssignmentRow key={a.id} courseId={courseId} assignment={a as never} readOnly={readOnly} />)}
 
@@ -336,7 +336,7 @@ function LessonBody({
         </section>
       )}
 
-      <NotesPanel lessonId={lesson.id} />
+      <NotesPanel lessonId={lesson.id} readOnly={readOnly} />
 
       <section className="mt-12 border-t border-slate-200 pt-6">
         <h2 className="mb-2 text-base font-semibold text-slate-800">Hỏi đáp về bài học này</h2>

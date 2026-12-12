@@ -182,7 +182,7 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen overflow-x-clip bg-white text-slate-700 antialiased">
-      <header className="glass sticky top-0 z-40 border-x-0 border-t-0 border-b-slate-200/70">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
           <Logo />
           <nav className="hidden items-center gap-8 text-sm font-medium text-slate-600 lg:flex">
@@ -205,6 +205,7 @@ export function LandingPage() {
         )}
       </header>
 
+      <main>
       {/* Hero */}
       <section className="bg-mesh relative">
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 pt-14 pb-20 lg:grid-cols-[1.05fr_1fr] lg:pt-20">
@@ -221,7 +222,7 @@ export function LandingPage() {
 
             <form onSubmit={searchCourses} className="glass glow-border mt-8 flex max-w-xl items-center gap-2 rounded-2xl p-2 shadow-depth">
               <Search size={18} className="ml-3 shrink-0 text-indigo-500" />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm khóa học: Toán, Vật lý, Hóa học..." aria-label="Tìm khóa học"
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm khóa học..." aria-label="Tìm khóa học"
                 className="h-11 min-w-0 flex-1 bg-transparent text-[15px] text-slate-900 outline-none placeholder:text-slate-400" />
               <button className="inline-flex h-11 shrink-0 items-center rounded-xl bg-brand-gradient px-5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110">Tìm khóa học</button>
             </form>
@@ -314,19 +315,21 @@ export function LandingPage() {
       <section id="quy-trinh" className="bg-mesh scroll-mt-16 py-24">
         <div className="mx-auto max-w-6xl px-5">
           <SectionHead eyebrow="Cách học" title="Từ đăng ký đến chứng chỉ trong 4 bước" />
-          <ol className="relative grid gap-6 md:grid-cols-4">
-            <div className="absolute top-10 right-[12%] left-[12%] hidden h-px bg-gradient-to-r from-indigo-300 via-violet-300 to-teal-300 md:block" />
-            {STEPS.map((s, i) => (
-              <AnimatedSection as="li" key={s.title} delay={i * 90} className="relative">
-                <TiltCard max={5} className="h-full"><div className="surface relative h-full p-6">
-                  <span className="relative z-10 mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-lg shadow-indigo-500/30"><s.icon size={22} /></span>
-                  <span className="absolute top-5 right-5 text-3xl font-extrabold text-slate-100">{i + 1}</span>
-                  <h3 className="font-bold text-slate-900">{s.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">{s.text}</p>
-                </div></TiltCard>
-              </AnimatedSection>
-            ))}
-          </ol>
+          <div className="relative">
+            <div className="pointer-events-none absolute top-10 right-[12%] left-[12%] hidden h-px bg-gradient-to-r from-indigo-300 via-violet-300 to-teal-300 md:block" aria-hidden />
+            <ol className="relative grid gap-6 md:grid-cols-4">
+              {STEPS.map((s, i) => (
+                <AnimatedSection as="li" key={s.title} delay={i * 90} className="relative">
+                  <TiltCard max={5} className="h-full"><div className="surface relative h-full p-6">
+                    <span className="relative z-10 mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-lg shadow-indigo-500/30"><s.icon size={22} /></span>
+                    <span className="absolute top-5 right-5 text-3xl font-extrabold text-slate-100">{i + 1}</span>
+                    <h3 className="font-bold text-slate-900">{s.title}</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-600">{s.text}</p>
+                  </div></TiltCard>
+                </AnimatedSection>
+              ))}
+            </ol>
+          </div>
         </div>
       </section>
 
@@ -416,6 +419,7 @@ export function LandingPage() {
           </div>
         </AnimatedSection>
       </section>
+      </main>
 
       <footer className="bg-slate-950 py-12 text-sm text-slate-400">
         <div className="mx-auto grid max-w-6xl gap-8 px-5 sm:grid-cols-2 lg:grid-cols-4">

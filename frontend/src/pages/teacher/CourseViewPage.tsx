@@ -1,5 +1,4 @@
 import { TabBar } from '../../components/ui/Page'
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -27,9 +26,20 @@ type TabKey = (typeof TABS)[number]['key']
 
 export function CourseViewPage() {
   const { courseId } = useParams<{ courseId: string }>()
-  const [searchParams] = useSearchParams()
-  const requested = TABS.find((t) => t.key === searchParams.get('tab'))?.key
-  const [tab, setTab] = useState<TabKey>(requested ?? 'content')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab: TabKey = TABS.find((t) => t.key === searchParams.get('tab'))?.key ?? 'content'
+
+  function setTab(next: TabKey) {
+    setSearchParams(
+      (prev) => {
+        const nextParams = new URLSearchParams(prev)
+        nextParams.set('tab', next)
+        if (next !== 'grading') nextParams.delete('assignmentId')
+        return nextParams
+      },
+      { replace: true },
+    )
+  }
 
   const contentQuery = useQuery({
     queryKey: ['teacher', 'courses', courseId, 'content'],
@@ -53,7 +63,7 @@ export function CourseViewPage() {
 
       {tab === 'content' && <ContentTab content={contentQuery.data!} />}
       {tab === 'students' && <RosterTab courseId={courseId} />}
-      {tab === 'grading' && <GradingTab courseId={courseId} />}
+      {tab === 'grading' && <GradingTab courseId={courseId} initialAssignmentId={searchParams.get('assignmentId')} />}
       {tab === 'gradebook' && <GradebookView courseId={courseId} />}
       {tab === 'sessions' && <SessionsPanel courseId={courseId} staff={true} />}
       {tab === 'announcements' && <AnnouncementsPanel courseId={courseId} canPost />}

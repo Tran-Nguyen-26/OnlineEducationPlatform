@@ -62,7 +62,7 @@ export function TeacherLayout() {
         </nav>
         <div className="border-t border-slate-200 p-3">
           <div className="flex items-center gap-2 px-2">
-            <Avatar size={32} name={user?.fullName ?? user?.email} />
+            <Avatar size={32} name={user?.fullName ?? user?.email} userId={user?.id} />
             <div className="min-w-0 truncate text-sm font-medium text-slate-900">{user?.fullName ?? user?.email}</div>
           </div>
           <div className="truncate px-2 text-xs text-slate-500">{user?.email}</div>

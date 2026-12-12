@@ -1,5 +1,6 @@
 package com.oep.assessment.service;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.oep.assessment.repository.QuizAttemptRepository;
 import com.oep.coremodel.entity.quiz.Quiz;
@@ -39,12 +40,12 @@ public class ActiveExamLockService {
     private final QuizAttemptRepository attempts;
 
     public record ActiveExamPayload(
-            UUID attemptId,
-            UUID quizId,
-            UUID courseId,
-            String quizType,
-            String deviceId,
-            String expiresAt) {}
+            @JsonAlias("attempt_id") UUID attemptId,
+            @JsonAlias("quiz_id") UUID quizId,
+            @JsonAlias("course_id") UUID courseId,
+            @JsonAlias("quiz_type") String quizType,
+            @JsonAlias("device_id") String deviceId,
+            @JsonAlias("expires_at") String expiresAt) {}
 
     public void verifyDeviceAccessBeforeStart(
             UUID studentId,

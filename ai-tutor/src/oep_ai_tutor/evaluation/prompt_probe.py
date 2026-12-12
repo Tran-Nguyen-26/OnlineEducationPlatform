@@ -14,7 +14,7 @@ import httpx
 import psycopg
 from psycopg.rows import dict_row
 
-from oep_ai_tutor.chat.routes import _cited_chunks, _looks_like_refusal, _normalize_citation_markers, _prompt
+from oep_ai_tutor.chat.routes import _cited_chunks, _looks_like_refusal, _normalize_citation_markers, build_socratic_prompt
 from oep_ai_tutor.evaluation.core import EvalCase, evidence_rank, load_cases
 from oep_ai_tutor.generation.provider import GenerationMessage, GenerationProviderError, generation_provider_from_env
 from oep_ai_tutor.search.retrieval import Evidence, current_evidence
@@ -92,7 +92,7 @@ def probe(cases: list[EvalCase], report: dict, *, connection: psycopg.Connection
         started = time.perf_counter()
         try:
             result = provider.generate(instructions, [
-                GenerationMessage("user", _prompt(case.question, evidence))])
+                GenerationMessage("user", build_socratic_prompt(case.question, evidence))])
             answer = _normalize_citation_markers(result.text)
             cited = () if _looks_like_refusal(answer) else _cited_chunks(answer, evidence)
             row = {"id": case.id, "answer": answer,

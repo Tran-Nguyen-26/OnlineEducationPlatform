@@ -41,9 +41,15 @@ public class EnrollmentService {
     private final WaitlistService waitlistService;
     private final io.micrometer.core.instrument.MeterRegistry meters;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.oep.corelms.security.InviteCodeAttemptService codeAttempts;
+
     /** Maps to the response DTO here, still inside the transaction, so course/subject lazy-load safely. */
     @Transactional
     public MyEnrollmentResponse enroll(UUID courseId, UUID studentId, String inviteCode) {
+        if (codeAttempts != null) {
+            codeAttempts.assertNotLocked(studentId);
+        }
         Course course = courses.findByIdForUpdate(courseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Course not found"));
 
@@ -61,7 +67,13 @@ public class EnrollmentService {
                 && (ic.getExpiresAt() == null || ic.getExpiresAt().isAfter(now))
                 && (ic.getMaxUses() == null || ic.getUsedCount() < ic.getMaxUses());
         if (!valid) {
+            if (codeAttempts != null) {
+                codeAttempts.recordFailure(studentId);
+            }
             throw new BusinessException(ErrorCode.INVALID_INVITE_CODE, "Invalid or expired invite code");
+        }
+        if (codeAttempts != null) {
+            codeAttempts.reset(studentId);
         }
 
         List<CoursePrerequisite> required = coursePrerequisites.findByCourse_Id(courseId);
@@ -109,6 +121,9 @@ public class EnrollmentService {
     /** Extends access period using an EXTENSION invite code; reactivates ARCHIVED_STATIC back to ACTIVE. */
     @Transactional
     public MyEnrollmentResponse extend(UUID enrollmentId, UUID studentId, String code) {
+        if (codeAttempts != null) {
+            codeAttempts.assertNotLocked(studentId);
+        }
         Enrollment e = enrollments.findByIdForUpdate(enrollmentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Enrollment not found"));
         if (!e.getStudent().getId().equals(studentId)) {
@@ -131,7 +146,13 @@ public class EnrollmentService {
                 && ic.getExtensionDays() != null
                 && ic.getExtensionDays() > 0;
         if (!valid) {
+            if (codeAttempts != null) {
+                codeAttempts.recordFailure(studentId);
+            }
             throw new BusinessException(ErrorCode.INVALID_EXTENSION_CODE, "Mã gia hạn không hợp lệ hoặc đã hết hạn");
+        }
+        if (codeAttempts != null) {
+            codeAttempts.reset(studentId);
         }
 
         Instant base = (e.getAccessExpiresAt() != null && e.getAccessExpiresAt().isAfter(now))

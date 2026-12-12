@@ -34,6 +34,7 @@ const COLORS: Record<string, string> = {
   ACCEPTED: 'bg-green-100 text-green-700',
   REJECTED: 'bg-red-100 text-red-700',
   ARCHIVED_STATIC: 'bg-amber-100 text-amber-800',
+  IN_PROGRESS: 'bg-amber-100 text-amber-800',
   PRE_TEST: 'bg-violet-100 text-violet-700',
   POST_TEST: 'bg-indigo-100 text-indigo-700',
   MINI_QUIZ: 'bg-teal-100 text-teal-700',
@@ -49,6 +50,7 @@ const LABELS: Record<string, string> = {
   ACCEPTED: 'Được chấp nhận', REJECTED: 'Không chấp nhận',
   ACTIVE: 'Đang hoạt động', PUBLISHED: 'Công khai', DRAFT: 'Lưu nháp', ARCHIVED: 'Lưu trữ', DISABLED: 'Tạm ngưng',
   ARCHIVED_STATIC: 'Lưu trữ (chỉ đọc)',
+  IN_PROGRESS: 'Đang làm',
   COMPLETED: 'Hoàn thành', WITHDRAWN: 'Đã rút', REMOVED: 'Đã loại', WAITLISTED: 'Danh sách chờ',
   PAID: 'Đã đóng đủ', PARTIAL: 'Đóng một phần', UNPAID: 'Chưa đóng',
   GRADED: 'Đã chấm', SUBMITTED: 'Đã nộp', CLAIMED: 'Đang khóa chấm', QUEUED: 'Đang xếp hàng chấm',
@@ -60,7 +62,7 @@ const LABELS: Record<string, string> = {
 
 export function Badge({ status, className }: { status: string; className?: string }) {
   return (
-    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', COLORS[status] ?? 'bg-slate-100 text-slate-600', className)}>
+    <span className={cn('inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', COLORS[status] ?? 'bg-slate-100 text-slate-600', className)}>
       {LABELS[status] ?? status}
     </span>
   )

@@ -103,9 +103,13 @@ export function AiTutorPanel({
   const status = useQuery({
     queryKey: ['ai-tutor', courseId, 'status'],
     queryFn: () => apiClient.get<AiTutorStatus>(`${root}/status`).then((response) => response.data),
-    refetchInterval: (query) => (query.state.data?.status === 'READY' ? false : 10000),
+    refetchInterval: (query) => {
+      if (query.state.error && getApiErrorCode(query.state.error) === 'QUIZ_LOCKED') return false
+      return query.state.data?.status === 'READY' ? false : 10000
+    },
     retry: false,
   })
+  const isQuizLocked = status.isError && getApiErrorCode(status.error) === 'QUIZ_LOCKED'
   const quota = useQuery({
     queryKey: ['ai-tutor', courseId, 'quota'],
     queryFn: () => apiClient.get<AiQuota>(`${root}/quota`).then((response) => response.data),
@@ -113,12 +117,13 @@ export function AiTutorPanel({
   })
   const conversations = useQuery({
     queryKey: ['ai-tutor', courseId, 'conversations'],
+    enabled: !status.isPending && !isQuizLocked,
     queryFn: () => apiClient.get<Page<AiConversation>>(`${root}/conversations?page=1&page_size=100`).then((response) => response.data),
     retry: false,
   })
   const messages = useQuery({
     queryKey: ['ai-tutor', courseId, 'messages', conversationId],
-    enabled: !!conversationId,
+    enabled: !!conversationId && !status.isPending && !isQuizLocked,
     queryFn: () => apiClient.get<Page<AiMessage>>(`${root}/conversations/${conversationId}/messages?page=1&page_size=100`).then((response) => response.data),
     retry: false,
   })
@@ -460,6 +465,7 @@ export function AiTutorPanel({
           </div>
           <button
             type="button"
+            disabled={isQuizLocked}
             onClick={() => {
               abortRef.current?.abort()
               setConversationId(null)
@@ -468,13 +474,19 @@ export function AiTutorPanel({
               setRetry(null)
               setError(null)
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <MessageSquarePlus size={16} /> Cuộc trò chuyện mới
           </button>
         </div>
         {status.isLoading && <p className="mt-3 text-sm text-slate-500">Đang kiểm tra tài liệu...</p>}
-        {status.isError && <p className="mt-3 text-sm text-rose-700">AI Tutor chưa khả dụng: {getApiErrorMessage(status.error)}</p>}
+        {status.isError && (
+          <p className="mt-3 text-sm text-rose-700">
+            {getApiErrorCode(status.error) === 'QUIZ_LOCKED'
+              ? 'AI Tutor tạm khóa trong lúc bạn đang có bài kiểm tra chính thức chưa hoàn tất.'
+              : `AI Tutor chưa khả dụng: ${getApiErrorMessage(status.error)}`}
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
           {status.data && (
             <>
@@ -504,8 +516,9 @@ export function AiTutorPanel({
       <div className="grid min-h-[480px] md:grid-cols-[190px_minmax(0,1fr)]">
         <aside className="border-b border-slate-100 bg-slate-50 p-3 md:border-r md:border-b-0">
           <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Lịch sử</p>
-          {conversations.isLoading && <p className="px-2 text-xs text-slate-500">Đang tải...</p>}
-          {conversations.isError && <p className="px-2 text-xs text-rose-700">Không tải được lịch sử.</p>}
+          {isQuizLocked && <p className="px-2 text-xs text-slate-500">Lịch sử tạm ẩn trong khi đang làm bài kiểm tra.</p>}
+          {!isQuizLocked && conversations.isLoading && <p className="px-2 text-xs text-slate-500">Đang tải...</p>}
+          {!isQuizLocked && conversations.isError && <p className="px-2 text-xs text-rose-700">Không tải được lịch sử.</p>}
           {conversations.data?.items.length === 0 && <p className="px-2 text-xs text-slate-500">Chưa có cuộc trò chuyện.</p>}
           <div className="max-h-44 space-y-1 overflow-y-auto md:max-h-[520px]">
             {conversations.data?.items.map((item) => (
@@ -674,13 +687,15 @@ export function AiTutorPanel({
                 maxLength={1000}
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder={
-                  isQuotaExhausted
-                    ? 'Đã hết lượt hỏi AI Tutor hôm nay'
-                    : status.data?.ready_sources
-                      ? 'Hỏi về tài liệu của khóa học...'
-                      : 'Đang chờ tài liệu sẵn sàng'
+                  isQuizLocked
+                    ? 'AI Tutor tạm khóa trong lúc làm bài kiểm tra'
+                    : isQuotaExhausted
+                      ? 'Đã hết lượt hỏi AI Tutor hôm nay'
+                      : status.data?.ready_sources
+                        ? 'Hỏi về tài liệu của khóa học...'
+                        : 'Đang chờ tài liệu sẵn sàng'
                 }
-                disabled={!status.data?.ready_sources || sending || isQuotaExhausted}
+                disabled={isQuizLocked || !status.data?.ready_sources || sending || isQuotaExhausted}
                 className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 disabled:bg-slate-50"
               />
               <span className="self-center text-xs tabular-nums text-slate-400">{draft.length}/1000</span>

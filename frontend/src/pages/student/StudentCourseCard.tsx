@@ -123,7 +123,7 @@ export function StudentCourseCard({ item, onEnroll, onWithdraw }: {
           </Link>
         )}
         {(progress?.status === 'ACTIVE' || progress?.status === 'WAITLISTED') && (
-          <Button type="button" variant="ghost" className="h-auto min-h-11 px-2 text-rose-700 hover:bg-rose-50 hover:text-rose-800" onClick={() => onWithdraw(progress)}>
+          <Button type="button" variant="ghost" className="ml-auto h-auto min-h-11 px-2 text-xs text-slate-500 hover:bg-rose-50 hover:text-rose-700" onClick={() => onWithdraw(progress)}>
             {isWaitlisted ? 'Rời danh sách chờ' : 'Rút khỏi khóa học'}
           </Button>
         )}

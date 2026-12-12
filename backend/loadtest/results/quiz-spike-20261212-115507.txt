@@ -1,0 +1,54 @@
+
+
+  █ THRESHOLDS 
+
+    exam_completed
+    ✓ 'count>=198' count=200
+
+    http_req_duration{name:POST /api/auth/login}
+    ✓ 'p(95)<10000' p(95)=1.84s
+
+    http_req_duration{name:POST start-attempt}
+    ✓ 'p(95)<1500' p(95)=312.62ms
+
+    http_req_duration{name:POST submit-attempt}
+    ✓ 'p(95)<2000' p(95)=26.97ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 400     23.917881/s
+    checks_succeeded...: 100.00% 400 out of 400
+    checks_failed......: 0.00%   0 out of 400
+
+    ✓ start 200
+    ✓ submit 200
+
+    CUSTOM
+    exam_completed....................: 200    11.958941/s
+    start_to_submit_ms................: avg=10337.2  med=10625    p(90)=13906.7  p(95)=14255.85 p(99)=14770.21 max=14958   
+
+    HTTP
+    http_req_duration.................: avg=522.96ms med=173.72ms p(90)=1.69s    p(95)=1.79s    p(99)=1.85s    max=1.87s   
+      { expected_response:true }......: avg=522.96ms med=173.72ms p(90)=1.69s    p(95)=1.79s    p(99)=1.85s    max=1.87s   
+      { name:POST /api/auth/login }...: avg=1.36s    med=1.46s    p(90)=1.81s    p(95)=1.84s    p(99)=1.87s    max=1.87s   
+      { name:POST start-attempt }.....: avg=186.03ms med=182.05ms p(90)=276.69ms p(95)=312.62ms p(99)=354.76ms max=404.09ms
+      { name:POST submit-attempt }....: avg=19.6ms   med=16.87ms  p(90)=24.83ms  p(95)=26.97ms  p(99)=57.92ms  max=157.25ms
+    http_req_failed...................: 0.00%  0 out of 603
+    http_reqs.........................: 603    36.056206/s
+
+    EXECUTION
+    iteration_duration................: avg=11.71s   med=12.07s   p(90)=15.47s   p(95)=15.75s   p(99)=16.22s   max=16.59s  
+    iterations........................: 200    11.958941/s
+    vus...............................: 9      min=9        max=200
+    vus_max...........................: 200    min=200      max=200
+
+    NETWORK
+    data_received.....................: 1.1 MB 66 kB/s
+    data_sent.........................: 568 kB 34 kB/s
+
+
+

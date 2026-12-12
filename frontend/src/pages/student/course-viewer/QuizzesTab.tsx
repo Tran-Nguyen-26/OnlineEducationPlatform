@@ -5,6 +5,7 @@ import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
 import type {
   AttemptResultResponse,
   AttemptReviewResponse,
+  AttemptStatusResponse,
   AttemptSummaryResponse,
   QuizType,
   StartAttemptResponse,
@@ -19,10 +20,10 @@ import { Modal } from '../../../components/ui/Modal'
 
 const QUIZ_TYPE_META: Record<QuizType, { label: string; cls: string }> = {
   LEGACY: { label: 'Bài kiểm tra', cls: 'bg-slate-100 text-slate-700' },
-  PRE_TEST: { label: 'PRE_TEST (Đầu vào)', cls: 'bg-sky-100 text-sky-800' },
-  POST_TEST: { label: 'POST_TEST (Sau bài)', cls: 'bg-indigo-100 text-indigo-800' },
-  MINI_QUIZ: { label: 'MINI_QUIZ (Luyện tập)', cls: 'bg-teal-100 text-teal-800' },
-  MASS_EXAM: { label: 'MASS_EXAM (Kỳ thi)', cls: 'bg-purple-100 text-purple-800' },
+  PRE_TEST: { label: 'Kiểm tra đầu vào', cls: 'bg-sky-100 text-sky-800' },
+  POST_TEST: { label: 'Kiểm tra sau bài', cls: 'bg-indigo-100 text-indigo-800' },
+  MINI_QUIZ: { label: 'Mini-quiz luyện tập', cls: 'bg-teal-100 text-teal-800' },
+  MASS_EXAM: { label: 'Kỳ thi tập trung', cls: 'bg-purple-100 text-purple-800' },
 }
 
 function formatDateTime(iso?: string | null): string {
@@ -35,19 +36,21 @@ export function QuizRow({
   courseId,
   quiz,
   archived,
+  readOnly,
   onOpenCitation,
 }: {
   courseId: string
   quiz: StudentQuizResponse
   archived?: boolean
+  readOnly?: boolean
   onOpenCitation?: (citation: Citation) => void
-
 }) {
   const [active, setActive] = useState<StartAttemptResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [appeal, setAppeal] = useState<AttemptSummaryResponse | null>(null)
   const [reviewId, setReviewId] = useState<string | null>(null)
+  const [resultId, setResultId] = useState<string | null>(null)
   const [lastHints, setLastHints] = useState<string[]>([])
   const [mistakeReviews, setMistakeReviews] = useState<Record<string, {
     explanation: string; open_question: string | null; citations: Citation[]
@@ -63,7 +66,7 @@ export function QuizRow({
     try {
       const response = await apiClient.post<{
         explanation: string; open_question: string | null; citations: Citation[]
-      }>(`/api/courses/${courseId}/ai/attempts/${reviewId}/questions/${questionId}/review`)
+      }>(`/api/courses/${courseId}/ai/attempts/${reviewId}/questions/${questionId}/review`, undefined, { _attempt: 3 } as never)
       setMistakeReviews((previous) => ({ ...previous, [key]: response.data }))
     } catch (cause) {
       setMistakeError((previous) => ({ ...previous, [key]: getApiErrorMessage(cause) }))
@@ -72,6 +75,12 @@ export function QuizRow({
     }
   }
 
+
+  const resultQuery = useQuery({
+    enabled: resultId !== null,
+    queryKey: ['student', 'attempt-result', resultId],
+    queryFn: () => apiClient.get<AttemptStatusResponse>(`/api/attempts/${resultId}/status`).then((r) => r.data),
+  })
 
   const reviewQuery = useQuery({
     enabled: reviewId !== null,
@@ -98,10 +107,13 @@ export function QuizRow({
   const isMassExam = quiz.quizType === 'MASS_EXAM'
   const isPostTest = quiz.quizType === 'POST_TEST'
   const archivedBlocked = Boolean(archived && !isMiniQuiz)
-  const canStart = !archivedBlocked && (quiz.canAttempt || quiz.hasInProgress)
+  const readOnlyBlocked = Boolean(readOnly && !(archived && isMiniQuiz))
+  const canStart = !archivedBlocked && !readOnlyBlocked && (quiz.canAttempt || quiz.hasInProgress)
   const typeMeta = quiz.quizType ? QUIZ_TYPE_META[quiz.quizType] : null
+  const hasAttemptsLeft = quiz.maxAttempts == null || quiz.attemptsUsed < quiz.maxAttempts
+  const activeCooldown = Boolean(quiz.cooldownUntil && new Date(quiz.cooldownUntil).getTime() > Date.now())
   const showRemediationBanner =
-    isPostTest && (quiz.remediationRequired || quiz.cooldownUntil || quiz.remediationVideoPercent != null)
+    isPostTest && hasAttemptsLeft && (quiz.remediationRequired || activeCooldown)
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -211,13 +223,26 @@ export function QuizRow({
               <Badge status={a.status} />
               {a.score !== null && <span>— {a.score} điểm</span>}
               {a.pendingManual && <span className="text-amber-600">(chờ chấm tự luận)</span>}
+              {a.status === 'IN_PROGRESS' && !archivedBlocked && !readOnlyBlocked && (
+                <button
+                  type="button"
+                  className="ml-1 font-medium text-indigo-700 hover:underline"
+                  disabled={startMutation.isPending}
+                  onClick={() => startMutation.mutate()}
+                >
+                  Tiếp tục làm bài
+                </button>
+              )}
               {a.status !== 'IN_PROGRESS' && a.score !== null && !a.pendingManual && (
 
                 <>
-                  <button className="ml-1 text-blue-600 hover:underline" onClick={() => setReviewId(a.attemptId)}>
+                  <button type="button" className="ml-1 text-indigo-700 hover:underline" onClick={() => setResultId(a.attemptId)}>
+                    Xem lại bài làm
+                  </button>
+                  <button type="button" className="ml-1 text-blue-600 hover:underline" onClick={() => setReviewId(a.attemptId)}>
                     Nhận xét
                   </button>
-                  <button className="ml-1 text-blue-600 hover:underline" onClick={() => setAppeal(a)}>
+                  <button type="button" className="ml-1 text-blue-600 hover:underline" onClick={() => setAppeal(a)}>
                     Phúc khảo
                   </button>
                 </>
@@ -235,10 +260,37 @@ export function QuizRow({
           onClose={() => setAppeal(null)}
         />
       )}
-      <Modal title="Nhận xét câu tự luận" open={reviewId !== null} onClose={() => setReviewId(null)}>
+      <Modal title={`Kết quả bài làm — ${quiz.title}`} open={resultId !== null} onClose={() => setResultId(null)}>
+        {resultQuery.isLoading && <p className="text-sm text-slate-500">Đang tải chi tiết bài làm...</p>}
+        {resultQuery.isError && <p className="text-sm text-rose-700">{getApiErrorMessage(resultQuery.error)}</p>}
+        {resultQuery.data?.result && (
+          <div className="max-h-[60vh] space-y-3 overflow-y-auto text-sm">
+            <div className="flex flex-wrap items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+              <span>Lần {resultQuery.data.result.attemptNumber}</span>
+              <strong className="text-indigo-800">Điểm: {resultQuery.data.result.score ?? '—'}</strong>
+            </div>
+            {resultQuery.data.result.questionResults.length > 0 ? (
+              <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                {resultQuery.data.result.questionResults.map((qr, idx) => (
+                  <li key={qr.questionId} className="flex items-center justify-between px-3 py-2">
+                    <span className="text-slate-700">Câu {idx + 1}</span>
+                    <span className={qr.correct === true ? 'font-medium text-emerald-700' : qr.correct === false ? 'font-medium text-rose-600' : 'text-amber-700'}>
+                      {qr.correct === null ? 'Chờ chấm' : qr.correct ? 'Đúng' : 'Chưa đúng'}
+                      {qr.awardedScore !== null ? ` (${qr.awardedScore} điểm)` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-500">Chi tiết từng câu chưa được công bố cho lượt làm này.</p>
+            )}
+          </div>
+        )}
+      </Modal>
+      <Modal title="Nhận xét & Ôn tập" open={reviewId !== null} onClose={() => setReviewId(null)}>
         {reviewQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
-        {reviewQuery.data?.essays.length === 0 && (
-          <p className="text-sm text-slate-500">Lượt làm này không có câu tự luận.</p>
+        {!reviewQuery.isLoading && (reviewQuery.data?.essays.length ?? 0) === 0 && (reviewQuery.data?.mistakes.length ?? 0) === 0 && (
+          <p className="text-sm text-slate-500">Lượt làm này không có câu tự luận hoặc câu sai để ôn tập.</p>
         )}
 
         <div className="max-h-[60vh] space-y-3 overflow-y-auto">
@@ -338,7 +390,7 @@ export function QuizzesTab({
     <div className="space-y-3">
       {archived && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Chế độ lưu trữ tĩnh: Bạn có thể làm các bài <strong>MINI_QUIZ</strong> luyện tập; các bài thi chính thức đã tạm khóa.
+          Chế độ lưu trữ tĩnh: Bạn có thể làm các bài <strong>Mini-quiz</strong>; các bài thi chính thức đã tạm khóa.
         </div>
       )}
       {!archived && readOnly && (
@@ -349,7 +401,7 @@ export function QuizzesTab({
       {quizzesQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
       {quizzesQuery.data?.length === 0 && <p className="text-slate-400">Chưa có quiz nào trong khóa học này.</p>}
       {quizzesQuery.data?.map((quiz) => (
-        <QuizRow key={quiz.id} courseId={courseId} quiz={quiz} archived={archived} onOpenCitation={onOpenCitation} />
+        <QuizRow key={quiz.id} courseId={courseId} quiz={quiz} archived={archived} readOnly={readOnly} onOpenCitation={onOpenCitation} />
       ))}
 
     </div>

@@ -8,11 +8,7 @@ import { buildSampleCourseZip, downloadSampleCourseZip } from '../lib/sampleCour
 import * as uploadHelper from '../lib/uploadWithProgress'
 import { parseImportEntries } from '../pages/admin/course-detail/ContentTab'
 import { ImportWorkbenchModal } from '../pages/admin/course-detail/ImportWorkbenchModal'
-<<<<<<< HEAD
-import { StudentCoursesPage as CataloguePage } from '../pages/student/StudentCoursesPage'
-=======
 import { StudentCoursesPage } from '../pages/student/StudentCoursesPage'
->>>>>>> origin/prod
 import { CourseViewerPage } from '../pages/student/CourseViewerPage'
 import { LessonView } from '../pages/student/learn/LessonView'
 import { HlsVideo, type VideoPlayerController } from '../pages/student/learn/HlsVideo'
@@ -344,7 +340,7 @@ describe('Wave 2 frontend features', () => {
         enrolled: false,
         waitlisted: false,
         completed: false,
-        archivedStatic: true,
+        archivedStatic: false,
         prerequisites: [],
         phase: 'ONGOING',
         startAt: null,
@@ -362,7 +358,7 @@ describe('Wave 2 frontend features', () => {
         enrolled: true,
         waitlisted: false,
         completed: false,
-        archivedStatic: false,
+        archivedStatic: true,
         prerequisites: [],
         phase: 'ONGOING',
         startAt: null,
@@ -432,8 +428,8 @@ describe('Wave 2 frontend features', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('POST_TEST (Sau bài)')).toBeInTheDocument()
-    expect(screen.getByText('MINI_QUIZ (Luyện tập)')).toBeInTheDocument()
+    expect(await screen.findByText('Kiểm tra sau bài')).toBeInTheDocument()
+    expect(screen.getByText('Mini-quiz luyện tập')).toBeInTheDocument()
     expect(screen.getByText(/Trọng số: 40%/)).toBeInTheDocument()
 
     expect(screen.getByRole('button', { name: 'Đã khóa (Lưu trữ)' })).toBeDisabled()

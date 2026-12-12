@@ -112,7 +112,9 @@ export function CourseViewerPage() {
   const percent = flat.length ? Math.round((done / flat.length) * 100) : 0
 
   const lessonParam = params.get('lesson')
-  const viewParam = params.get('view') as ViewKey | null
+  const rawViewParam = params.get('view')
+  const normalizedViewParam = rawViewParam === 'discussion' ? 'qa' : rawViewParam
+  const viewParam = normalizedViewParam as ViewKey | null
   const tParam = params.get('t')
   const parsedT = tParam !== null ? Number(tParam) : NaN
   const initialSeekSeconds = Number.isFinite(parsedT) && parsedT >= 0 ? Math.floor(parsedT) : null
@@ -241,12 +243,14 @@ export function CourseViewerPage() {
                 <ul className="ml-3 border-l border-slate-200">
                   {lessons.map((l) => {
                     const active = l.id === current?.id
-                    const hasCheck = quizzesQuery.data?.some((x) => x.lessonId === l.id) || assignmentsQuery.data?.some((x) => x.lessonId === l.id)
+                    const hasQuiz = quizzesQuery.data?.some((x) => x.lessonId === l.id)
+                    const hasAssignment = assignmentsQuery.data?.some((x) => x.lessonId === l.id)
                     return (
                       <li key={l.id}>
                         <button
                           onClick={() => go(l.id)}
-                          className={cn('-ml-px flex min-h-11 w-full items-start gap-2 border-l-2 py-2 pr-2 pl-3 text-left text-sm', l.locked && 'opacity-60',
+                          aria-label={l.locked ? `${l.title} (Đã khóa)` : l.title}
+                          className={cn('-ml-px flex min-h-11 w-full items-start gap-2 border-l-2 py-2 pr-2 pl-3 text-left text-sm', l.locked && 'opacity-65',
                             active ? 'border-indigo-600 bg-indigo-50 font-semibold text-indigo-900' : 'border-transparent text-slate-600 hover:bg-indigo-50/70')}
                         >
                           {l.locked ? <Lock size={15} className="mt-0.5 shrink-0 text-slate-400" /> : l.progressStatus === 'COMPLETED' ? <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-green-600" />
@@ -254,13 +258,19 @@ export function CourseViewerPage() {
                             : <Circle size={15} className="mt-0.5 shrink-0 text-slate-300" />}
                           <div className="min-w-0 flex-1">
                             <span className="block">{l.title}</span>
+                            {l.locked && (
+                              <span className="mt-0.5 inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                Chưa mở khóa
+                              </span>
+                            )}
                             {l.fastTracked && (
                               <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
                                 <Sparkles size={10} /> Fast-Track (Pre-test ≥ 85%)
                               </span>
                             )}
                           </div>
-                          {hasCheck && <FileQuestion size={13} className="mt-1 shrink-0 text-slate-400" aria-label="Có bài kiểm tra" />}
+                          {hasQuiz && <FileQuestion size={13} className="mt-1 shrink-0 text-slate-400" aria-label="Có bài kiểm tra" />}
+                          {!hasQuiz && hasAssignment && <ClipboardList size={13} className="mt-1 shrink-0 text-slate-400" aria-label="Có bài tập" />}
                         </button>
                       </li>
                     )
@@ -296,7 +306,7 @@ export function CourseViewerPage() {
         </button>
         <div className="mx-2 hidden h-5 w-px bg-slate-200 sm:block" />
         <h1 className="flex-1 truncate text-sm font-bold text-slate-950 sm:text-base">{outline.title}</h1>
-        <button ref={tocButtonRef} type="button" onClick={() => setMenuOpen(true)} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-semibold text-indigo-800 shadow-sm transition hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" aria-haspopup="dialog" aria-expanded={menuOpen}>
+        <button ref={tocButtonRef} type="button" onClick={() => setMenuOpen(true)} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-semibold text-indigo-800 shadow-sm transition hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 lg:hidden" aria-haspopup="dialog" aria-expanded={menuOpen}>
           <LayoutList size={17} /> <span>Mục lục</span>
         </button>
         {!effectiveReadOnly && <button type="button" onClick={() => setParams({ view: 'ai' })}
@@ -385,7 +395,10 @@ export function CourseViewerPage() {
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
-        <main ref={(el) => { scrollRef.current = el; if (el !== scrollEl) setScrollEl(el) }} className="min-w-0 flex-1 overflow-y-auto">
+        <aside aria-label="Mục lục khóa học" className="hidden w-72 shrink-0 flex-col border-r border-indigo-100 bg-white lg:flex">
+          {contents}
+        </aside>
+        <div ref={(el) => { scrollRef.current = el; if (el !== scrollEl) setScrollEl(el) }} className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8 lg:px-10">
             <div className="mx-auto w-full max-w-4xl">
               {current && (
@@ -431,7 +444,7 @@ export function CourseViewerPage() {
               {!current && !view && flat.length === 0 && <p className="text-slate-400">Khóa học chưa có bài học nào.</p>}
             </div>
           </div>
-        </main>
+        </div>
       </div>
 
       {menuOpen && <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) setMenuOpen(false) }}>

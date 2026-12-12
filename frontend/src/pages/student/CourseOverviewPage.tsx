@@ -104,7 +104,7 @@ export function CourseOverviewPage() {
               {c.prerequisites.length > 0 && <div className="mt-5 border-t border-indigo-50 pt-4"><h3 className="mb-2 text-sm font-bold text-slate-900">Điều kiện tiên quyết</h3><ul className="space-y-2 text-xs">{c.prerequisites.map((p) => <li key={p.courseId} className={`flex items-start gap-2 ${p.met ? 'text-emerald-800' : 'text-amber-900'}`}>{p.met ? <Check size={14} className="mt-0.5 shrink-0" /> : <Clock3 size={14} className="mt-0.5 shrink-0" />}<span>{p.title} {p.met ? '· Đã đạt' : '· Chưa hoàn thành'}</span></li>)}</ul></div>}
 
               <div className="mt-5 border-t border-indigo-50 pt-4">
-                {mine === 'ACTIVE' || mine === 'COMPLETED' ? <Button className="min-h-12 w-full" onClick={() => navigate(`/student/courses/${c.id}`)}>{mine === 'COMPLETED' ? 'Xem lại khóa học' : 'Vào học'}</Button>
+                {mine === 'ACTIVE' || mine === 'COMPLETED' || mine === 'ARCHIVED_STATIC' ? <Button className="min-h-12 w-full" onClick={() => navigate(`/student/courses/${c.id}`)}>{mine === 'COMPLETED' || mine === 'ARCHIVED_STATIC' ? 'Xem lại khóa học' : 'Vào học'}</Button>
                   : mine === 'WAITLISTED' || waitlisted ? <p className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-center text-sm font-semibold text-blue-900">Bạn đang trong danh sách chờ</p>
                   : c.phase === 'ENDED' ? <p className="rounded-xl bg-slate-100 p-3 text-center text-sm text-slate-700">Khóa học đã kết thúc, không nhận ghi danh.</p>
                   : <form onSubmit={submit}>

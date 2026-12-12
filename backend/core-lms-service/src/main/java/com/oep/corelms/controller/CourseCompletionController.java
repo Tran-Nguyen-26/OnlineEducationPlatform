@@ -38,11 +38,10 @@ public class CourseCompletionController {
             @PathVariable UUID courseId,
             @RequestBody(required = false) @Valid CourseSurveyRequest surveyRequest) {
         UUID studentId = UUID.fromString(jwt.getSubject());
-        CourseCompletionResponse r = completionService.complete(courseId, studentId);
         if (surveyRequest != null) {
             courseSurveyService.saveSurveyRecord(courseId, studentId, surveyRequest);
-            r = completionService.status(courseId, studentId);
         }
+        CourseCompletionResponse r = completionService.complete(courseId, studentId);
         auditLogService.record(studentId, "SELF_COMPLETE_COURSE", "COURSE", courseId, Map.of());
         return r;
     }

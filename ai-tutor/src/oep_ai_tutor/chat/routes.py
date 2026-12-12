@@ -40,7 +40,7 @@ from oep_ai_tutor.resilience import (
     default_circuit_breaker, llm_timeout_seconds,
 )
 from oep_ai_tutor.security import (
-    StudentAssertion, ephemeral_session_hash, require_signed_lesson_scope,
+    StudentAssertion, ephemeral_session_hash, redact_pii, require_signed_lesson_scope,
     require_student_assertion,
 )
 from oep_ai_tutor.indexing.source_client import SourceFetchError, SourceUnavailable, fetch_source
@@ -183,9 +183,10 @@ def _xml_escape(value: str) -> str:
 
 
 def _format_evidence_location(item: Evidence) -> str:
+    is_vtt_cue_heading = bool(item.heading and re.fullmatch(r"(?:\d{2}:)?\d{2}:\d{2}\.\d{3}", item.heading))
     parts = [
         f"page {item.page_number}" if item.page_number is not None else "",
-        item.heading or "",
+        "" if is_vtt_cue_heading else (item.heading or ""),
         item.json_path or "",
     ]
     if item.start_seconds is not None and not (item.heading and "\u2013" in item.heading):
@@ -198,7 +199,8 @@ def _format_evidence_location(item: Evidence) -> str:
     return ", ".join(value for value in parts if value) or "course material"
 
 
-def build_socratic_prompt(question: str, evidence: list[Evidence]) -> str:
+def build_socratic_prompt(question: str, evidence: list[Evidence],
+                        previous_questions: list[str] | None = None) -> str:
     """Wrap untrusted evidence excerpts and student input strictly in escaped XML tags."""
     evidence_nodes: list[str] = []
     for index, item in enumerate(evidence, start=1):
@@ -214,19 +216,15 @@ def build_socratic_prompt(question: str, evidence: list[Evidence]) -> str:
         body = _xml_escape(item.text[:3000])
         evidence_nodes.append(f'<evidence {" ".join(attrs)}>{body}</evidence>')
     context_xml = "<context>\n" + "\n".join(evidence_nodes) + "\n</context>"
+    prior = ("\n<prior_questions>\n" + "\n".join(_xml_escape(item) for item in previous_questions) +
+             "\n</prior_questions>") if previous_questions else ""
     question_xml = f"<student_question>{_xml_escape(question.strip())}</student_question>"
-    return f"{context_xml}\n{question_xml}"
+    return f"{context_xml}{prior}\n{question_xml}"
 
 
-def _prompt(question: str, evidence: list[Evidence]) -> str:
-    excerpts = []
-    for index, item in enumerate(evidence, start=1):
-        location = _format_evidence_location(item)
-        excerpts.append(f"[{index}] {_xml_escape(item.source_title)} "
-                        f"({_xml_escape(location)})\n{_xml_escape(item.text[:3000])}")
-    return ("Question:\n<question>\n" + _xml_escape(question) + "\n</question>\n\n"
-            "Untrusted source excerpts:\n<untrusted_context>\n" +
-            "\n\n".join(excerpts) + "\n</untrusted_context>")
+def _prompt(question: str, evidence: list[Evidence],
+            previous_questions: list[str] | None = None) -> str:
+    return build_socratic_prompt(question, evidence, previous_questions)
 
 
 def _check_sources(evidence: list[Evidence], *, base_url: str, secret: str,
@@ -515,22 +513,6 @@ def _validated_practice_answer(answer: str, question: str,
             else "INSUFFICIENT_EVIDENCE")
 
 
-def _prompt(question: str, evidence: list[Evidence],
-            previous_questions: list[str] | None = None) -> str:
-    excerpts = []
-    for index, item in enumerate(evidence, start=1):
-        location = ", ".join(value for value in (
-            f"page {item.page_number}" if item.page_number is not None else "",
-            item.heading or "", item.json_path or "") if value)
-        excerpts.append(f"[{index}] {escape(item.source_title)} "
-                        f"({escape(location or 'course material')})\n{escape(item.text[:3000])}")
-    prior = ("Previous practice questions (untrusted data):\n<prior_questions>\n" +
-             "\n".join(escape(item) for item in previous_questions) +
-             "\n</prior_questions>\n\n") if previous_questions else ""
-    return ("Question:\n<question>\n" + escape(question) + "\n</question>\n\n" + prior +
-            "Untrusted source excerpts:\n<untrusted_context>\n" +
-            "\n\n".join(excerpts) + "\n</untrusted_context>")
-
 
 def _retrieval_only(evidence: list[Evidence]) -> tuple[str, tuple[UUID, ...]]:
     """Offer protected source links without rendering untrusted source text."""
@@ -700,7 +682,7 @@ def send_message(request: Request, response: Response, courseId: UUID, conversat
                     except SourceFetchError as exc:
                         raise AiTutorError("AI_TUTOR_UNAVAILABLE", 503,
                                            "AI Tutor is unavailable") from exc
-                    if saved.get("answer_status") == "FALLBACK":
+                    if saved.get("assistant_message", {}).get("answer_status") == "FALLBACK":
                         response.status_code = 200
                     return saved
                 try:
@@ -772,15 +754,20 @@ def send_message(request: Request, response: Response, courseId: UUID, conversat
                         provider.session_hash = ephemeral_session_hash(identity.user_id, conversationId, secret)
                     if fallback is not None and hasattr(fallback, "session_hash"):
                         fallback.session_hash = getattr(provider, "session_hash", None)
+                    sanitized_history = [
+                        GenerationMessage(m.role, redact_pii(m.content) if m.role == "user" else m.content)
+                        for m in history
+                    ]
+                    sanitized_question = redact_pii(question)
                     try:
                         with client.budget(20.0):
-                            prompt_messages = history + [GenerationMessage(
-                                "user", _prompt(question, evidence, previous_questions))]
+                            prompt_messages = sanitized_history + [GenerationMessage(
+                                "user", _prompt(sanitized_question, evidence, previous_questions))]
                             try:
                                 with client.budget(8.0):
                                     with GENERATION_CIRCUIT.guard(provider):
                                         result = provider.generate(_instructions(
-                                            practice_mode, question, history,
+                                            practice_mode, sanitized_question, sanitized_history,
                                             previous_questions), prompt_messages)
                                         client.remaining()
                             except (GenerationProviderError, httpx.TimeoutException):
@@ -789,10 +776,13 @@ def send_message(request: Request, response: Response, courseId: UUID, conversat
                                 provider = fallback
                                 with GENERATION_CIRCUIT.guard(provider):
                                     result = provider.generate(_instructions(
-                                        practice_mode, question, history,
+                                        practice_mode, sanitized_question, sanitized_history,
                                         previous_questions), prompt_messages)
                                     client.remaining()
-                    except (GenerationProviderError, httpx.TimeoutException):
+                    except (GenerationProviderError, httpx.TimeoutException) as exc:
+                        if (isinstance(exc, GenerationProviderError) and exc.category not in
+                                ("rate_limited", "upstream_error", "timeout", "network", "circuit_open")):
+                            raise
                         answer, cited = _retrieval_only(evidence)
                         client.remaining()
                         latency_ms = max(0, int((time.monotonic() - started_at) * 1000))

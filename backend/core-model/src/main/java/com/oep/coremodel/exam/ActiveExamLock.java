@@ -18,7 +18,7 @@ public final class ActiveExamLock {
     }
 
     public static String value(UUID attemptId, QuizType type, Instant expiresAt) {
-        return "{\"attempt_id\":\"" + attemptId + "\",\"quiz_type\":\"" + type
-                + "\",\"device_id\":null,\"expires_at\":\"" + expiresAt + "\"}";
+        return "{\"attemptId\":\"" + attemptId + "\",\"quizType\":\"" + type
+                + "\",\"deviceId\":null,\"expiresAt\":\"" + expiresAt + "\"}";
     }
 }

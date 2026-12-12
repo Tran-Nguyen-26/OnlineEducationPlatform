@@ -24,9 +24,13 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [handoverOpen, setHandoverOpen] = useState(false)
 
+  const fromLoc = (location.state as { from?: { pathname: string; search?: string; hash?: string } } | null)?.from
+  const fromPath = fromLoc && fromLoc.pathname && fromLoc.pathname !== '/login'
+    ? `${fromLoc.pathname}${fromLoc.search ?? ''}${fromLoc.hash ?? ''}`
+    : null
+
   if (user) {
-    const redirectTo = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? homeFor(user.role)
-    return <Navigate to={redirectTo} replace />
+    return <Navigate to={fromPath ?? homeFor(user.role)} replace />
   }
 
   async function doLogin(confirmHandover: boolean) {
@@ -36,7 +40,7 @@ export function LoginPage() {
     try {
       const me = await login(email, password, confirmHandover)
       setHandoverOpen(false)
-      navigate(me.mustChangePassword ? '/change-password' : homeFor(me.role), { replace: true })
+      navigate(me.mustChangePassword ? '/change-password' : (fromPath ?? homeFor(me.role)), { replace: true })
     } catch (err) {
       const code = getApiErrorCode(err)
       setErrorCode(code)
@@ -61,17 +65,20 @@ export function LoginPage() {
         <h1 className="mb-1 text-xl font-bold text-slate-900">OEP</h1>
         <p className="mb-6 text-sm text-slate-500">Đăng nhập để tiếp tục</p>
 
-        <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
-        <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mb-4" />
+        <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-slate-700">Email</label>
+        <Input id="login-email" name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mb-4" />
 
         <div className="mb-1 flex items-center justify-between">
-          <label className="block text-sm font-medium text-slate-700">Mật khẩu</label>
+          <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">Mật khẩu</label>
           <Link to="/forgot-password" className="text-xs text-slate-500 hover:underline">
             Quên mật khẩu?
           </Link>
         </div>
         <Input
+          id="login-password"
+          name="password"
           type="password"
+          autoComplete="current-password"
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}

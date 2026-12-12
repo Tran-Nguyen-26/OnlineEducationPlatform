@@ -22,7 +22,8 @@ from oep_ai_tutor.generation.provider import (
 from oep_ai_tutor.resilience import default_circuit_breaker, llm_timeout_seconds
 from oep_ai_tutor.search.retrieval import Evidence, has_ready_source, retrieve
 from oep_ai_tutor.security import (
-    StudentAssertion, require_index_assertion, require_student_or_index_assertion,
+    StudentAssertion, redact_pii, require_index_assertion,
+    require_signed_lesson_scope, require_student_or_index_assertion,
 )
 from oep_ai_tutor.search.vector_store import vector_store_from_env
 
@@ -50,6 +51,7 @@ class MistakeExplainRequest(BaseModel):
     selected_option_text: str = Field(min_length=1, max_length=1000)
     correct_option_text: str | None = Field(default=None, max_length=1000)
     lesson_id: UUID | None = None
+    readable_lesson_ids: list[str] | None = Field(default=None, max_length=20000)
     prompt_version: str = Field(default="v1", min_length=1, max_length=32)
 
     @field_validator("question_text", "selected_option_text", "prompt_version")
@@ -74,11 +76,11 @@ def build_mistake_explain_prompt(body: MistakeExplainRequest,
             for idx, item in enumerate(evidence[:3], start=1)
         ]
         parts.append("<context>\n" + "\n".join(nodes) + "\n</context>")
-    parts.append(f"<question>{_xml_escape(body.question_text)}</question>")
-    parts.append(f"<selected_answer>{_xml_escape(body.selected_option_text)}</selected_answer>")
+    parts.append(f"<question>{_xml_escape(redact_pii(body.question_text))}</question>")
+    parts.append(f"<selected_answer>{_xml_escape(redact_pii(body.selected_option_text))}</selected_answer>")
     if body.correct_option_text and body.correct_option_text.strip():
         parts.append(
-            f"<correct_answer>{_xml_escape(body.correct_option_text.strip())}</correct_answer>"
+            f"<correct_answer>{_xml_escape(redact_pii(body.correct_option_text.strip()))}</correct_answer>"
         )
     return "\n".join(parts)
 
@@ -153,6 +155,12 @@ def explain_mistake(
                 detail="Invalid internal service assertion",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        if body.lesson_id is not None:
+            if identity.lesson_scope_sha256 is None or body.readable_lesson_ids is None:
+                raise AiTutorError("AI_LESSON_ACCESS_DENIED", 403, "Lesson is outside authorized scope")
+            authorized_lessons = require_signed_lesson_scope(identity, body.readable_lesson_ids)
+            if body.lesson_id not in authorized_lessons:
+                raise AiTutorError("AI_LESSON_ACCESS_DENIED", 403, "Lesson is outside authorized scope")
         dsn = request.app.state.database_url
         if dsn:
             try:

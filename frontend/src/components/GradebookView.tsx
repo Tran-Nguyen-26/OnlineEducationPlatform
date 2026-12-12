@@ -8,6 +8,7 @@ import { QuizAnalyticsModal } from './QuizAnalyticsModal'
 
 function cellText(cell: GradebookCell | undefined): string {
   if (!cell || cell.status === 'NONE') return '—'
+  if (cell.status === 'IN_PROGRESS') return 'Đang làm'
   if (cell.status === 'SUBMITTED') return cell.score != null ? `${cell.score} (chờ chấm)` : 'Chờ chấm'
   return `${cell.score}${cell.attempts > 1 ? ` (${cell.attempts} lần)` : ''}`
 }
@@ -31,7 +32,13 @@ export function GradebookView({ courseId }: { courseId: string }) {
         r.enrollmentStatus,
         ...data.columns.map((c) => {
           const cell = r.cells[c.id]
-          return cell?.status === 'GRADED' ? cell.score : cell?.status === 'SUBMITTED' ? 'Chờ chấm' : ''
+          return cell?.status === 'GRADED'
+            ? cell.score
+            : cell?.status === 'IN_PROGRESS'
+              ? 'Đang làm'
+              : cell?.status === 'SUBMITTED'
+                ? 'Chờ chấm'
+                : ''
         }),
         r.quizPercent, r.assignmentPercent, r.finalPercent,
         r.passed === null ? '' : r.pending ? 'Chờ chấm' : r.passed ? 'Đạt' : 'Chưa đạt',

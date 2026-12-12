@@ -26,7 +26,7 @@ export function DashboardPage() {
   const avg = active.length ? Math.round((active.reduce((s, p) => s + p.percent, 0) / active.length) * 10) / 10 : 0
   const todo = tasks.filter((t) => t.status === 'TODO').sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'))
   const unpaid = progress.filter((p) => p.paymentStatus === 'UNPAID' || p.paymentStatus === 'PARTIAL')
-  const next = [...active].sort((a, b) => a.percent - b.percent).find((p) => p.percent < 100) ?? active[0]
+  const next = [...active].filter((p) => p.percent < 100).sort((a, b) => b.percent - a.percent)[0] ?? active[0]
   const unread = (notifications.data ?? []).filter((n) => !n.read)
   const courses = [...active, ...completed].slice(0, 3)
   const tuitionCourses = progress.filter((p) => p.feeAmount != null && p.paymentStatus !== 'NOT_APPLICABLE')
@@ -97,7 +97,7 @@ export function DashboardPage() {
             <span className="rounded-full bg-orange-100 px-2.5 py-1 text-xs font-bold text-orange-900">{todo.length} mục</span>
           </div>
           <div className="space-y-2.5">
-            {todo.slice(0, 4).map((task) => <Link key={task.key} to={`/student/courses/${task.courseId}`} className="group block rounded-2xl border border-indigo-50 bg-[#f4f3ff] p-3.5 transition hover:border-indigo-200 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-700">
+            {todo.slice(0, 4).map((task) => <Link key={task.key} to={`/student/courses/${task.courseId}?view=${task.kind === 'QUIZ' ? 'quizzes' : 'assignments'}`} className="group block rounded-2xl border border-indigo-50 bg-[#f4f3ff] p-3.5 transition hover:border-indigo-200 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-700">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <span className="rounded-md bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-900">{task.kind === 'QUIZ' ? 'Quiz' : 'Bài tập'}</span>
                 <span className="text-xs font-semibold text-slate-600">{formatDate(task.deadline)}</span>

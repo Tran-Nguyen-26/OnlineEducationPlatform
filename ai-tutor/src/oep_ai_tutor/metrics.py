@@ -17,6 +17,16 @@ def _label(value: str) -> str:
     return value if _SAFE_LABEL.fullmatch(value) else "OTHER"
 
 
+def _env_float(name: str) -> float | None:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
 def render(database_url: str, rabbit_url: str) -> str:
     snapshot = collect(database_url, rabbit_url)
     lines = [
@@ -46,13 +56,18 @@ def render(database_url: str, rabbit_url: str) -> str:
         f'oep_ai_rabbit_dead_letter {snapshot["rabbit_dead_letter"]}',
     ])
     model = os.environ.get("AI_TUTOR_SPEND_MODEL")
-    if model:
+    in_rate = _env_float("AI_TUTOR_SPEND_INPUT_USD_PER_MILLION")
+    out_rate = _env_float("AI_TUTOR_SPEND_OUTPUT_USD_PER_MILLION")
+    daily_budget = _env_float("AI_TUTOR_SPEND_DAILY_BUDGET_USD")
+    if daily_budget is None:
+        daily_budget = _env_float("AI_TUTOR_DAILY_BUDGET_USD")
+    if model and in_rate is not None and out_rate is not None and daily_budget is not None:
         report = collect_usage(
             database_url, days=1, model=model,
-            input_usd_per_million=float(os.environ.get("AI_TUTOR_SPEND_INPUT_USD_PER_MILLION", "")),
-            output_usd_per_million=float(os.environ.get("AI_TUTOR_SPEND_OUTPUT_USD_PER_MILLION", "")),
+            input_usd_per_million=in_rate,
+            output_usd_per_million=out_rate,
         )
-        spend = check_spend(report, budget_usd=float(os.environ.get("AI_TUTOR_SPEND_DAILY_BUDGET_USD", "")))
+        spend = check_spend(report, budget_usd=daily_budget)
         lines.extend([
             "# HELP oep_ai_generation_spend_usd Sampled generation spend in the last day.",
             "# TYPE oep_ai_generation_spend_usd gauge",

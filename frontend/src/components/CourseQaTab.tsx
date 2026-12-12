@@ -164,18 +164,21 @@ export function CourseQaTab({
           )}
           <div className="flex items-center gap-2">
             <Tooltip content="Đính kèm file (tối đa 3 file, 10MB mỗi file)">
-              <label className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100">
+              <label aria-label="Đính kèm ảnh hoặc tài liệu" className="cursor-pointer rounded-md p-2 text-slate-500 hover:bg-slate-100">
                 <Paperclip size={16} />
                 <input type="file" multiple className="hidden" onChange={(e) => { const picked = Array.from(e.target.files ?? []); setFiles((fs) => [...fs, ...picked].slice(0, 3)); e.target.value = '' }} />
               </label>
             </Tooltip>
             <input
+              id={`qa-message-${courseId}-${lessonId ?? 'general'}`}
+              name="message"
+              aria-label="Nội dung hỏi đáp"
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Nhập câu hỏi hoặc câu trả lời..."
               className="h-10 flex-1 rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-slate-500"
             />
-            <Button type="submit" size="sm" disabled={sendMutation.isPending || !content.trim()}>
+            <Button type="submit" size="sm" aria-label="Đăng hỏi đáp" disabled={sendMutation.isPending || !content.trim()}>
               <Send size={14} />
             </Button>
           </div>

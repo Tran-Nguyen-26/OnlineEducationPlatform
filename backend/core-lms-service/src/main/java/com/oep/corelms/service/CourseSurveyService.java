@@ -89,6 +89,7 @@ public class CourseSurveyService {
 
     @Transactional
     public CourseSurvey saveSurveyRecord(UUID courseId, UUID studentId, CourseSurveyRequest request) {
+        validateRequest(request);
         Enrollment enrollment = enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_ENROLLED, "Not enrolled in this course"));
         return upsertSurvey(enrollment, studentId, request);
