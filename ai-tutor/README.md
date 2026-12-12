@@ -1,6 +1,6 @@
 # AI Tutor
 
-AI Tutor is a private FastAPI service for course-grounded Student chat. React calls the public Spring API through Gateway; Spring checks course, enrollment, lesson and exam access before calling M7 with a short-lived signed assertion. M7 indexes current course documents, retrieves authorized passages and returns cited JSON or SSE answers. [Architecture](docs/architecture.md) · [OpenAPI](openapi/m7-ai-tutor.yaml) · [Java–Python contract](docs/java-python-api.md).
+AI Tutor is a private FastAPI service for course-grounded Student chat. React calls the public Spring API through Gateway; Spring checks course, enrollment, lesson and exam access before calling M7 with a short-lived signed assertion. M7 indexes current course documents, retrieves authorized passages and returns cited JSON or SSE answers. [Architecture](docs/architecture.md) · [OpenAPI](openapi/m7-ai-tutor.yaml) · [Java–Python contract](docs/java-python-api.md) · [Lecturer FAQ (Vietnamese)](docs/lecturer-faq.md).
 
 ## Current scope
 
