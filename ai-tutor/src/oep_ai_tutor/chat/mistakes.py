@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from oep_ai_tutor.chat.db import connect_chat
 from oep_ai_tutor.chat.routes import (
-    _check_saved_citations, _check_sources, _cited_chunks, _looks_like_refusal,
+    _check_sources, _cited_chunks, _looks_like_refusal,
     _normalize_citation_markers, _prompt, MIN_COSINE_SIMILARITY,
 )
 from oep_ai_tutor.errors import AiTutorError
@@ -90,6 +90,36 @@ def _unavailable() -> dict:
             "citations": [], "cache_hit": False, "input_tokens": 0, "output_tokens": 0}
 
 
+def _space_dimension(space_key: str) -> int:
+    tail = space_key.rsplit(":", 1)[-1]
+    if tail.isdigit() and int(tail) > 0:
+        return int(tail)
+    raw = os.environ.get("AI_TUTOR_EMBEDDING_DIMENSION", "1024")
+    return int(raw) if raw.isdigit() and int(raw) > 0 else 1024
+
+
+def _try_cached_review(connection: psycopg.Connection, *, cache_key: str, course_id: UUID,
+                       lesson_ids: tuple[UUID, ...], space_key: str, dimension: int,
+                       allow_inactive_course: bool) -> dict | None:
+    row = connection.execute(
+        "SELECT explanation, open_question, cited_chunk_ids "
+        "FROM ai_tutor.ai_mistake_explanations WHERE cache_key = %s "
+        "AND course_id = %s AND embedding_space_key = %s",
+        (cache_key, course_id, space_key)).fetchone()
+    if not row:
+        return None
+    citations = _citations(
+        connection, list(row["cited_chunk_ids"]),
+        course_id=course_id, lesson_ids=lesson_ids,
+        space_key=space_key, dimension=dimension,
+        allow_inactive_course=allow_inactive_course)
+    if not citations:
+        return None
+    return {"available": True, "explanation": row["explanation"],
+            "open_question": row["open_question"], "citations": citations,
+            "cache_hit": True, "input_tokens": 0, "output_tokens": 0}
+
+
 @router.post("/mistake-review")
 def review_mistake(request: Request, courseId: UUID, body: MistakeRequest,
                    identity: StudentAssertion = Depends(require_mistake_assertion)) -> dict:
@@ -103,7 +133,24 @@ def review_mistake(request: Request, courseId: UUID, body: MistakeRequest,
                               "space": space_key, "question": question_snapshot},
                              sort_keys=True, ensure_ascii=False)
     cache_key = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
+    space_dimension = _space_dimension(space_key)
     try:
+        # Fast lock-free read path for cache hits (<50ms target): validates DB revision/scope without HTTP round-trips.
+        with connect_chat(dsn, deadline=time.monotonic() + 5.0) as read_conn:
+            cached = _try_cached_review(
+                read_conn,
+                cache_key=cache_key,
+                course_id=identity.course_id,
+                lesson_ids=lesson_ids,
+                space_key=space_key,
+                dimension=space_dimension,
+                allow_inactive_course=identity.cache_only,
+            )
+            if cached is not None:
+                return cached
+        if identity.cache_only:
+            return _unavailable()
+
         with DeadlineClient(deadline=time.monotonic() + 75.0, timeout=30.0) as client:
             embedding = embedding_provider_from_env(client)
             store = vector_store_from_env(
@@ -115,29 +162,20 @@ def review_mistake(request: Request, courseId: UUID, body: MistakeRequest,
                     # Serialize the first generation of an identical mistake across students.
                     connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
                                        (cache_key,))
-                    row = connection.execute(
-                        "SELECT explanation, open_question, cited_chunk_ids "
-                        "FROM ai_tutor.ai_mistake_explanations WHERE cache_key = %s "
-                        "AND course_id = %s AND embedding_space_key = %s",
-                        (cache_key, identity.course_id, space_key)).fetchone()
-                    if row:
-                        citations = _citations(
-                            connection, list(row["cited_chunk_ids"]),
-                            course_id=identity.course_id, lesson_ids=lesson_ids,
-                            space_key=space_key, dimension=embedding.dimension,
-                            allow_inactive_course=identity.cache_only)
-                        if citations:
-                            if not identity.cache_only:
-                                _check_saved_citations(citations, course_id=identity.course_id,
-                                                       base_url=base_url, secret=secret, client=client)
-                            return {"available": True, "explanation": row["explanation"],
-                                    "open_question": row["open_question"], "citations": citations,
-                                    "cache_hit": True, "input_tokens": 0, "output_tokens": 0}
-                        connection.execute(
-                            "DELETE FROM ai_tutor.ai_mistake_explanations WHERE cache_key = %s",
-                            (cache_key,))
-                    if identity.cache_only:
-                        return _unavailable()
+                    cached = _try_cached_review(
+                        connection,
+                        cache_key=cache_key,
+                        course_id=identity.course_id,
+                        lesson_ids=lesson_ids,
+                        space_key=space_key,
+                        dimension=embedding.dimension,
+                        allow_inactive_course=False,
+                    )
+                    if cached is not None:
+                        return cached
+                    connection.execute(
+                        "DELETE FROM ai_tutor.ai_mistake_explanations WHERE cache_key = %s",
+                        (cache_key,))
                     q = body.question
                     query = q.question + "\n" + " ".join(q.selected + q.correct)
                     evidence = retrieve(connection, store=store, embedding=embedding,

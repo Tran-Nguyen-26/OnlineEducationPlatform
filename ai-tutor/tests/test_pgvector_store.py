@@ -89,7 +89,7 @@ def vector_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         isolated_dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(isolated_dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        assert migrate(isolated_dsn) == list(range(1, 13))
         yield isolated_dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:
@@ -179,6 +179,37 @@ def test_pgvector_search_mode_is_explicit() -> None:
     assert isinstance(hnsw, PgvectorStore) and hnsw.search_mode == "hnsw"
     with pytest.raises(ValueError, match="search mode"):
         PgvectorStore("test", search_mode="unrecognized")
+
+
+def test_hnsw_supports_both_768_and_1024_dimensions(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = PgvectorStore("postgresql://mock/db", search_mode="hnsw")
+    calls: list[tuple[str, int]] = []
+
+    class DummyConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(store, "_connect", lambda: DummyConn())
+    monkeypatch.setattr(
+        store,
+        "_query_hnsw",
+        lambda conn, cid, lids, sk, emb, dim, lim: calls.append(("hnsw", dim)) or [],
+    )
+    monkeypatch.setattr(
+        store,
+        "_query_exact",
+        lambda conn, cid, lids, sk, emb, dim, lim: calls.append(("exact", dim)) or [],
+    )
+
+    c_id, l_id = uuid4(), uuid4()
+    store.query(course_id=c_id, lesson_ids=(l_id,), space_key="gemini:768", vector=[1.0] + [0.0] * 767, limit=5)
+    store.query(course_id=c_id, lesson_ids=(l_id,), space_key="jina:1024", vector=[1.0] + [0.0] * 1023, limit=5)
+    store.query(course_id=c_id, lesson_ids=(l_id,), space_key="tiny:3", vector=[1.0, 0.0, 0.0], limit=5)
+
+    assert calls == [("hnsw", 768), ("hnsw", 1024), ("exact", 3)]
 
 
 @pytest.mark.integration

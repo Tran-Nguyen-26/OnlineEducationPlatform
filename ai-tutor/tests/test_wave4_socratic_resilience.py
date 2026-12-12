@@ -228,7 +228,7 @@ def test_timestamp_window_prioritization_and_send_turn_validation() -> None:
         SendTurn(message="Hi", readable_lesson_ids=[], video_timestamp_seconds=-1)
 
 
-def test_download_source_enforces_20mb_for_docx_and_5mb_for_vtt() -> None:
+def test_download_source_enforces_20mb_for_docx_and_5mb_for_text_files() -> None:
     def _snap(kind: str, fname: str, mime: str, size: int) -> SourceSnapshot:
         return SourceSnapshot(
             uuid4(), uuid4(), uuid4(), 1, kind, "Title",
@@ -239,7 +239,7 @@ def test_download_source_enforces_20mb_for_docx_and_5mb_for_vtt() -> None:
     with client:
         with pytest.raises(SourceFetchError, match="format limit"):
             download_source(
-                _snap("VIDEO", "cap.vtt", "text/vtt", 5 * 1024 * 1024 + 1),
+                _snap("FILE", "notes.md", "text/markdown", 5 * 1024 * 1024 + 1),
                 client=client, storage_origin="https://storage.test",
             )
         with pytest.raises(SourceFetchError, match="format limit"):

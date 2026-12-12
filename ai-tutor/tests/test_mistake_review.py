@@ -71,7 +71,7 @@ def isolated_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         dsn = make_conninfo(base, dbname=name)
-        assert migrate(dsn) == list(range(1, 11))
+        assert migrate(dsn) == list(range(1, 13))
         yield dsn
     finally:
         with psycopg.connect(base, autocommit=True) as admin:
@@ -150,3 +150,73 @@ def test_mistake_review_cache_and_source_revocation(isolated_dsn, monkeypatch):
         assert revoked.status_code == 200 and not revoked.json()["available"]
         assert revoked.json()["citations"] == []
         assert provider.calls == 1
+
+
+def test_mistake_cache_hit_skips_advisory_lock_and_m2_http_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_TUTOR_DATABASE_URL", "postgresql://mock/db")
+    monkeypatch.setenv("AI_TUTOR_SERVICE_JWT_SECRET", SECRET)
+    monkeypatch.setenv("AI_TUTOR_EMBEDDING_SPACE_KEY", SPACE)
+
+    user, course, lesson, chunk, question = (uuid4() for _ in range(5))
+    executed_sql: list[str] = []
+
+    class FastConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql_text: str, params=()):
+            executed_sql.append(sql_text)
+            raise AssertionError("Not reached directly")
+
+    monkeypatch.setattr(mistakes, "connect_chat", lambda *a, **kw: FastConn())
+    monkeypatch.setattr(routes, "fetch_source", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("M2 HTTP roundtrip should be skipped on cache hit")))
+
+    class _CourseOkConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, q, p=()):
+            class _R:
+                def fetchone(self_inner):
+                    return (True,)
+            return _R()
+
+    monkeypatch.setattr("oep_ai_tutor.security.psycopg.connect", lambda *a, **kw: _CourseOkConn())
+    monkeypatch.setattr(
+        mistakes,
+        "_try_cached_review",
+        lambda *a, **kw: {
+            "available": True,
+            "explanation": "Giải thích từ cache [1].",
+            "open_question": "Gợi ý?",
+            "citations": [{"chunk_id": str(chunk)}],
+            "cache_hit": True,
+            "input_tokens": 0,
+            "output_tokens": 0,
+        },
+    )
+
+    body = {
+        "question": {
+            "attempt_id": str(uuid4()),
+            "question_id": str(question),
+            "question": "Q?",
+            "selected": ["A"],
+            "correct": ["B"],
+            "question_version": "v1",
+            "quiz_version": "1",
+        },
+        "readable_lesson_ids": [str(lesson)],
+    }
+    with TestClient(create_app()) as client:
+        resp = client.post(f"/internal/v1/ai/courses/{course}/mistake-review", headers=_headers(user, course, lesson), json=body)
+    assert resp.status_code == 200
+    assert resp.json()["cache_hit"] is True
+    assert resp.json()["input_tokens"] == 0
+    assert not any("pg_advisory_xact_lock" in q for q in executed_sql)

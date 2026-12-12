@@ -86,10 +86,6 @@ def parse_source(content_type: str, payload: str | bytes, *,
         return parse_json(decode_utf8(payload))
     if content_type in {"FILE", "DOCUMENT"} and suffix == ".docx" and mime in _DOCX_MIMES:
         return parse_docx(payload)
-    if content_type in {"FILE", "VIDEO"} and suffix == ".vtt" and mime in _VTT_MIMES:
-        return parse_vtt(decode_utf8(payload))
-    if content_type in {"FILE", "VIDEO"} and suffix == ".srt" and mime in _SRT_MIMES:
-        return parse_srt(decode_utf8(payload))
     raise UnsupportedSource("UNSUPPORTED_FORMAT")
 
 

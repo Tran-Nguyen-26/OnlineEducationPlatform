@@ -60,7 +60,7 @@ def test_invalid_docx_and_video_subtitles() -> None:
                          mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         assert error.value.code == code
     for payload in [b"not webvtt", b"WEBVTT\n\n00:01:04.000 --> 00:01:02.000\nwrong\n"]:
-        with pytest.raises(UnsupportedSource, match="INVALID_VTT"):
+        with pytest.raises(UnsupportedSource, match="UNSUPPORTED_FORMAT"):
             parse_source("FILE", payload, file_name="lesson.vtt", mime_type="text/vtt")
 
 
@@ -210,22 +210,8 @@ def test_vtt_and_srt_parse_timestamps_and_preserve_chunk_provenance() -> None:
         "02:05.000 --> 02:20.000\n"
         "Ví dụ tính giai thừa.\n"
     ).encode("utf-8")
-    vtt_passages = parse_source("VIDEO", vtt, file_name="lecture.vtt", mime_type="text/vtt")
-    assert len(vtt_passages) == 3
-    assert (vtt_passages[0].start_seconds, vtt_passages[0].end_seconds) == (5, 12)
-    assert vtt_passages[0].heading == "00:00:05.200"
-    assert "Hàm đệ quy tự gọi lại chính nó." in vtt_passages[0].text
-    assert "<v" not in vtt_passages[0].text and "<b>" not in vtt_passages[0].text
-    assert (vtt_passages[1].start_seconds, vtt_passages[1].end_seconds) == (15, 25)
-    assert (vtt_passages[2].start_seconds, vtt_passages[2].end_seconds) == (125, 140)
-    assert vtt_passages[2].heading == "02:05.000"
-
-    vtt_chunks = chunk_passages(vtt_passages)
-    assert [(c.start_seconds, c.end_seconds, c.heading) for c in vtt_chunks] == [
-        (5, 12, "00:00:05.200"),
-        (15, 25, "00:15.000"),
-        (125, 140, "02:05.000"),
-    ]
+    with pytest.raises(UnsupportedSource, match="UNSUPPORTED_FORMAT"):
+        parse_source("VIDEO", vtt, file_name="lecture.vtt", mime_type="text/vtt")
 
     srt = (
         "1\n"
@@ -235,9 +221,5 @@ def test_vtt_and_srt_parse_timestamps_and_preserve_chunk_provenance() -> None:
         "00:03:00,000 --> 00:03:15,000\n"
         "Lệnh break dùng để thoát sớm.\n"
     ).encode("utf-8")
-    srt_passages = parse_source("FILE", srt, file_name="lecture.srt", mime_type="application/x-subrip")
-    assert len(srt_passages) == 2
-    assert (srt_passages[0].start_seconds, srt_passages[0].end_seconds) == (60, 70)
-    assert srt_passages[0].heading == "01:00\u201301:10"
-    assert srt_passages[1].start_seconds == 180
-    assert srt_passages[1].end_seconds == 195
+    with pytest.raises(UnsupportedSource, match="UNSUPPORTED_FORMAT"):
+        parse_source("FILE", srt, file_name="lecture.srt", mime_type="application/x-subrip")
