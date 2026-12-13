@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Award, Bell, BookOpen, CalendarClock, CheckCircle2, CircleDollarSign, ClipboardList, Clock3, Play, Sparkles } from 'lucide-react'
+import { ArrowRight, Award, Bell, BookOpen, CalendarClock, CheckCircle2, ClipboardList, Clock3, Play, Sparkles } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
 import { useAuth } from '../../auth/AuthContext'
 import type { NotificationResponse } from '../../types/api'
 import { useCourseTasks } from './useCourseTasks'
-import { ProgressRing } from '../../components/ui/ProgressRing'
 import { coverFor } from '../../lib/cover'
 
 const formatDate = (date: string | null) => date
@@ -25,13 +24,9 @@ export function DashboardPage() {
   const completed = progress.filter((p) => p.status === 'COMPLETED')
   const avg = active.length ? Math.round((active.reduce((s, p) => s + p.percent, 0) / active.length) * 10) / 10 : 0
   const todo = tasks.filter((t) => t.status === 'TODO').sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'))
-  const unpaid = progress.filter((p) => p.paymentStatus === 'UNPAID' || p.paymentStatus === 'PARTIAL')
   const next = [...active].filter((p) => p.percent < 100).sort((a, b) => b.percent - a.percent)[0] ?? active[0]
   const unread = (notifications.data ?? []).filter((n) => !n.read)
   const courses = [...active, ...completed].slice(0, 3)
-  const tuitionCourses = progress.filter((p) => p.feeAmount != null && p.paymentStatus !== 'NOT_APPLICABLE')
-  const tuitionTotal = tuitionCourses.reduce((sum, item) => sum + (item.feeAmount ?? 0), 0)
-  const paidTotal = tuitionCourses.reduce((sum, item) => sum + (item.totalPaid ?? 0), 0)
 
   return (
     <div className="mx-auto max-w-[1320px]">
@@ -113,7 +108,6 @@ export function DashboardPage() {
       </section>
 
       {waitlisted.length > 0 && <p className="mt-5 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">Bạn đang trong danh sách chờ: <strong>{waitlisted.map((w) => w.courseTitle).join(', ')}</strong>. Trạng thái sẽ tự cập nhật khi có chỗ trống.</p>}
-      {unpaid.length > 0 && <p className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">Học phí cần được đối soát cho: <strong>{unpaid.map((u) => u.courseTitle).join(', ')}</strong>. <Link to="/student/tuition" className="font-bold text-amber-900 underline underline-offset-2">Xem học phí</Link></p>}
 
       <section className="mt-8" aria-labelledby="courses-title">
         <div className="mb-4 flex items-end justify-between gap-3">
@@ -137,12 +131,7 @@ export function DashboardPage() {
         <Link to="/student/my-courses" className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-indigo-700 sm:hidden">Tất cả khóa học <ArrowRight size={15} /></Link>
       </section>
 
-      <section className="mt-8 grid gap-5 lg:grid-cols-[.9fr_1.5fr]">
-        {tuitionCourses.length > 0 && <div className="rounded-[24px] border border-indigo-100 bg-white p-5 shadow-[0_4px_18px_rgb(73_56_161/0.05)] sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-lg font-bold text-slate-950"><CircleDollarSign size={19} className="text-emerald-800" /> Học phí</h2><span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${unpaid.length ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>{unpaid.length ? 'Chờ đối soát' : 'Đã ghi nhận'}</span></div>
-          <div className="rounded-2xl bg-[#f3f3ff] p-4"><div className="flex items-center gap-4"><ProgressRing value={tuitionTotal ? Math.min(100, Math.round(paidTotal / tuitionTotal * 100)) : 0} size={68} stroke={7} /><div><div className="text-xs text-slate-600">Đã đóng / tổng học phí</div><div className="mt-1 font-bold text-slate-950">{paidTotal.toLocaleString('vi-VN')} / {tuitionTotal.toLocaleString('vi-VN')} đ</div><div className="mt-1 text-xs text-emerald-800">Theo dữ liệu trung tâm ghi nhận</div></div></div></div>
-          <Link to="/student/tuition" className="mt-4 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-indigo-700 hover:underline">Xem chi tiết học phí <ArrowRight size={15} /></Link>
-        </div>}
+      <section className="mt-8">
         <div className="rounded-[24px] border border-indigo-100 bg-white p-5 shadow-[0_4px_18px_rgb(73_56_161/0.05)] sm:p-6">
           <div className="mb-3 flex items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-lg font-bold text-slate-950"><Bell size={19} className="text-indigo-700" /> Thông báo mới</h2><Link to="/student/notifications" className="min-h-10 inline-flex items-center gap-1 text-sm font-semibold text-indigo-700 hover:underline">Xem tất cả <ArrowRight size={14} /></Link></div>
           {notifications.isLoading && <div className="h-20 animate-pulse rounded-xl bg-indigo-50" />}

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Award, BarChart3, BookOpenCheck, CalendarCheck, CheckCircle2, ChevronDown, ClipboardCheck, Flame, GraduationCap, KeyRound, Layers,
-  Menu, MessageCircle, PlayCircle, Receipt, Search, ShieldCheck, Sparkles, Users, X,
+  Menu, MessageCircle, PlayCircle, Search, ShieldCheck, Sparkles, Users, X,
 } from 'lucide-react'
 import { apiClient } from '../../lib/apiClient'
 import { cn } from '../../lib/cn'
@@ -32,20 +32,18 @@ const STEPS = [
 ]
 
 const ROLES = [
-  { icon: GraduationCap, name: 'Học sinh', tone: 'from-indigo-500 to-violet-500', points: ['Trang học liền mạch, nhớ bài đang học dở', 'Quiz, bài tập, điểm số và tiến độ ở một nơi', 'Lịch học, thông báo, hỏi đáp với giáo viên', 'Chứng chỉ và lịch sử học phí của riêng mình'] },
+  { icon: GraduationCap, name: 'Học sinh', tone: 'from-indigo-500 to-violet-500', points: ['Trang học liền mạch, nhớ bài đang học dở', 'Quiz, bài tập, điểm số và tiến độ ở một nơi', 'Lịch học, thông báo, hỏi đáp với giáo viên', 'Chứng chỉ hoàn thành khóa học của riêng mình'] },
   { icon: Users, name: 'Giáo viên', tone: 'from-sky-500 to-indigo-500', points: ['Tổng quan các khóa đang phụ trách', 'Hàng đợi bài cần chấm gom từ mọi khóa', 'Bảng điểm theo khóa, phân tích từng câu quiz', 'Đăng thông báo, lên lịch, điểm danh'] },
-  { icon: ShieldCheck, name: 'Quản trị', tone: 'from-teal-500 to-emerald-500', points: ['Lĩnh vực, khóa học, mã mời, ghi danh hàng loạt', 'Học phí, công nợ, hoàn tiền, biên lai', 'Báo cáo hoàn thành / bỏ học theo khóa', 'Thông báo toàn hệ thống, nhật ký thao tác'] },
+  { icon: ShieldCheck, name: 'Quản trị', tone: 'from-teal-500 to-emerald-500', points: ['Lĩnh vực, khóa học, mã mời, ghi danh hàng loạt', 'Theo dõi ghi danh, miễn trừ và chứng chỉ', 'Báo cáo hoàn thành / bỏ học theo khóa', 'Thông báo toàn hệ thống, nhật ký thao tác'] },
 ]
 
 const FAQ = [
-  { q: 'Làm sao để đăng ký học một khóa?', a: 'Tạo tài khoản học sinh miễn phí, sau đó vào mục Khóa học và nhập mã mời mà trung tâm cung cấp. Khóa học đầy chỗ sẽ đưa bạn vào danh sách chờ và tự động xếp chỗ khi có người rút.' },
+  { q: 'Làm sao để đăng ký học một khóa?', a: 'Tạo tài khoản học sinh, sau đó vào mục Khóa học và nhập mã mời mà trung tâm cung cấp. Khóa học đầy chỗ sẽ đưa bạn vào danh sách chờ và tự động xếp chỗ khi có người rút.' },
   { q: 'Tôi có cần hoàn thành tất cả bài mới nhận được chứng chỉ?', a: 'Bạn cần hoàn thành các bài học bắt buộc, làm mọi quiz, nộp mọi bài tập và đạt điểm tổng kết tối thiểu (nếu khóa có yêu cầu). Khi đủ điều kiện, nút "Hoàn thành khóa học" sẽ sáng lên và chứng chỉ được cấp ngay.' },
   { q: 'Làm sao kiểm tra một chứng chỉ có thật hay không?', a: 'Dùng ô tra cứu chứng chỉ ở cuối trang này (hoặc trang Xác thực chứng chỉ) và nhập mã số in trên chứng chỉ. Không cần đăng nhập.' },
   { q: 'Tôi quên mật khẩu thì sao?', a: 'Chọn "Quên mật khẩu" ở trang đăng nhập để nhận liên kết đặt lại, hoặc nhờ quản trị viên tạo liên kết đặt lại cho bạn.' },
   { q: 'Học xong khóa rồi còn xem lại bài được không?', a: 'Được. Sau khi hoàn thành, bạn vẫn xem lại toàn bộ nội dung khóa học ở chế độ chỉ đọc.' },
 ]
-
-const vnd = (n: number | null) => (n ? `${n.toLocaleString('vi-VN')} đ` : 'Miễn phí')
 
 function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -145,7 +143,6 @@ function CourseCard({ c }: { c: PublicCourse }) {
           <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
             <span className="rounded-full bg-slate-100 px-2.5 py-1">{c.lessonCount} bài học</span>
             <span className="rounded-full bg-slate-100 px-2.5 py-1">{c.learningMode === 'SEQUENTIAL' ? 'Học tuần tự' : 'Học tự do'}</span>
-            <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700">{vnd(c.feeAmount)}</span>
           </div>
           <Link to="/register" className="mt-5 inline-flex h-10 items-center justify-center rounded-lg bg-slate-900 text-sm font-semibold text-white transition hover:bg-indigo-600">Đăng ký để học</Link>
         </div>
@@ -190,7 +187,7 @@ export function LandingPage() {
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
             <Link to="/login" className="px-3 text-sm font-semibold text-slate-700 hover:text-indigo-600">Đăng nhập</Link>
-            <Link to="/register" className="inline-flex h-10 items-center rounded-lg bg-brand-gradient px-5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110">Đăng ký miễn phí</Link>
+            <Link to="/register" className="inline-flex h-10 items-center rounded-lg bg-brand-gradient px-5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110">Đăng ký</Link>
           </div>
           <button className="rounded-md p-2 text-slate-700 lg:hidden" onClick={() => setMenu((v) => !v)} aria-label="Menu">{menu ? <X size={22} /> : <Menu size={22} />}</button>
         </div>
@@ -217,7 +214,7 @@ export function LandingPage() {
               Học có lộ trình.<br /><span className="text-brand-gradient">Tiến bộ thấy được từng ngày.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-8 text-slate-600">
-              Bài giảng, quiz, bài tập, điểm danh, học phí và chứng chỉ — tất cả trong một nền tảng. Học sinh học tập trung, giáo viên chấm gọn, trung tâm quản lý minh bạch.
+              Bài giảng, quiz, bài tập, điểm danh và chứng chỉ — tất cả trong một nền tảng. Học sinh học tập trung, giáo viên chấm gọn, trung tâm quản lý minh bạch.
             </p>
 
             <form onSubmit={searchCourses} className="glass glow-border mt-8 flex max-w-xl items-center gap-2 rounded-2xl p-2 shadow-depth">
@@ -237,7 +234,7 @@ export function LandingPage() {
             )}
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link to="/register" className="inline-flex h-12 items-center rounded-xl bg-slate-900 px-6 text-base font-semibold text-white shadow-lg shadow-slate-900/20 transition hover:bg-indigo-600">Bắt đầu học miễn phí</Link>
+              <Link to="/register" className="inline-flex h-12 items-center rounded-xl bg-slate-900 px-6 text-base font-semibold text-white shadow-lg shadow-slate-900/20 transition hover:bg-indigo-600">Bắt đầu học ngay</Link>
               <Link to="/login" className="inline-flex h-12 items-center rounded-xl bg-white px-6 text-base font-semibold text-slate-800 ring-1 ring-slate-200 transition hover:ring-indigo-300">Đăng nhập</Link>
             </div>
             <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600">
@@ -301,10 +298,7 @@ export function LandingPage() {
             <AnimatedSection delay={140} className="md:col-span-2">
               <Tile><TileIcon icon={MessageCircle} tone="from-amber-400 to-orange-500" /><h3 className="font-bold text-slate-900">Hỏi đáp & thông báo</h3><p className="mt-2 text-sm text-slate-600">Hỏi đáp theo từng bài, đính kèm file, chọn loại thông báo muốn nhận.</p></Tile>
             </AnimatedSection>
-            <AnimatedSection className="md:col-span-3">
-              <Tile><div className="flex items-start gap-4"><TileIcon icon={Receipt} tone="from-rose-400 to-pink-500" /><div><h3 className="font-bold text-slate-900">Học phí & công nợ</h3><p className="mt-2 text-sm text-slate-600">Ghi nhận thu, miễn giảm, hoàn tiền, in biên lai; báo cáo công nợ toàn trung tâm.</p></div></div></Tile>
-            </AnimatedSection>
-            <AnimatedSection delay={80} className="md:col-span-3">
+            <AnimatedSection className="md:col-span-6">
               <Tile><div className="flex items-start gap-4"><TileIcon icon={ShieldCheck} tone="from-slate-700 to-slate-900" /><div><h3 className="font-bold text-slate-900">Phân quyền & nhật ký</h3><p className="mt-2 text-sm text-slate-600">Ba vai trò tách biệt; mọi thao tác quan trọng của quản trị đều được ghi nhật ký.</p></div></div></Tile>
             </AnimatedSection>
           </div>
@@ -414,7 +408,7 @@ export function LandingPage() {
           <h2 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">Sẵn sàng bắt đầu học?</h2>
           <p className="mx-auto mt-3 max-w-xl text-indigo-100/85">Tạo tài khoản trong chưa đầy một phút và nhập mã mời để vào khóa học của bạn.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/register" className="inline-flex h-12 items-center rounded-xl bg-white px-7 font-semibold text-indigo-700 shadow-lg transition hover:bg-indigo-50">Đăng ký miễn phí</Link>
+            <Link to="/register" className="inline-flex h-12 items-center rounded-xl bg-white px-7 font-semibold text-indigo-700 shadow-lg transition hover:bg-indigo-50">Đăng ký ngay</Link>
             <Link to="/login" className="inline-flex h-12 items-center rounded-xl border border-white/30 px-7 font-semibold text-white transition hover:bg-white/10">Tôi đã có tài khoản</Link>
           </div>
         </AnimatedSection>

@@ -14,8 +14,6 @@ export type CourseListItem = {
   course?: StudentCourseResponse
 }
 
-const currency = new Intl.NumberFormat('vi-VN')
-
 export function CourseProgress({ label, value }: { label: string; value: number }) {
   return (
     <div>
@@ -76,14 +74,6 @@ export function StudentCourseCard({ item, onEnroll, onWithdraw }: {
           <CourseProgress value={progress.percent} label={`${progress.completedLessons}/${progress.totalLessons} bài đã hoàn thành`} />
         </div>
       )}
-      {progress && progress.paymentStatus !== 'NOT_APPLICABLE' && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-          {progress.feeAmount != null && (
-            <span>Học phí {currency.format(progress.feeAmount)} đ · Đã đóng {currency.format(progress.totalPaid ?? 0)} đ</span>
-          )}
-          <Badge status={progress.paymentStatus} />
-        </div>
-      )}
       {isWaitlisted && (
         <p className="mb-3 text-sm leading-6 text-slate-600">Bạn sẽ được tự động vào học khi có chỗ trống.</p>
       )}
@@ -92,7 +82,6 @@ export function StudentCourseCard({ item, onEnroll, onWithdraw }: {
           {course.instructors.length > 0 && <p className="font-medium">{course.instructors.join(', ')}</p>}
           {course.description && <p className="line-clamp-2 leading-6">{course.description}</p>}
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-            <strong className="text-slate-800">{course.feeAmount ? `${currency.format(course.feeAmount)} đ` : 'Miễn phí'}</strong>
             {course.capacity != null && <span>Tối đa {course.capacity} học viên</span>}
             <span>{course.learningMode === 'SEQUENTIAL' ? 'Học theo thứ tự' : 'Tự chọn bài học'}</span>
           </div>
