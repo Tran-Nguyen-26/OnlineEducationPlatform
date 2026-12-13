@@ -18,4 +18,7 @@ public interface LessonContentRepository extends JpaRepository<LessonContent, UU
     java.util.Optional<LessonContent> findByIdAndLesson_Id(UUID id, UUID lessonId);
 
     List<LessonContent> findByLesson_Module_Course_Id(UUID courseId);
+
+    @org.springframework.data.jpa.repository.Query("select c from LessonContent c join fetch c.lesson where c.lesson.module.course.id = :courseId")
+    List<LessonContent> findWithLessonByCourseId(@org.springframework.data.repository.query.Param("courseId") UUID courseId);
 }

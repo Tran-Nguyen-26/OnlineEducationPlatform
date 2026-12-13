@@ -52,9 +52,9 @@ public class VideoTranscoder {
         }
         if (hasAudio) cmd.addAll(List.of("-c:a", "aac", "-b:a", "128k", "-ac", "2"));
         cmd.addAll(List.of("-f", "hls", "-hls_time", "6", "-hls_playlist_type", "vod",
-                "-hls_segment_filename", outDir.resolve("v%v/seg_%04d.ts").toString(),
+                "-hls_segment_filename", outDir.resolve("v%v/seg_%04d.ts").toString().replace('\\', '/'),
                 "-master_pl_name", "master.m3u8", "-var_stream_map", varMap.toString(),
-                outDir.resolve("v%v/index.m3u8").toString()));
+                outDir.resolve("v%v/index.m3u8").toString().replace('\\', '/')));
         for (int i = 0; i < renditions; i++) Files.createDirectories(outDir.resolve("v" + i));
         run(cmd);
     }

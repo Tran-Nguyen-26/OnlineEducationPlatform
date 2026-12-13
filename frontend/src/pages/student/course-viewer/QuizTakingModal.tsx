@@ -26,8 +26,16 @@ import { Badge } from '../../../components/Badge'
 import { MistakeExplanationCard } from '../../../components/MistakeExplanationCard'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
+import type { Citation } from './AiTutorPanel'
 
 type Answers = Record<string, { selectedOptionIds?: string[]; textAnswer?: string }>
+type MistakeReview = {
+  available: boolean
+  explanation: string
+  open_question: string | null
+  citations: Citation[]
+  cache_hit: boolean
+}
 type SyncIndicatorState = 'synced' | 'pending' | 'offline'
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -79,6 +87,7 @@ export function QuizTakingModal({
   start,
   quizType: quizTypeProp,
   archived,
+  onOpenCitation,
   onResult,
   onClose,
 }: {
@@ -87,7 +96,9 @@ export function QuizTakingModal({
   start: StartAttemptResponse
   quizType?: QuizType
   archived?: boolean
+  onOpenCitation?: (citation: Citation) => void
   onResult?: (result: AttemptResultResponse) => void
+
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -100,6 +111,9 @@ export function QuizTakingModal({
   const [result, setResult] = useState<AttemptResultResponse | null>(null)
   const [queued, setQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [reviews, setReviews] = useState<Record<string, MistakeReview>>({})
+  const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({})
+  const [reviewLoading, setReviewLoading] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [current, setCurrent] = useState(0)
   const [jitterPending, setJitterPending] = useState(false)
@@ -412,6 +426,22 @@ export function QuizTakingModal({
     [start.attemptId, start.questions.length],
   )
 
+  async function loadMistakeReview(questionId: string) {
+    if (reviewLoading) return
+    setReviewLoading(questionId)
+    setReviewErrors((previous) => ({ ...previous, [questionId]: '' }))
+    try {
+      const response = await apiClient.post<MistakeReview>(
+        `/api/courses/${courseId}/ai/attempts/${start.attemptId}/questions/${questionId}/review`,
+      )
+      setReviews((previous) => ({ ...previous, [questionId]: response.data }))
+    } catch (cause) {
+      setReviewErrors((previous) => ({ ...previous, [questionId]: getApiErrorMessage(cause) }))
+    } finally {
+      setReviewLoading(null)
+    }
+  }
+
   const q = start.questions[current]
 
   // WCAG keyboard shortcuts: ArrowLeft / ArrowRight step questions, 1-9 select/toggle option when not in form inputs
@@ -557,6 +587,7 @@ export function QuizTakingModal({
                   <div className="mb-2 flex items-center gap-1.5 font-semibold">
                     <Lightbulb size={16} className="text-teal-600" />
                     Gợi ý ôn tập (Socratic)
+
                   </div>
                   <ul className="list-disc space-y-1 pl-5 text-xs text-teal-800">
                     {result.socraticHints.map((hint, idx) => (
@@ -601,6 +632,23 @@ export function QuizTakingModal({
                             attemptId={result.attemptId || start.attemptId}
                             archived={archived}
                           />
+                        )}
+                        {qr.correct === false && (
+                          <div className="mt-2">
+                            <button type="button" className="text-xs font-medium text-indigo-700 hover:underline"
+                              disabled={reviewLoading === qr.questionId}
+                              onClick={() => void loadMistakeReview(qr.questionId)}>
+                              {reviewLoading === qr.questionId ? 'Đang chuẩn bị câu hỏi...' : 'Tạo câu hỏi mở để ôn lại'}
+                            </button>
+                            {reviewErrors[qr.questionId] && <p className="mt-1 text-xs text-red-600">{reviewErrors[qr.questionId]}</p>}
+                            {reviews[qr.questionId] && <div className="mt-2 rounded-md border border-indigo-200 bg-white p-3 text-sm">
+                              <p>{reviews[qr.questionId].explanation}</p>
+                              {reviews[qr.questionId].open_question && <p className="mt-2"><strong>Câu hỏi mở:</strong> {reviews[qr.questionId].open_question}</p>}
+                              {reviews[qr.questionId].citations.map((citation) => <button key={citation.chunk_id} type="button"
+                                className="mt-2 block text-left text-xs text-indigo-700 hover:underline"
+                                onClick={() => onOpenCitation?.(citation)}>{citation.source_title}{citation.page_number ? ` · trang ${citation.page_number}` : ''}</button>)}
+                            </div>}
+                          </div>
                         )}
                       </div>
                     </li>

@@ -46,12 +46,39 @@ public class AiTutorAccessPolicy {
     public record AuthorizedLessonScope(UUID userId, UUID courseId, List<UUID> lessonIds) {
     }
 
+    public record AuthorizedMistakeScope(List<UUID> lessonIds, boolean cacheOnly) {
+    }
+
     /** Resolve the student-readable lesson set in the same primary-routed authorization transaction. */
     @Transactional
     public AuthorizedLessonScope requireAuthorizedLessonScope(UUID userId, String role, UUID courseId) {
         Enrollment enrollment = requireCourseAccess(userId, role, courseId);
         return new AuthorizedLessonScope(userId, courseId,
                 List.copyOf(lessonAccess.readableLessonIds(enrollment)));
+    }
+
+    /** Finished courses and completed enrollments may read existing mistake guidance only. */
+    @Transactional
+    public AuthorizedMistakeScope requireMistakeReviewScope(UUID userId, String role, UUID courseId) {
+        if (!"STUDENT".equals(role)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "AI Tutor is available to students only");
+        }
+        Course course = courses.findById(courseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Course not found"));
+        if (course.getLifecycleStatus() != CourseLifecycleStatus.PUBLISHED
+                && course.getLifecycleStatus() != CourseLifecycleStatus.ARCHIVED) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "Course is not available");
+        }
+        Enrollment enrollment = enrollmentAccess.requireReadableEnrollment(courseId, userId);
+        if (course.currentPhase() == CoursePhase.UPCOMING) {
+            throw new BusinessException(ErrorCode.COURSE_NOT_OPEN, "Course learning content is not open yet");
+        }
+        requireNoActiveExam(userId);
+        boolean cacheOnly = course.getLifecycleStatus() == CourseLifecycleStatus.ARCHIVED
+                || course.currentPhase() == CoursePhase.ENDED
+                || enrollment.getStatus() == com.oep.coremodel.enums.EnrollmentStatus.COMPLETED;
+        return new AuthorizedMistakeScope(
+                List.copyOf(lessonAccess.readableLessonIds(enrollment)), cacheOnly);
     }
 
     /**
@@ -77,12 +104,12 @@ public class AiTutorAccessPolicy {
         if (course.currentPhase() == CoursePhase.ENDED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "AI Tutor is unavailable after course has ended");
         }
-        if (examLockCheck != null) {
-            var lockInfo = examLockCheck.inspectActiveExamFailClosed(userId);
-            if (lockInfo.isPresent() && !"MINI_QUIZ".equals(lockInfo.get().quizType())) {
-                throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor bị khóa trên toàn hệ thống khi bạn đang làm bài kiểm tra");
-            }
-        }
+        requireNoActiveExam(userId);
+        return enrollment;
+    }
+
+    private void requireNoActiveExam(UUID userId) {
+
         String cachedExam = null;
         if (redis != null) {
             try {
@@ -99,36 +126,77 @@ public class AiTutorAccessPolicy {
             throw new BusinessException(ErrorCode.AI_TUTOR_UNAVAILABLE,
                     "AI Tutor cannot verify active exam state");
         }
-        if (cachedExam != null && !activeExam && redis != null) {
+        if (activeExam && em != null) {
+            activeExam = hasUnexpiredBlockingAttempt(userId);
+        }
+        boolean activeCachedExam = examLockCheck.inspectActiveExamFailClosed(userId).isPresent();
+        if (cachedExam != null && !activeCachedExam && !activeExam && redis != null) {
             try {
                 redis.execute(DELETE_IF_SAME, List.of(ActiveExamLock.key(userId)), cachedExam);
             } catch (RuntimeException ignored) {
                 // A stale key is harmless: the DB remains authoritative on every request.
             }
         }
-        if (activeExam) {
+        if (activeExam || activeCachedExam) {
             throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during an active quiz");
         }
-        if (quizAttempts.existsByEnrollment_IdAndQuiz_Course_IdAndStatus(
-                enrollment.getId(), courseId, QuizAttemptStatus.IN_PROGRESS)) {
-            boolean blocking = em == null || hasBlockingOfficialOrTimedAttempt(enrollment.getId(), courseId);
-            if (blocking) {
-                throw new BusinessException(ErrorCode.QUIZ_LOCKED, "AI Tutor is unavailable during a course quiz");
+
+    }
+
+    private boolean hasUnexpiredBlockingAttempt(UUID userId) {
+        var q = em.createQuery(
+                "select a from QuizAttempt a join fetch a.quiz q "
+                        + "where a.enrollment.student.id = :uid and a.status = :st "
+                        + "and q.quizType <> :mini",
+                com.oep.coremodel.entity.quiz.QuizAttempt.class);
+        if (q == null) {
+            return true;
+        }
+        List<com.oep.coremodel.entity.quiz.QuizAttempt> list = q
+                .setParameter("uid", userId)
+                .setParameter("st", QuizAttemptStatus.IN_PROGRESS)
+                .setParameter("mini", QuizType.MINI_QUIZ)
+                .getResultList();
+        java.time.Instant now = java.time.Instant.now();
+        for (var attempt : list) {
+            if (!isAttemptExpired(attempt, now)) {
+                return true;
             }
         }
-        return enrollment;
+        return false;
+    }
+
+    private static boolean isAttemptExpired(com.oep.coremodel.entity.quiz.QuizAttempt attempt, java.time.Instant now) {
+        var quiz = attempt.getQuiz();
+        if (quiz.getQuizType() == QuizType.MASS_EXAM) {
+            java.time.Instant end = quiz.getEndTime();
+            if (quiz.getTimeLimitSeconds() != null && attempt.getStartedAt() != null) {
+                java.time.Instant byLimit = attempt.getStartedAt().plusSeconds(quiz.getTimeLimitSeconds());
+                end = (end == null || byLimit.isBefore(end)) ? byLimit : end;
+            }
+            return end != null && now.isAfter(end.plusSeconds(30L));
+        }
+        boolean pastLimit = quiz.getTimeLimitSeconds() != null && attempt.getStartedAt() != null
+                && now.isAfter(attempt.getStartedAt().plusSeconds(quiz.getTimeLimitSeconds() + 30L));
+        boolean pastDeadline = quiz.getDeadline() != null && now.isAfter(quiz.getDeadline().plusSeconds(30L));
+        return pastLimit || pastDeadline;
     }
 
     private boolean hasBlockingOfficialOrTimedAttempt(UUID enrollmentId, UUID courseId) {
-        Long count = em.createQuery(
-                        "select count(a) from QuizAttempt a where a.enrollment.id = :eid "
-                                + "and a.quiz.course.id = :cid and a.status = :st "
-                                + "and a.quiz.quizType <> :mini", Long.class)
-                .setParameter("eid", enrollmentId)
+        var q = em.createQuery(
+                "select a from QuizAttempt a join fetch a.quiz q where a.enrollment.id = :eid "
+                        + "and q.course.id = :cid and a.status = :st "
+                        + "and q.quizType <> :mini", com.oep.coremodel.entity.quiz.QuizAttempt.class);
+        if (q == null) {
+            return true;
+        }
+        java.time.Instant now = java.time.Instant.now();
+        return q.setParameter("eid", enrollmentId)
                 .setParameter("cid", courseId)
                 .setParameter("st", QuizAttemptStatus.IN_PROGRESS)
                 .setParameter("mini", QuizType.MINI_QUIZ)
-                .getSingleResult();
-        return count != null && count > 0;
+                .getResultList()
+                .stream()
+                .anyMatch(a -> !isAttemptExpired(a, now));
     }
 }

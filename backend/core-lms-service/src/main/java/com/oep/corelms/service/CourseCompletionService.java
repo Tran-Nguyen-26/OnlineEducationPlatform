@@ -54,7 +54,10 @@ public class CourseCompletionService {
         enrollments.findByCourseIdAndStudentId(courseId, studentId)
                 .filter(e -> e.getStatus() == EnrollmentStatus.ACTIVE && !e.isAccessExpired(now))
                 .filter(e -> e.getCourse().currentPhase() == CoursePhase.ONGOING)
-                .filter(e -> evaluate(courseId, e).eligible())
+                .filter(e -> {
+                    CourseCompletionResponse status = evaluate(courseId, e);
+                    return status.eligible() && status.surveySubmitted();
+                })
                 .ifPresent(e -> finalizeCompletion(courseId, e));
     }
 
@@ -108,6 +111,10 @@ public class CourseCompletionService {
                             && check.submittedAssignments() == check.assignments()
                             ? "Điểm tổng kết chưa đạt mức tối thiểu (" + check.passingPercent() + "%)"
                             : "Bạn chưa đáp ứng đủ yêu cầu hoàn thành khóa học (bài học bắt buộc, quiz, bài tập, chấm điểm)");
+        }
+        if (!check.surveySubmitted()) {
+            throw new BusinessException(ErrorCode.COMPLETION_RULE_NOT_MET,
+                    "Vui lòng hoàn thành khảo sát đánh giá khóa học (CSAT/NPS) trước khi hoàn thành khóa học");
         }
         return finalizeCompletion(courseId, e);
     }

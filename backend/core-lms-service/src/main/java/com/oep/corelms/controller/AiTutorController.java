@@ -1,11 +1,9 @@
 package com.oep.corelms.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.oep.corelms.service.AiQuotaService;
 import com.oep.corelms.service.AiTutorProxyService;
 import com.oep.coremodel.exception.BusinessException;
 import com.oep.coremodel.exception.ErrorCode;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,8 +19,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Iterator;
 import java.util.Set;
 import java.util.UUID;
@@ -37,26 +33,14 @@ public class AiTutorController {
             Set.of("message", "lessonId", "videoTimestampSeconds");
 
     private final AiTutorProxyService proxy;
-    private final AiQuotaService quotaService;
-
-    AiTutorController(AiTutorProxyService proxy) {
-        this(proxy, null);
-    }
-
-    @Autowired
-    public AiTutorController(AiTutorProxyService proxy,
-                             @Autowired(required = false) AiQuotaService quotaService) {
+    public AiTutorController(AiTutorProxyService proxy) {
         this.proxy = proxy;
-        this.quotaService = quotaService;
     }
 
     @GetMapping("/quota")
-    public AiQuotaService.QuotaDto quota(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId) {
-        if (quotaService != null) {
-            return quotaService.getQuota(userId(jwt));
-        }
-        return new AiQuotaService.QuotaDto(0, 20, 20,
-                LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+    public ResponseEntity<byte[]> quota(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID courseId,
+                                        @RequestHeader(value = "X-Request-Id", required = false) String requestId) {
+        return proxy.quota(userId(jwt), role(jwt), courseId, requestId(requestId));
     }
 
     @GetMapping("/status")

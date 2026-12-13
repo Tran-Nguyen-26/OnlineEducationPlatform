@@ -58,11 +58,12 @@ def claim_next_job(connection: psycopg.Connection) -> dict | None:
             "OR (status = 'FAILED' AND error_code = 'RETRYABLE' "
             "AND attempt_count < %s AND updated_at < now() - "
             "make_interval(secs => LEAST(120, 15 * (1 << LEAST(attempt_count - 1, 3))))) "
-            "OR (status = 'PROCESSING' AND updated_at < now() - interval '15 minutes')) "
+            "OR (status = 'PROCESSING' AND attempt_count < %s "
+            "AND updated_at < now() - interval '15 minutes')) "
             "AND NOT EXISTS (SELECT 1 FROM ai_tutor.ai_course_access AS access "
             "WHERE access.course_id = ai_index_jobs.course_id AND access.active = false) "
             "ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1",
-            (MAX_ATTEMPTS,),
+            (MAX_ATTEMPTS, MAX_ATTEMPTS),
         ).fetchone()
         if row is None:
             return None

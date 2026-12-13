@@ -73,9 +73,9 @@ class RoutingDataSourceAndDomainContractsQaTest {
         assertThat(ActiveExamLock.blocksAi(QuizType.POST_TEST)).isTrue();
         assertThat(ActiveExamLock.blocksAi(QuizType.MASS_EXAM)).isTrue();
         assertThat(ActiveExamLock.value(attemptId, QuizType.MASS_EXAM, exp))
-                .contains("\"attempt_id\":\"" + attemptId + "\"")
-                .contains("\"quiz_type\":\"MASS_EXAM\"")
-                .contains("\"expires_at\":\"2026-12-07T10:00:00Z\"");
+                .contains("\"attemptId\":\"" + attemptId + "\"")
+                .contains("\"quizType\":\"MASS_EXAM\"")
+                .contains("\"expiresAt\":\"2026-12-07T10:00:00Z\"");
 
         assertThat(NotificationCategory.ALL).containsExactly(
                 NotificationCategory.COURSE_UPDATES,

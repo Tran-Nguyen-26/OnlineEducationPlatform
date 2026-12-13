@@ -5,5 +5,6 @@ public enum ContentFlagTargetType {
     LESSON_CONTENT,
     QUIZ,
     ASSIGNMENT,
-    RUBRIC
+    RUBRIC,
+    QA
 }

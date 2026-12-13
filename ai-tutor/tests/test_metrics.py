@@ -47,15 +47,15 @@ def test_optional_spend_metrics_are_content_free(monkeypatch: pytest.MonkeyPatch
     assert "model-a" not in body
 
 
-def test_partial_spend_config_fails_metrics_scrape(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_partial_spend_config_skips_spend_without_crashing_scrape(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AI_TUTOR_SPEND_MODEL", "model-a")
     monkeypatch.delenv("AI_TUTOR_SPEND_INPUT_USD_PER_MILLION", raising=False)
     monkeypatch.setattr(metrics, "collect", lambda *_: {
         "index_jobs": [], "recent_chat_requests": [],
         "rabbit_pending": 0, "rabbit_dead_letter": 0,
     })
-    with pytest.raises(ValueError):
-        metrics.render("db", "rabbit")
+    body = metrics.render("db", "rabbit")
+    assert "oep_ai_generation_spend_usd" not in body
 
 
 def test_metrics_route_returns_503_without_dependencies(

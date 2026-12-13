@@ -305,6 +305,7 @@ public class AuthService {
     public AuthResponse changePassword(UUID userId, ChangePasswordRequest request) {
         AuthIdentity identity = authIdentities.findByUser_IdAndProvider(userId, AuthProvider.LOCAL)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Local credentials not found"));
+        requireActiveAccount(identity.getUser());
         if (!passwordEncoder.matches(request.currentPassword(), identity.getPasswordHash())) {
             throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD, "Current password is incorrect");
         }
@@ -325,12 +326,14 @@ public class AuthService {
     @Transactional
     public void forgotPassword(String rawEmail) {
         String email = normalizeEmail(rawEmail);
-        users.findByEmailIgnoreCase(email).ifPresent(user ->
-                authIdentities.findByUser_IdAndProvider(user.getId(), AuthProvider.LOCAL).ifPresent(identity -> {
-                    issueResetToken(user);
-                    log.info("Password reset requested for userId={} (expires in {} minutes)",
-                            user.getId(), RESET_TOKEN_TTL_SECONDS / 60);
-                }));
+        users.findByEmailIgnoreCase(email)
+                .filter(user -> user.getAccountStatus() == AccountStatus.ACTIVE)
+                .ifPresent(user ->
+                        authIdentities.findByUser_IdAndProvider(user.getId(), AuthProvider.LOCAL).ifPresent(identity -> {
+                            issueResetToken(user);
+                            log.info("Password reset requested for userId={} (expires in {} minutes)",
+                                    user.getId(), RESET_TOKEN_TTL_SECONDS / 60);
+                        }));
     }
 
     /** Admin-initiated reset: mints a token and hands the raw value back so an admin can relay it to the user. */
@@ -338,6 +341,7 @@ public class AuthService {
     public ResetLinkResponse adminGenerateResetToken(UUID userId) {
         User user = users.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "User not found"));
+        requireActiveAccount(user);
         authIdentities.findByUser_IdAndProvider(userId, AuthProvider.LOCAL)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Local credentials not found"));
         Instant expiresAt = Instant.now().plusSeconds(RESET_TOKEN_TTL_SECONDS);
@@ -367,6 +371,7 @@ public class AuthService {
         }
 
         User user = token.getUser();
+        requireActiveAccount(user);
         AuthIdentity identity = authIdentities.findByUser_IdAndProvider(user.getId(), AuthProvider.LOCAL)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Local credentials not found"));
         identity.setPasswordHash(passwordEncoder.encode(newPassword));
@@ -395,6 +400,18 @@ public class AuthService {
         String fullName = userProfiles.findById(userId).map(UserProfile::getFullName).orElse(null);
         return new MeResponse(user.getId(), user.getEmail(), user.getRole().name(), fullName,
                 mustChangePassword, user.getAccountStatus().name(), user.isRootAdmin());
+    }
+
+    private static void requireActiveAccount(User user) {
+        if (user.getAccountStatus() == AccountStatus.PENDING_VERIFICATION) {
+            throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED, "Vui lòng xác thực email trước khi thực hiện thao tác này");
+        }
+        if (user.getAccountStatus() == AccountStatus.DORMANT) {
+            throw new BusinessException(ErrorCode.ACCOUNT_DORMANT, "Tài khoản đang ở trạng thái ngủ đông. Vui lòng xác thực OTP để kích hoạt lại.");
+        }
+        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new BusinessException(ErrorCode.ACCOUNT_DISABLED, "Account is disabled");
+        }
     }
 
     private static String normalizeEmail(String email) {

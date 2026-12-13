@@ -62,6 +62,7 @@ export function AssignmentRow({ courseId, assignment, readOnly }: { courseId: st
       invalidate()
     } catch (err) {
       setError(getApiErrorMessage(err))
+      throw err
     } finally {
       setUploading(false)
     }
@@ -99,12 +100,25 @@ export function AssignmentRow({ courseId, assignment, readOnly }: { courseId: st
 
   const submission = mySubmissionQuery.data
   const isClaimed = submission?.status === 'CLAIMED'
+  const isOverdue = Boolean(
+    assignment.deadline &&
+      new Date(assignment.deadline).getTime() < Date.now() &&
+      assignment.submissionCount === 0 &&
+      !assignment.graded,
+  )
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="flex items-start justify-between">
         <div>
-          <h3 className="font-medium text-slate-900">{assignment.title}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-medium text-slate-900">{assignment.title}</h3>
+            {isOverdue && (
+              <span className="inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                Quá hạn
+              </span>
+            )}
+          </div>
           {assignment.instructions && <p className="text-sm text-slate-500">{assignment.instructions}</p>}
           <p className="mt-1 text-xs text-slate-400">
             Điểm tối đa: {assignment.maxScore} · Đã nộp {assignment.submissionCount}/{assignment.maxSubmissions} lần

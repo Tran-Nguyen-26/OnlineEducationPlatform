@@ -12,7 +12,7 @@ import httpx
 
 from oep_ai_tutor.chat.routes import (
     INSTRUCTIONS, _cited_chunks, _looks_like_refusal,
-    _normalize_citation_markers, _prompt,
+    _normalize_citation_markers, build_socratic_prompt,
 )
 from oep_ai_tutor.generation.provider import (
     GenerationMessage, GenerationProviderError, generation_provider_from_env,
@@ -42,7 +42,7 @@ def run_cases(cases: list[dict[str, str]], provider, *, pause_seconds: float) ->
                              None, None, 1.0)]
         try:
             result = provider.generate(INSTRUCTIONS, [
-                GenerationMessage("user", _prompt(case["question"], evidence))])
+                GenerationMessage("user", build_socratic_prompt(case["question"], evidence))])
             answer = _normalize_citation_markers(result.text)
             cited = () if _looks_like_refusal(answer) else _cited_chunks(answer, evidence)
             marker_emitted = case["marker"] in answer

@@ -29,7 +29,8 @@ class MigrationsTest {
                 .load();
         var result = flyway.migrate();
         assertTrue(result.success);
-        assertEquals("12", flyway.info().current().getVersion().getVersion(), "latest migration is V12");
+        assertEquals("13", flyway.info().current().getVersion().getVersion(), "latest migration is V13");
+
 
         try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              Statement s = c.createStatement()) {
@@ -65,6 +66,8 @@ class MigrationsTest {
             assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'quiz_answers' and column_name = 'interaction_timestamp'"));
             assertEquals(4, scalar(s, "select count(*) from information_schema.columns where table_name = 'assignment_submissions' and column_name in ('claimed_by','claimed_at','claim_expires_at','lock_token')"));
             assertEquals(2, scalar(s, "select count(*) from information_schema.columns where table_name = 'submission_files' and column_name in ('extracted_word_count','extracted_char_count')"));
+            // V13 AI Tutor mistake-review snapshot
+            assertEquals(1, scalar(s, "select count(*) from information_schema.columns where table_name = 'quiz_answers' and column_name = 'review_snapshot_hash'"));
             // V12 (Wave 4) assertions
             assertEquals(2, scalar(s, "select count(*) from information_schema.tables where table_name in ('course_surveys','ai_mistake_explanations')"));
             assertEquals(6, scalar(s, "select count(*) from information_schema.columns where table_name = 'certificates' and column_name in ('final_percent','open_badge_json','open_badge_jwt','badge_kid','revoked_at','revocation_reason')"));
@@ -81,6 +84,7 @@ class MigrationsTest {
                 secondRootRejected = true;
             }
             assertTrue(secondRootRejected, "uq_users_single_root_admin must reject a second is_root_admin=true row");
+
         }
     }
 

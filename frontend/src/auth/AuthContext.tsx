@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { apiClient } from '../lib/apiClient'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { apiClient, refreshAccessToken } from '../lib/apiClient'
 import { getDeviceId } from '../lib/deviceId'
 import { tokenStore } from '../lib/tokenStore'
 import type { AuthResponse, MeResponse, RegisterResponse } from '../types/api'
@@ -28,11 +28,12 @@ function useOptionalQueryClient() {
   }
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children, queryClient: queryClientProp }: { children: ReactNode; queryClient?: QueryClient }) {
   const [user, setUser] = useState<MeResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [sessionEnded, setSessionEnded] = useState(false)
-  const queryClient = useOptionalQueryClient()
+  const optionalQueryClient = useOptionalQueryClient()
+  const queryClient = queryClientProp ?? optionalQueryClient
   const userIdRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -74,6 +75,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data
   }
 
+  const queryClientRef = useRef(queryClient)
+  queryClientRef.current = queryClient
+
   useEffect(() => {
     if (!tokenStore.getAccessToken()) {
       setLoading(false)
@@ -82,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshMe()
       .catch(() => {
         tokenStore.clear()
+        queryClientRef.current?.clear()
         setUser(null)
       })
       .finally(() => setLoading(false))
@@ -120,9 +125,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (refreshToken && accessToken) {
       apiClient
         .post('/api/auth/logout', { refreshToken }, { headers: { Authorization: `Bearer ${accessToken}` } })
-        .catch(() => undefined)
+        .catch(async (err: { response?: { status?: number } }) => {
+          if (err?.response?.status === 401) {
+            const refreshed = await refreshAccessToken()
+            if (refreshed) {
+              await apiClient
+                .post('/api/auth/logout', { refreshToken }, { headers: { Authorization: `Bearer ${refreshed}` } })
+                .catch(() => undefined)
+            }
+          }
+        })
     }
     tokenStore.clear()
+    queryClient?.clear()
     setSessionEnded(true)
     setUser(null)
   }

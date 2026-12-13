@@ -16,6 +16,7 @@ import { useVideoProgress } from './useVideoProgress'
 import { AiTutorPanel } from '../course-viewer/AiTutorPanel'
 import { QuizRow } from '../course-viewer/QuizzesTab'
 import { AssignmentRow } from '../course-viewer/AssignmentsTab'
+import type { Citation } from '../course-viewer/AiTutorPanel'
 
 export function readingMinutes(lesson: FlatLesson) {
   const words = lesson.contents.filter((c) => c.contentType === 'TEXT').reduce((n, c) => n + (c.textContent?.split(/\s+/).length ?? 0), 0)
@@ -28,6 +29,7 @@ export function LessonView({
   prev,
   next,
   onGo,
+  onOpenCitation,
   quizzes,
   assignments,
   readOnly,
@@ -36,11 +38,13 @@ export function LessonView({
   onNavigateLessonTimestamp,
   onArchivedQuotaUpdate,
 }: {
+
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
   next: FlatLesson | null
   onGo: (lessonId: string) => void
+  onOpenCitation?: (citation: Citation) => void
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
@@ -69,6 +73,7 @@ export function LessonView({
       prev={prev}
       next={next}
       onGo={onGo}
+      onOpenCitation={onOpenCitation}
       quizzes={quizzes}
       assignments={assignments}
       readOnly={readOnly}
@@ -86,6 +91,7 @@ function LessonBody({
   prev,
   next,
   onGo,
+  onOpenCitation,
   quizzes,
   assignments,
   readOnly,
@@ -94,11 +100,13 @@ function LessonBody({
   onNavigateLessonTimestamp,
   onArchivedQuotaUpdate,
 }: {
+
   courseId: string
   lesson: FlatLesson
   prev: FlatLesson | null
   next: FlatLesson | null
   onGo: (lessonId: string) => void
+  onOpenCitation?: (citation: Citation) => void
   quizzes: StudentQuizResponse[]
   assignments: AssignmentResponseLike[]
   readOnly: boolean
@@ -320,13 +328,15 @@ function LessonBody({
         <section className="mt-12">
           <h2 className="mb-3 text-xl font-semibold text-slate-900">Kiểm tra kiến thức</h2>
           <div className="space-y-3">
-            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} archived={archived} />)}
+            {lessonQuizzes.map((q) => <QuizRow key={q.id} courseId={courseId} quiz={q} archived={archived} readOnly={readOnly}
+              onOpenCitation={onOpenCitation ?? ((citation) => onGo(citation.lesson_id))} />)}
             {lessonAssignments.map((a) => <AssignmentRow key={a.id} courseId={courseId} assignment={a as never} readOnly={readOnly} />)}
+
           </div>
         </section>
       )}
 
-      <NotesPanel lessonId={lesson.id} />
+      <NotesPanel lessonId={lesson.id} readOnly={readOnly} />
 
       <section className="mt-12 border-t border-slate-200 pt-6">
         <h2 className="mb-2 text-base font-semibold text-slate-800">Hỏi đáp về bài học này</h2>

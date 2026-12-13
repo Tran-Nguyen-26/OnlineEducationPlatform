@@ -120,9 +120,18 @@ apiClient.interceptors.response.use(
   },
 )
 
+const ERROR_TRANSLATIONS: Record<string, string> = {
+  'Certificate not found': 'Không tìm thấy chứng chỉ phù hợp với mã này.',
+  'Invalid or expired invite code': 'Mã mời không hợp lệ hoặc đã hết hạn.',
+  'AI Tutor is unavailable during an active quiz': 'AI Tutor tạm khóa trong khi bạn đang có bài kiểm tra chưa hoàn tất.',
+  'Attempt was already submitted': 'Bài làm đã được nộp trước đó.',
+  'Quiz is locked': 'Bài kiểm tra hiện đang bị khóa.',
+}
+
 export function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiErrorBody>(error) && error.response?.data?.message) {
-    return error.response.data.message
+    const raw = error.response.data.message
+    return ERROR_TRANSLATIONS[raw] ?? raw
   }
   return 'Đã có lỗi xảy ra, vui lòng thử lại.'
 }

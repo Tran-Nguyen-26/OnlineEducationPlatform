@@ -4,7 +4,7 @@ import { StickyNote } from 'lucide-react'
 import { apiClient } from '../../../lib/apiClient'
 
 /** Private per-lesson notes with debounced autosave. */
-export function NotesPanel({ lessonId }: { lessonId: string }) {
+export function NotesPanel({ lessonId, readOnly }: { lessonId: string; readOnly?: boolean }) {
   const note = useQuery({
     queryKey: ['student', 'note', lessonId],
     queryFn: () => apiClient.get<{ content: string }>(`/api/lessons/${lessonId}/note`).then((r) => r.data),
@@ -30,6 +30,7 @@ export function NotesPanel({ lessonId }: { lessonId: string }) {
   }, [note.data, lessonId])
 
   function change(value: string) {
+    if (readOnly) return
     setText(value)
     setState('saving')
     window.clearTimeout(timer.current)
@@ -43,13 +44,13 @@ export function NotesPanel({ lessonId }: { lessonId: string }) {
       <h2 className="mb-2 flex items-center gap-2 text-base font-semibold text-slate-800">
         <StickyNote size={16} /> Ghi chú của tôi
         <span className="text-xs font-normal text-slate-400">
-          {state === 'saving' ? 'Đang lưu...' : state === 'saved' ? 'Đã lưu' : state === 'error' ? 'Lưu thất bại' : 'Chỉ mình bạn xem được'}
+          {readOnly ? 'Chỉ đọc' : state === 'saving' ? 'Đang lưu...' : state === 'saved' ? 'Đã lưu' : state === 'error' ? 'Lưu thất bại' : 'Chỉ mình bạn xem được'}
         </span>
       </h2>
       <textarea
         value={text}
         onChange={(e) => change(e.target.value)}
-        disabled={note.isLoading}
+        disabled={note.isLoading || readOnly}
         rows={5}
         placeholder="Ghi lại ý chính, câu hỏi cần hỏi giáo viên..."
         className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"

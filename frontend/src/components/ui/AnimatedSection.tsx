@@ -16,12 +16,18 @@ export function AnimatedSection({ children, className, delay = 0, as: Tag = 'div
     const el = ref.current
     if (!el) return
     if (typeof IntersectionObserver === 'undefined') { setState('in'); return }
+    const rect = el.getBoundingClientRect()
+    if (rect.top < window.innerHeight + 120) { setState('in'); return }
     const io = new IntersectionObserver(
       (entries) => { if (entries.some((e) => e.isIntersecting)) { setState('in'); io.disconnect() } },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
+      { threshold: 0.01, rootMargin: '200px 0px 200px 0px' },
     )
     io.observe(el)
-    return () => io.disconnect()
+    const fallbackTimer = window.setTimeout(() => setState('in'), 800)
+    return () => {
+      io.disconnect()
+      window.clearTimeout(fallbackTimer)
+    }
   }, [])
 
   return (

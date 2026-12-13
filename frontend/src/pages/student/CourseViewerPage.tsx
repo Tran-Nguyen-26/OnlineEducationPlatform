@@ -5,6 +5,7 @@ import {
   AlertTriangle, Archive, ArrowLeft, Award, Bell, Bot, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Circle, FileQuestion, KeyRound, LayoutList, MessageCircle, Lock, Search, Sparkles, X,
 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
+import { browserStorageUrl } from '../../lib/storageUrl'
 import { extractHeadings } from '../../lib/markdown'
 import type { CourseOutlineResponse, StudentAssignmentResponse, StudentQuizResponse } from '../../types/api'
 import { cn } from '../../lib/cn'
@@ -15,6 +16,7 @@ import { AnnouncementsPanel } from '../../components/AnnouncementsPanel'
 import { QuizzesTab } from './course-viewer/QuizzesTab'
 import { AssignmentsTab } from './course-viewer/AssignmentsTab'
 import { AiTutorPanel } from './course-viewer/AiTutorPanel'
+import type { Citation } from './course-viewer/AiTutorPanel'
 import { LessonView } from './learn/LessonView'
 import { CompletionPanel } from './learn/CompletionPanel'
 import { Toc } from './learn/Toc'
@@ -110,7 +112,9 @@ export function CourseViewerPage() {
   const percent = flat.length ? Math.round((done / flat.length) * 100) : 0
 
   const lessonParam = params.get('lesson')
-  const viewParam = params.get('view') as ViewKey | null
+  const rawViewParam = params.get('view')
+  const normalizedViewParam = rawViewParam === 'discussion' ? 'qa' : rawViewParam
+  const viewParam = normalizedViewParam as ViewKey | null
   const tParam = params.get('t')
   const parsedT = tParam !== null ? Number(tParam) : NaN
   const initialSeekSeconds = Number.isFinite(parsedT) && parsedT >= 0 ? Math.floor(parsedT) : null
@@ -136,6 +140,7 @@ export function CourseViewerPage() {
   useEffect(() => {
     if (!menuOpen) return
     const previousOverflow = document.body.style.overflow
+    const tocButton = tocButtonRef.current
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false) }
     document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKeyDown)
@@ -143,7 +148,7 @@ export function CourseViewerPage() {
     return () => {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', onKeyDown)
-      requestAnimationFrame(() => tocButtonRef.current?.focus())
+      requestAnimationFrame(() => tocButton?.focus())
     }
   }, [menuOpen])
 
@@ -171,7 +176,37 @@ export function CourseViewerPage() {
     } else {
       setParams({ lesson: lessonId })
     }
+
   }
+  const openCitation = (citation: Citation) => {
+
+                if (citation.start_seconds != null && Number.isFinite(citation.start_seconds) && citation.start_seconds >= 0) {
+                  setParams({ lesson: citation.lesson_id, t: String(Math.floor(citation.start_seconds)) })
+                  return
+                }
+                const lesson = flat.find((item) => item.id === citation.lesson_id)
+                const content = lesson?.contents.find((item) => item.id === citation.content_id)
+                const cue = citation.heading?.match(/^(?:(\d{2}):)?(\d{2}):(\d{2})\.(\d{3})$/)
+                const video = lesson?.contents.find((item) => item.contentType === 'VIDEO')
+                if (content?.fileName?.toLowerCase().endsWith('.vtt') && cue && video?.transcodeStatus === 'READY') {
+                  const seconds = Number(cue[1] ?? 0) * 3600 + Number(cue[2]) * 60 + Number(cue[3])
+                  setParams({ lesson: citation.lesson_id, t: String(Math.max(0, seconds - 90)) })
+                  return
+                }
+                if (content && content.contentType !== 'TEXT' && content.contentType !== 'VIDEO') {
+                  const opened = window.open('', '_blank')
+                  void apiClient.get<{ viewUrl: string }>(`/api/lesson-contents/${citation.content_id}/view-url`)
+                    .then(({ data }) => { if (opened) {
+                      const url = new URL(browserStorageUrl(data.viewUrl), window.location.href)
+                      if (citation.page_number && (content.contentType === 'PDF' || content.mimeType === 'application/pdf')) {
+                        url.hash = `page=${citation.page_number}`
+                      }
+                      opened.location.href = url.toString()
+                    } })
+                    .catch(() => { opened?.close() })
+                }
+                setParams({ lesson: citation.lesson_id })
+               }
   const q = filter.trim().toLowerCase()
   const isArchived = Boolean(outline.effectivelyArchived || outline.enrollmentStatus === 'ARCHIVED_STATIC')
   const effectiveReadOnly = outline.readOnly || isArchived
@@ -209,12 +244,14 @@ export function CourseViewerPage() {
                 <ul className="ml-3 border-l border-slate-200">
                   {lessons.map((l) => {
                     const active = l.id === current?.id
-                    const hasCheck = quizzesQuery.data?.some((x) => x.lessonId === l.id) || assignmentsQuery.data?.some((x) => x.lessonId === l.id)
+                    const hasQuiz = quizzesQuery.data?.some((x) => x.lessonId === l.id)
+                    const hasAssignment = assignmentsQuery.data?.some((x) => x.lessonId === l.id)
                     return (
                       <li key={l.id}>
                         <button
                           onClick={() => go(l.id)}
-                          className={cn('-ml-px flex min-h-11 w-full items-start gap-2 border-l-2 py-2 pr-2 pl-3 text-left text-sm', l.locked && 'opacity-60',
+                          aria-label={l.locked ? `${l.title} (Đã khóa)` : l.title}
+                          className={cn('-ml-px flex min-h-11 w-full items-start gap-2 border-l-2 py-2 pr-2 pl-3 text-left text-sm', l.locked && 'opacity-65',
                             active ? 'border-indigo-600 bg-indigo-50 font-semibold text-indigo-900' : 'border-transparent text-slate-600 hover:bg-indigo-50/70')}
                         >
                           {l.locked ? <Lock size={15} className="mt-0.5 shrink-0 text-slate-400" /> : l.progressStatus === 'COMPLETED' ? <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-green-600" />
@@ -222,13 +259,19 @@ export function CourseViewerPage() {
                             : <Circle size={15} className="mt-0.5 shrink-0 text-slate-300" />}
                           <div className="min-w-0 flex-1">
                             <span className="block">{l.title}</span>
+                            {l.locked && (
+                              <span className="mt-0.5 inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                                Chưa mở khóa
+                              </span>
+                            )}
                             {l.fastTracked && (
                               <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
                                 <Sparkles size={10} /> Fast-Track (Pre-test ≥ 85%)
                               </span>
                             )}
                           </div>
-                          {hasCheck && <FileQuestion size={13} className="mt-1 shrink-0 text-slate-400" aria-label="Có bài kiểm tra" />}
+                          {hasQuiz && <FileQuestion size={13} className="mt-1 shrink-0 text-slate-400" aria-label="Có bài kiểm tra" />}
+                          {!hasQuiz && hasAssignment && <ClipboardList size={13} className="mt-1 shrink-0 text-slate-400" aria-label="Có bài tập" />}
                         </button>
                       </li>
                     )
@@ -264,7 +307,7 @@ export function CourseViewerPage() {
         </button>
         <div className="mx-2 hidden h-5 w-px bg-slate-200 sm:block" />
         <h1 className="flex-1 truncate text-sm font-bold text-slate-950 sm:text-base">{outline.title}</h1>
-        <button ref={tocButtonRef} type="button" onClick={() => setMenuOpen(true)} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-semibold text-indigo-800 shadow-sm transition hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" aria-haspopup="dialog" aria-expanded={menuOpen}>
+        <button ref={tocButtonRef} type="button" onClick={() => setMenuOpen(true)} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-semibold text-indigo-800 shadow-sm transition hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 lg:hidden" aria-haspopup="dialog" aria-expanded={menuOpen}>
           <LayoutList size={17} /> <span>Mục lục</span>
         </button>
         {!effectiveReadOnly && <button type="button" onClick={() => setParams({ view: 'ai' })}
@@ -353,7 +396,10 @@ export function CourseViewerPage() {
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
-        <main ref={(el) => { scrollRef.current = el; if (el !== scrollEl) setScrollEl(el) }} className="min-w-0 flex-1 overflow-y-auto">
+        <aside aria-label="Mục lục khóa học" className="hidden w-72 shrink-0 flex-col border-r border-indigo-100 bg-white lg:flex">
+          {contents}
+        </aside>
+        <div ref={(el) => { scrollRef.current = el; if (el !== scrollEl) setScrollEl(el) }} className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8 lg:px-10">
             <div className="mx-auto w-full max-w-4xl">
               {current && (
@@ -369,6 +415,7 @@ export function CourseViewerPage() {
                   prev={idx > 0 ? flat[idx - 1] : null}
                   next={idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null}
                   onGo={go}
+                  onOpenCitation={openCitation}
                   quizzes={quizzesQuery.data ?? []}
                   assignments={assignmentsQuery.data ?? []}
                   readOnly={effectiveReadOnly}
@@ -381,33 +428,12 @@ export function CourseViewerPage() {
                 </div>
               )}
               {!current && view === 'completion' && <ViewShell title="Hoàn thành khóa học"><CompletionPanel courseId={courseId} /></ViewShell>}
-              {!current && view === 'quizzes' && <ViewShell title="Bài kiểm tra"><QuizzesTab courseId={courseId} archived={isArchived} readOnly={effectiveReadOnly} /></ViewShell>}
+              {!current && view === 'quizzes' && <ViewShell title="Bài kiểm tra"><QuizzesTab courseId={courseId} onOpenCitation={openCitation} archived={isArchived} readOnly={effectiveReadOnly} /></ViewShell>}
               {!current && view === 'assignments' && <ViewShell title="Bài tập"><AssignmentsTab courseId={courseId} readOnly={effectiveReadOnly} /></ViewShell>}
               {!current && view === 'sessions' && <ViewShell title="Lịch học & điểm danh"><SessionsPanel courseId={courseId} staff={false} /></ViewShell>}
               {!current && view === 'announcements' && <ViewShell title="Thông báo của khóa"><AnnouncementsPanel courseId={courseId} canPost={false} /></ViewShell>}
               {!current && view === 'qa' && <ViewShell title="Hỏi đáp chung"><CourseQaTab courseId={courseId} readOnly={effectiveReadOnly} /></ViewShell>}
-              {!current && view === 'ai' && !effectiveReadOnly && <AiTutorPanel courseId={courseId} onOpenCitation={(citation) => {
-                if (citation.start_seconds != null && Number.isFinite(citation.start_seconds) && citation.start_seconds >= 0) {
-                  setParams({ lesson: citation.lesson_id, t: String(Math.floor(citation.start_seconds)) })
-                  return
-                }
-                const lesson = flat.find((item) => item.id === citation.lesson_id)
-                const content = lesson?.contents.find((item) => item.id === citation.content_id)
-                const cue = citation.heading?.match(/^(?:(\d{2}):)?(\d{2}):(\d{2})\.(\d{3})$/)
-                const video = lesson?.contents.find((item) => item.contentType === 'VIDEO')
-                if (content?.fileName?.toLowerCase().endsWith('.vtt') && cue && video?.transcodeStatus === 'READY') {
-                  const seconds = Number(cue[1] ?? 0) * 3600 + Number(cue[2]) * 60 + Number(cue[3])
-                  setParams({ lesson: citation.lesson_id, t: String(Math.max(0, seconds - 90)) })
-                  return
-                }
-                if (content && content.contentType !== 'TEXT' && content.contentType !== 'VIDEO') {
-                  const opened = window.open('', '_blank')
-                  void apiClient.get<{ viewUrl: string }>(`/api/lesson-contents/${citation.content_id}/view-url`)
-                    .then(({ data }) => { if (opened) opened.location.href = data.viewUrl })
-                    .catch(() => { opened?.close() })
-                }
-                setParams({ lesson: citation.lesson_id })
-              }} />}
+              {!current && view === 'ai' && !effectiveReadOnly && <AiTutorPanel courseId={courseId} onOpenCitation={openCitation} />}
               {!current && view === 'ai' && effectiveReadOnly && (
                 <ViewShell title="AI Tutor">
                   <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -415,10 +441,11 @@ export function CourseViewerPage() {
                   </div>
                 </ViewShell>
               )}
+
               {!current && !view && flat.length === 0 && <p className="text-slate-400">Khóa học chưa có bài học nào.</p>}
             </div>
           </div>
-        </main>
+        </div>
       </div>
 
       {menuOpen && <div className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) setMenuOpen(false) }}>

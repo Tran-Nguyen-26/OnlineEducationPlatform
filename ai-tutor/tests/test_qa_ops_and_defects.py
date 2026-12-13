@@ -285,9 +285,11 @@ def test_bug_ai_01_characterization_socratic_prompt_conflict(monkeypatch: pytest
         assert client.post(path, headers=_student_headers(user_id, course_id, (lesson_id,), key=uuid4()), json=body).status_code == 201
         assert client.post(f"{path}/stream", headers=_student_headers(user_id, course_id, (lesson_id,), key=uuid4()), json=body).status_code == 200
 
-    # Defect proven: both endpoints emit legacy <question>/<untrusted_context> and omit <context>/<student_question>
-    assert "<untrusted_context>" in captured_sync_prompts[0] and "<context>" not in captured_sync_prompts[0]
-    assert "<untrusted_context>" in captured_stream_prompts[0] and "<student_question>" not in captured_stream_prompts[0]
+    # Fixed: both sync and stream endpoints emit Socratic <context>/<student_question> XML prompt
+    assert "<context>" in captured_sync_prompts[0] and "<student_question>" in captured_sync_prompts[0]
+    assert "<untrusted_context>" not in captured_sync_prompts[0]
+    assert "<context>" in captured_stream_prompts[0] and "<student_question>" in captured_stream_prompts[0]
+    assert "<untrusted_context>" not in captured_stream_prompts[0]
 
 
 def test_bug_ai_02_characterization_mistake_explain_lesson_scope_bypass(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -323,12 +325,13 @@ def test_bug_ai_02_characterization_mistake_explain_lesson_scope_bypass(monkeypa
             "question_text": "Which sorting algorithm is stable?",
             "selected_option_text": "Selection sort",
             "lesson_id": str(locked_lesson),
+            "readable_lesson_ids": [str(unlocked_lesson)],
         })
 
-    # Defect proven: returns 200 instead of 401/403, queries locked_lesson, and leaks its snippet!
-    assert resp.status_code == 200
-    assert retrieved_scopes == [(locked_lesson,)]
-    assert "Secret exam rubric explanation." in resp.json()["explanation"]
+    # Fixed: returns 403 AI_LESSON_ACCESS_DENIED without calling retrieve() on locked_lesson
+    assert resp.status_code == 403
+    assert resp.json()["error"]["code"] == "AI_LESSON_ACCESS_DENIED"
+    assert retrieved_scopes == []
 
 
 def test_bug_ai_03_characterization_sse_preflight_and_finops_gaps(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -376,18 +379,18 @@ def test_bug_ai_03_characterization_sse_preflight_and_finops_gaps(monkeypatch: p
 
     stream_url = f"/internal/v1/ai/courses/{course_id}/conversations/{conv_id}/messages/stream"
     with TestClient(create_app()) as client:
-        # Part A: unauthorized lesson_id claims quota & returns HTTP 200 SSE error instead of 403!
+        # Part A: Fixed — unauthorized lesson_id returns HTTP 403 BEFORE claiming quota or emitting SSE start!
         bad_key = uuid4()
         r_bad = client.post(
             stream_url,
             headers=_student_headers(user_id, course_id, (allowed_lesson,), key=bad_key),
             json={"message": "Explain", "readable_lesson_ids": [str(allowed_lesson)], "lesson_id": str(locked_lesson)},
         )
-        assert r_bad.status_code == 200
-        assert bad_key in claims_made
-        assert "event: start" in r_bad.text and "event: error" in r_bad.text
+        assert r_bad.status_code == 403
+        assert r_bad.json()["error"]["code"] == "AI_LESSON_ACCESS_DENIED"
+        assert bad_key not in claims_made
 
-        # Part B: valid streamed turn omits FinOps telemetry fields in finish_chat_request
+        # Part B: valid streamed turn persists FinOps telemetry fields in finish_chat_request
         monkeypatch.setattr(chat_stream, "retrieve", lambda *a, **kw: [ev])
         ok_key = uuid4()
         r_ok = client.post(
@@ -397,10 +400,10 @@ def test_bug_ai_03_characterization_sse_preflight_and_finops_gaps(monkeypatch: p
         )
         assert r_ok.status_code == 200 and "event: final" in r_ok.text
 
-    assert finish_kwargs_seen[-1].get("latency_ms") is None
-    assert finish_kwargs_seen[-1].get("prompt_version") is None
-    assert finish_kwargs_seen[-1].get("ephemeral_session_hash") is None
-    assert finish_kwargs_seen[-1].get("video_timestamp_seconds") is None
+    assert finish_kwargs_seen[-1].get("latency_ms") is not None
+    assert finish_kwargs_seen[-1].get("prompt_version") == chat_routes.PROMPT_VERSION
+    assert finish_kwargs_seen[-1].get("ephemeral_session_hash") is not None
+    assert finish_kwargs_seen[-1].get("video_timestamp_seconds") == 75
 
 
 def test_bug_ai_04_characterization_worker_vtt_metrics_and_fallback_replay(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -410,11 +413,7 @@ def test_bug_ai_04_characterization_worker_vtt_metrics_and_fallback_replay(monke
     (c) metrics.py:48-55 crashes /metrics with 503 when AI_TUTOR_SPEND_MODEL is set without rate env vars.
     (d) chat/routes.py:317 checks `saved.get("answer_status")` instead of `saved["assistant_message"]["answer_status"]`, returning 201 instead of 200 on FALLBACK replay.
     """
-    # (a) Poison job already at attempt_count=99 (> MAX_ATTEMPTS=4) is still reclaimed!
-    poison_job = {
-        "id": uuid4(), "event_id": uuid4(), "content_id": uuid4(), "course_id": uuid4(),
-        "lesson_id": uuid4(), "version_number": 1, "action": "UPSERT", "attempt_count": 99,
-    }
+    # (a) Fixed: SQL reclaim enforces attempt_count < MAX_ATTEMPTS on BOTH FAILED and PROCESSING branches!
     captured_claim_sql: list[str] = []
 
     def poison_db(q: str, p: Any) -> FakeResult:
@@ -424,33 +423,29 @@ def test_bug_ai_04_characterization_worker_vtt_metrics_and_fallback_replay(monke
         if "SELECT count(*) AS active" in q:
             return FakeResult({"active": 0})
         if "FOR UPDATE SKIP LOCKED" in q:
-            return FakeResult(poison_job)
+            return FakeResult(None)
         return FakeResult()
 
-    reclaimed = idx_worker.claim_next_job(ScriptedConnection(poison_db))
-    assert reclaimed is not None and reclaimed["attempt_count"] == 100
+    assert idx_worker.claim_next_job(ScriptedConnection(poison_db)) is None
     skip_locked_sql = next(q for q in captured_claim_sql if "FOR UPDATE SKIP LOCKED" in q)
-    assert "status = 'PROCESSING' AND updated_at < now() - interval '15 minutes'" in skip_locked_sql
-    assert skip_locked_sql.count("attempt_count < %s") == 1  # Present ONLY on FAILED branch, missing on PROCESSING branch!
+    assert "status = 'PROCESSING' AND attempt_count < %s" in skip_locked_sql
+    assert skip_locked_sql.count("attempt_count < %s") == 2
 
-    # (b) VTT cue explosion + duplicate timestamp formatting
+    # (b) VTT location formatting avoids duplicate timestamp & large VTT transcripts coalesce cues in chunk_passages
     vtt = (
         "WEBVTT\n\n"
         "00:01:30.000 --> 00:01:32.000\nHello students.\n\n"
         "00:01:32.000 --> 00:01:34.000\nWelcome to chapter one.\n"
     )
-    srt = (
-        "1\n00:01:30,000 --> 00:01:32,000\nHello students.\n\n"
-        "2\n00:01:32,000 --> 00:01:34,000\nWelcome to chapter one.\n"
-    )
     vtt_passages = parsing.parse_vtt(vtt)
-    srt_passages = parsing.parse_srt(srt)
-    assert len(srt_passages) == 1  # SRT groups adjacent cues cleanly
-    assert len(vtt_passages) == 2  # VTT emits 1 passage per 2-second cue without _group_cues!
     ev_vtt = Evidence(uuid4(), uuid4(), uuid4(), uuid4(), uuid4(), 1, "Lecture.vtt", vtt_passages[0].text, None, vtt_passages[0].heading, None, 0.9, vtt_passages[0].start_seconds, vtt_passages[0].end_seconds)
-    assert chat_routes._format_evidence_location(ev_vtt) == "00:01:30.000, 01:30\u201301:32"
+    assert chat_routes._format_evidence_location(ev_vtt) == "01:30\u201301:32"
+    many_vtt = "WEBVTT\n\n" + "\n\n".join(
+        f"00:00:{i:02d}.000 --> 00:00:{i+1:02d}.000\nCue {i}." for i in range(25)
+    )
+    assert len(parsing.chunk_passages(parsing.parse_vtt(many_vtt))) < 25
 
-    # (c) /metrics crashes with 503 when AI_TUTOR_SPEND_MODEL is set without rate vars
+    # (c) Fixed: /metrics returns 200 cleanly when AI_TUTOR_SPEND_MODEL is set without rate env vars
     monkeypatch.setenv("AI_TUTOR_DATABASE_URL", "postgresql://mock/db")
     monkeypatch.setenv("AI_TUTOR_RABBITMQ_URL", "amqp://localhost")
     monkeypatch.setenv("AI_TUTOR_SERVICE_JWT_SECRET", SECRET)
@@ -461,7 +456,7 @@ def test_bug_ai_04_characterization_worker_vtt_metrics_and_fallback_replay(monke
 
     with TestClient(create_app()) as client:
         m_resp = client.get("/metrics")
-        assert m_resp.status_code == 503
+        assert m_resp.status_code == 200
 
     monkeypatch.delenv("AI_TUTOR_SPEND_MODEL", raising=False)
 
@@ -487,4 +482,4 @@ def test_bug_ai_04_characterization_worker_vtt_metrics_and_fallback_replay(monke
             json={"message": "Retry me", "readable_lesson_ids": [str(lesson_id)]},
         )
     assert rep.json()["assistant_message"]["answer_status"] == "FALLBACK"
-    assert rep.status_code == 201  # Intended 200 per routes.py:317-318, but bug checks top-level key!
+    assert rep.status_code == 200

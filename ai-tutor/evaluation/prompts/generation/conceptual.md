@@ -1,0 +1,1 @@
+Ask why or how a concept works, when it applies, or how two stated ideas differ. Require an explanation rather than recall alone. Ground every causal, conditional or comparative claim in the supplied evidence. Do not turn an unstated assumption into a fact. Keep the requested complexity appropriate to the target difficulty.

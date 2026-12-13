@@ -28,16 +28,25 @@ public class NotificationListener {
     private final RabbitTemplate rabbit;
     private final PlatformTransactionManager txManager;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.data.redis.core.StringRedisTemplate redis;
+
+    private final java.util.Set<String> localDispatchedEmails =
+            java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(
+                    new java.util.LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+                        @Override
+                        protected boolean removeEldestEntry(java.util.Map.Entry<String, Boolean> eldest) {
+                            return size() > 10_000;
+                        }
+                    }));
+
     /**
      * Persists the in-app notification in its own short REQUIRES_NEW transaction (preventing UnexpectedRollbackException
      * on concurrent dedupeKey races), then dispatches email asynchronously to {@code oep.worker.email} (WK-05, WK-06).
+     * Tracks email dispatch separately from in-app dedupe so a transient broker failure on retry does not drop email.
      */
     @RabbitListener(queues = MessagingConstants.QUEUE_NOTIFICATION)
     public void onNotification(NotificationRequestedEvent event) {
-        if (notifications.existsByDedupeKey(event.dedupeKey())) {
-            log.info("Duplicate notification delivery ignored: {}", event.dedupeKey());
-            return;
-        }
         String category = NotificationCategory.of(event.eventType());
         var pref = category == null ? null : preferences.findByUser_IdAndEventType(event.userId(), category).orElse(null);
         boolean inAppEnabled = pref == null || pref.isInAppEnabled();
@@ -47,7 +56,8 @@ public class NotificationListener {
             return;
         }
 
-        if (inAppEnabled) {
+        boolean alreadyPersisted = notifications.existsByDedupeKey(event.dedupeKey());
+        if (inAppEnabled && !alreadyPersisted) {
             TransactionTemplate reqNew = new TransactionTemplate(txManager);
             reqNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             try {
@@ -68,8 +78,38 @@ public class NotificationListener {
             }
         }
 
-        if (emailEnabled) {
+        if (emailEnabled && !isEmailAlreadyDispatched(event.dedupeKey())) {
             rabbit.convertAndSend(MessagingConstants.EXCHANGE, MessagingConstants.RK_EMAIL, event);
+            markEmailDispatched(event.dedupeKey());
+        } else if (alreadyPersisted) {
+            log.info("Duplicate notification delivery ignored: {}", event.dedupeKey());
+        }
+    }
+
+    private boolean isEmailAlreadyDispatched(String dedupeKey) {
+        if (dedupeKey == null) return false;
+        if (redis != null) {
+            try {
+                return Boolean.TRUE.equals(redis.hasKey("oep:email-dispatched:" + dedupeKey));
+            } catch (RuntimeException ignored) {
+                // fall through to local best-effort check
+            }
+        }
+        return localDispatchedEmails.contains(dedupeKey);
+    }
+
+    private void markEmailDispatched(String dedupeKey) {
+        if (dedupeKey == null) return;
+        if (localDispatchedEmails.size() > 10_000) {
+            localDispatchedEmails.clear();
+        }
+        localDispatchedEmails.add(dedupeKey);
+        if (redis != null) {
+            try {
+                redis.opsForValue().set("oep:email-dispatched:" + dedupeKey, "1", java.time.Duration.ofHours(24));
+            } catch (RuntimeException ignored) {
+                // best effort
+            }
         }
     }
 }

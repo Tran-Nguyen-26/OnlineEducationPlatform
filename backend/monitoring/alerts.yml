@@ -1,4 +1,4 @@
-# SLOs: availability 99.5% (5xx ratio < 0.5%), p95 latency < 500ms for reads, async pipeline backlog < 1 min.
+# SLOs: availability 99.5% (5xx ratio < 0.5%), p95 latency < 300ms for reads, async pipeline backlog < 1 min.
 groups:
   - name: oep-slo
     rules:
@@ -12,6 +12,11 @@ groups:
         for: 10m
         labels: {severity: ticket}
         annotations: {summary: "p95 latency above 300 ms on {{ $labels.application }}"}
+      - alert: HighConcurrentLoad
+        expr: sum(http_server_requests_active_seconds_active_count{application="api-gateway"}) > 500
+        for: 1m
+        labels: {severity: page}
+        annotations: {summary: "Concurrent active requests at API Gateway exceeded 500 CCU threshold"}
       - alert: ServiceDown
         expr: up{job="oep"} == 0
         for: 1m

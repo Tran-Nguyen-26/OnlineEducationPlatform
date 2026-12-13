@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 let apiPromise: Promise<any> | null = null
 function loadYouTubeApi(): Promise<any> {
   const w = window as any

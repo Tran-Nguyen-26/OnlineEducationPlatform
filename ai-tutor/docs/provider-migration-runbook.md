@@ -57,3 +57,7 @@ same untagged job queue at once. A true zero-downtime dual-worker migration
 needs destination-space ownership in the job schema and claim predicate.
 This runbook does not authorize deleting old vectors or source revisions;
 their retention and backup-purge windows still require an owner decision.
+
+## Moving from pgvector to Pinecone
+
+Provision a dense cosine index with the active embedding dimension (currently 1,024), then follow the new-space procedure above with `VECTOR_STORE=pinecone` on the new worker/API instance. Before cutover, compare exact pgvector, HNSW and Pinecone on the same reviewed questions: Recall@5, MRR@5, current-source and cross-course isolation, source deletion/replay, p50/p95 query and chat latency, failure rate and storage/query cost. Live Pinecone credentials and a cutover have not been tested here. Keep the old pgvector space and backups until rollback and retention windows close.

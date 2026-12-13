@@ -260,9 +260,9 @@ export function CompletionPanel({ courseId }: { courseId: string }) {
               })}
             </div>
             <div className="mt-1.5 flex justify-between text-[11px] text-slate-400">
-              <span>0–6: Detractor</span>
-              <span>7–8: Passive</span>
-              <span>9–10: Promoter</span>
+              <span>0–6: Chưa hài lòng</span>
+              <span>7–8: Trung lập</span>
+              <span>9–10: Rất hài lòng</span>
             </div>
           </div>
 

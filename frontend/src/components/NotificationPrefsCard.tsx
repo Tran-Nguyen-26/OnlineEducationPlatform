@@ -1,17 +1,26 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../lib/apiClient'
+import { useAuth } from '../auth/AuthContext'
 import type { NotificationPrefs } from '../types/api'
 
-const ROWS: { key: keyof NotificationPrefs; title: string; text: string }[] = [
-  { key: 'COURSE_UPDATES', title: 'Thông báo khóa học', text: 'Thông báo từ giáo viên, buổi học mới, được xếp chỗ từ danh sách chờ' },
-  { key: 'GRADING', title: 'Chấm điểm & phúc khảo', text: 'Bài được chấm, điểm điều chỉnh, kết quả phúc khảo, bài nộp mới (giáo viên)' },
-  { key: 'REMINDERS', title: 'Nhắc hạn', text: 'Quiz và bài tập sắp đến hạn, mã mời sắp hết hạn' },
-  { key: 'MESSAGES', title: 'Tin nhắn hỏi đáp', text: 'Câu hỏi và trả lời trong khóa học' },
-]
+function rowsForRole(isInstructor: boolean): { key: keyof NotificationPrefs; title: string; text: string }[] {
+  return [
+    { key: 'COURSE_UPDATES', title: 'Thông báo khóa học', text: 'Thông báo từ giáo viên, buổi học mới, được xếp chỗ từ danh sách chờ' },
+    {
+      key: 'GRADING',
+      title: 'Chấm điểm & phúc khảo',
+      text: isInstructor ? 'Bài nộp mới cần chấm, kết quả phúc khảo' : 'Bài được chấm, điểm điều chỉnh, kết quả phúc khảo',
+    },
+    { key: 'REMINDERS', title: 'Nhắc hạn', text: 'Quiz và bài tập sắp đến hạn, mã mời sắp hết hạn' },
+    { key: 'MESSAGES', title: 'Tin nhắn hỏi đáp', text: 'Câu hỏi và trả lời trong khóa học' },
+  ]
+}
 
 /** Per-category switches for in-app notifications. System announcements and certificates are always delivered. */
 export function NotificationPrefsCard() {
+  const { user } = useAuth()
+  const rows = rowsForRole(user?.role === 'INSTRUCTOR' || user?.role === 'ADMIN')
   const queryClient = useQueryClient()
   const [local, setLocal] = useState<Partial<NotificationPrefs>>({})
   const prefs = useQuery({
@@ -34,7 +43,7 @@ export function NotificationPrefsCard() {
       <h2 className="mb-1 text-lg font-semibold text-slate-900">Nhận thông báo</h2>
       <p className="mb-4 text-sm text-slate-500">Chọn loại thông báo trong ứng dụng bạn muốn nhận. Thông báo hệ thống và chứng chỉ luôn được gửi.</p>
       <div className="divide-y divide-slate-100">
-        {ROWS.map((r) => (
+        {rows.map((r) => (
           <label key={r.key} className="flex cursor-pointer items-center justify-between gap-4 py-3">
             <div>
               <div className="text-sm font-medium text-slate-900">{r.title}</div>

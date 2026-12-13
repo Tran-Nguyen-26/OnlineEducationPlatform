@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, ExternalLink, FileText, Link2, Maximize2 } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
+import { browserStorageUrl } from '../../../lib/storageUrl'
+
 import { Markdown } from '../../../lib/markdown'
 import type { ContentType, OutlineContent, ViewUrlResponse } from '../../../types/api'
 import { Button } from '../../../components/ui/Button'
@@ -230,6 +232,7 @@ export function LessonContent({
   const subtitleUrl = view.data?.subtitleUrl ?? blobSubtitleUrl
   const watermarkText = view.data?.watermarkText ?? null
   const isPdf = content.contentType === 'PDF' || content.mimeType === 'application/pdf'
+  const pdfUrl = url && isPdf ? browserStorageUrl(url) : url
   const isImage = !isVideo && !isPdf && isImageFile(content.mimeType, content.fileName)
 
   return (
@@ -320,7 +323,7 @@ export function LessonContent({
           )}
         </div>
       )}
-      {url && isPdf && <iframe src={url} title={content.title ?? 'PDF'} className="h-[70vh] w-full rounded-2xl border border-indigo-100 bg-white" />}
+      {pdfUrl && isPdf && <iframe src={pdfUrl} title={content.title ?? 'PDF'} className="h-[70vh] w-full rounded-2xl border border-indigo-100 bg-white" />}
       {url && isImage && (
         <div className="space-y-1">
           <ImagePreview url={url} fileName={content.fileName} />
@@ -335,7 +338,7 @@ export function LessonContent({
         </a>
       )}
       {url && isPdf && (
-        <a href={url} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline">
+        <a href={pdfUrl} target="_blank" rel="noreferrer noopener" className="mt-1 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-indigo-700 hover:underline">
           <ExternalLink size={12} /> Mở trong tab mới{content.fileName ? ` (${content.fileName})` : ''}
         </a>
       )}

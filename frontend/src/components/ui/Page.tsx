@@ -1,4 +1,4 @@
-import type { ComponentType, KeyboardEvent, ReactNode } from 'react'
+import { useEffect, useRef, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 
 /** Page title row used by admin/teacher pages: title + optional subtitle on the left, actions on the right. */
@@ -52,6 +52,13 @@ export function TabBar<K extends string>({ tabs, active, onChange, className, la
   idPrefix?: string
   panelId?: string
 }) {
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const activeBtn = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+    activeBtn?.scrollIntoView?.({ inline: 'center', block: 'nearest' })
+  }, [active])
+
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number
     switch (event.key) {
@@ -68,7 +75,7 @@ export function TabBar<K extends string>({ tabs, active, onChange, className, la
   }
 
   return (
-    <div className={cn('scroll-thin mb-6 flex gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-1', className)} role="tablist" aria-label={label}>
+    <div ref={listRef} className={cn('scroll-thin mb-6 flex gap-1 overflow-x-auto rounded-xl bg-slate-100/80 p-1', className)} role="tablist" aria-label={label}>
       {tabs.map((t, index) => (
         <button
           key={t.key}

@@ -1,0 +1,82 @@
+Unable to find image 'grafana/k6:latest' locally
+latest: Pulling from grafana/k6
+e2de96513ba9: Pulling fs layer
+b46f6d67c0bc: Pulling fs layer
+2fdc73d4d0db: Pulling fs layer
+4f4fb700ef54: Pulling fs layer
+4f4fb700ef54: Waiting
+b46f6d67c0bc: Verifying Checksum
+b46f6d67c0bc: Download complete
+2fdc73d4d0db: Verifying Checksum
+2fdc73d4d0db: Download complete
+4f4fb700ef54: Verifying Checksum
+4f4fb700ef54: Download complete
+e2de96513ba9: Verifying Checksum
+e2de96513ba9: Download complete
+e2de96513ba9: Pull complete
+b46f6d67c0bc: Pull complete
+2fdc73d4d0db: Pull complete
+4f4fb700ef54: Pull complete
+Digest: sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e
+Status: Downloaded newer image for grafana/k6:latest
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:GET attempt-status}
+    ✓ 'p(95)<500' p(95)=41.42ms
+
+    http_req_duration{name:POST start-attempt}
+    ✗ 'p(95)<1500' p(95)=3.12s
+
+    http_req_duration{name:POST submit-attempt}
+    ✓ 'p(95)<1500' p(95)=51.44ms
+
+    http_req_duration{name:PUT draft-sync}
+    ✓ 'p(95)<500' p(95)=362.7ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    mass_exam_graded
+    ✓ 'count>=495' count=500
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 1500    23.85843/s
+    checks_succeeded...: 100.00% 1500 out of 1500
+    checks_failed......: 0.00%   0 out of 1500
+
+    ✓ start 200
+    ✓ draft 200
+    ✓ submit 200 or 202
+
+    CUSTOM
+    mass_exam_graded.................: 500    7.95281/s
+    submit_to_graded_ms..............: avg=1065.026 med=1031    p(90)=1078.1  p(95)=1169.5  p(99)=2121.02  max=2385    
+
+    HTTP
+    http_req_duration................: avg=1.11s    med=28.72ms p(90)=3.16s   p(95)=3.93s   p(99)=4.12s    max=4.21s   
+      { expected_response:true }.....: avg=1.11s    med=28.72ms p(90)=3.16s   p(95)=3.93s   p(99)=4.12s    max=4.21s   
+      { name:GET attempt-status }....: avg=18.93ms  med=12.76ms p(90)=26.47ms p(95)=41.42ms p(99)=170.68ms max=240.49ms
+      { name:POST start-attempt }....: avg=2.49s    med=2.51s   p(90)=3.05s   p(95)=3.12s   p(99)=3.17s    max=3.18s   
+      { name:POST submit-attempt }...: avg=24.45ms  med=15.91ms p(90)=37.77ms p(95)=51.44ms p(99)=237.28ms max=267.74ms
+      { name:PUT draft-sync }........: avg=60.88ms  med=20.48ms p(90)=67.49ms p(95)=362.7ms p(99)=821.9ms  max=905.11ms
+    http_req_failed..................: 0.00%  0 out of 2510
+    http_reqs........................: 2510   39.923107/s
+
+    EXECUTION
+    iteration_duration...............: avg=56.06s   med=55.97s  p(90)=1m0s    p(95)=1m1s    p(99)=1m2s     max=1m2s    
+    iterations.......................: 500    7.95281/s
+    vus..............................: 8      min=8         max=500
+    vus_max..........................: 500    min=500       max=500
+
+    NETWORK
+    data_received....................: 3.9 MB 63 kB/s
+    data_sent........................: 3.0 MB 47 kB/s
+
+
+
+time="2026-11-29T15:57:48Z" level=error msg="failed to handle the end-of-test summary" error="Could not save some summary information:\n\t- could not open '/work/results/mass-exam-500-20261129-225640.json': open /work/results/mass-exam-500-20261129-225640.json: permission denied"
+time="2026-11-29T15:57:49Z" level=error msg="thresholds on metrics 'http_req_duration{name:POST start-attempt}' have been crossed"

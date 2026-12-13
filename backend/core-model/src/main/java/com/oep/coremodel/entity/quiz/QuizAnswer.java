@@ -34,6 +34,10 @@ public class QuizAnswer extends BaseEntity {
     @Column(name = "selected_option_data", nullable = true, columnDefinition = "jsonb")
     private String selectedOptionData;
 
+    /** Hash of the question and answer key at submission; guards later AI review. */
+    @Column(name = "review_snapshot_hash", length = 64)
+    private String reviewSnapshotHash;
+
     @Column(name = "text_answer", nullable = true, columnDefinition = "text")
     private String textAnswer;
 

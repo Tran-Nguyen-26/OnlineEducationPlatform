@@ -92,9 +92,6 @@ def run(*, base_url: str, subject_id: str, admin_email: str,
                      {"status": "PUBLISHED"})
             sources = [
                 ("DOCUMENT", "smoke.docx", DOCX_MIME, _docx()),
-                ("FILE", "smoke.vtt", "text/vtt",
-                 b"WEBVTT\n\n00:01:30.000 --> 00:01:35.000\n"
-                 b"The verification token is blue-river-83.\n"),
             ]
             for position, (kind, name, mime, payload) in enumerate(sources, start=1):
                 report["stage"] = "upload_" + name

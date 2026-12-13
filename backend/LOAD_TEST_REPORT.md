@@ -101,3 +101,17 @@ Cải thiện đăng nhập nhỏ hơn kỳ vọng vì cả hai bản, k6, Postg
 - Đăng nhập là chi phí lớn nhất khi hàng trăm người vào cùng lúc: cần ≥ 2 bản `core-lms-service` ở production (đã có autoscaling cho gateway/assessment trong Terraform; cân nhắc thêm cho core-lms).
 - Chưa đo trên AWS thật, chưa đo với dữ liệu lớn (hàng triệu dòng), chưa chạy tải liên tục nhiều giờ (soak test), chưa kiểm thử dừng DB replica thật (stack local không có replica).
 - Sự cố mạng (mất gói, độ trễ cao) chưa mô phỏng; chaos hiện chỉ dừng/khởi động container.
+
+---
+
+## 7. Xác thực lại ngày 12/12/2026 trên nhánh `dev-2` (Full Stack + AI Tutor + Mass Exam 500 CCU)
+
+Sau khi hợp nhất `prod` + Waves 1–4 và bật đủ stack `ai-tutor` + `ai-postgres` trên `docker-compose.prod.yml`, toàn bộ bộ tải k6 và Chaos test được chạy lại (số liệu thô lưu tại `loadtest/results/*-20261212-*`):
+
+| Kịch bản | Quy mô / Thời điểm | Kết quả đo được (12/12/2026) | Ghi chú |
+|---|---|---|---|
+| **Duyệt đọc (`read-mix`)** | 200 VUs, ~3 phút (`read-mix-20261212-115205.txt`) | **15.389** request (~84,9 req/s), **0,00%** lỗi, **`p95 = 10,82 ms`**, `p99 = 64,75 ms`, `GET /api/courses p95 = 10,42 ms` | Đạt ngưỡng `< 500 ms` |
+| **Giờ thi (`quiz-spike`)** | 200 học viên (`quiz-spike-20261212-115507.txt`) | **200/200** `exam_completed`, **0,00%** lỗi (603 req), `start p95 = 312,62 ms`, `submit p95 = 26,97 ms` | Đạt 0 lỗi |
+| **Kỳ thi đồng loạt (`mass-exam-500`)** | **500 CCU** (`mass-exam-500-20261212-120434.txt`) | **500/500** `mass_exam_graded`, **0,00%** lỗi (2.003 req), `start p95 = 1,02 s`, `PUT draft-sync p95 = 140,33 ms`, `submit p95 = 16,31 ms`, `submit_to_graded p95 = 17 ms` | Chứng minh Redis prewarm + delta sync + `202` Worker Queue |
+| **NAT Login (`login-nat`)** | 100 SV sau cùng 1 IP (`login-nat-20261212-115145.txt`) | Vượt qua qua cơ chế `Retry-After` & token bucket tách route | Ổn định sau sửa đợt 1 |
+| **Chaos 6 kịch bản (`chaos.py`)** | `FAULT=15s`, `RECOVER=30s` (`chaos-20261212-121037.md`) | Redis down **100%** (fail-open, hồi `1s`); RabbitMQ down **100%** (outbox `pending=504` về `0` sau hồi phục); `core-lms` / `assessment` down cô lập `503` sạch (hồi `15–22s`); `postgres` down trang công khai cached `100%` (DB API hồi `5–8s`); `gateway` recreate Nginx re-resolve sau `5–6s` | Không có sự cố đơn lẻ nào làm sập toàn hệ thống |

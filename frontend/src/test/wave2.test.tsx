@@ -428,8 +428,8 @@ describe('Wave 2 frontend features', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('POST_TEST (Sau bài)')).toBeInTheDocument()
-    expect(screen.getByText('MINI_QUIZ (Luyện tập)')).toBeInTheDocument()
+    expect(await screen.findByText('Kiểm tra sau bài')).toBeInTheDocument()
+    expect(screen.getByText('Mini-quiz luyện tập')).toBeInTheDocument()
     expect(screen.getByText(/Trọng số: 40%/)).toBeInTheDocument()
 
     expect(screen.getByRole('button', { name: 'Đã khóa (Lưu trữ)' })).toBeDisabled()

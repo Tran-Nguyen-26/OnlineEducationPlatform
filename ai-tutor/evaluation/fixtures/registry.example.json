@@ -1,0 +1,22 @@
+{
+  "fixtures": {},
+  "documents": [],
+  "document_lessons": {
+    "EXAMPLE-DOC-1": "EXAMPLE-LESSON-1"
+  },
+  "default_scopes": {
+    "data-structures-algorithms": {
+      "evaluation_identity_id": "EXAMPLE-STUDENT",
+      "account_role": "student",
+      "active_enrollment": true,
+      "course_published": true,
+      "course_open": true,
+      "active_non_mini_quiz_exam_attempt": false,
+      "current_course_id": "data-structures-algorithms",
+      "permitted_course_ids": ["data-structures-algorithms"],
+      "readable_lesson_ids": ["EXAMPLE-LESSON-1"],
+      "readable_document_ids": ["EXAMPLE-DOC-1"],
+      "expected_access_decision": "allow"
+    }
+  }
+}

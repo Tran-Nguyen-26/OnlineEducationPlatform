@@ -1,7 +1,11 @@
 # Báo cáo Kiểm định Đồng bộ Kiến trúc & Khoảng trống Nghiệp vụ (v1.4 Alignment & Gap Report)
 
+> **[CẬP NHẬT ĐỒNG BỘ 12/12/2026]:** Tài liệu bên dưới là ảnh chụp kiểm định lịch sử tại commit `30b01e5` (`2026-11-28`, **trước** khi triển khai Waves 0–4). Tính đến **12/12/2026** trên nhánh `dev-2`:
+> - Toàn bộ cụm lỗi **`BUG-01..06`** và các khoảng trống **`GAP-01..28`** / **`Wave 0..4`** (Email OTP/Dormant/Root Admin, Blind Grading, Appeal cùng môn, Claim/Lock 30p, Mass Exam 500 CCU `mass-exam-500.js`, Open Badges 3.0 + UI/API thu hồi chứng chỉ, ép CSAT/NPS trước khi hoàn thành khóa, AI Tutor Socratic + `V12` HNSW 768/1024 + gỡ `.vtt` khỏi RAG + tối ưu Mistake Cache Hit, k6 12/12 + Chaos 6 kịch bản) **đã được xử lý và kiểm chứng pass toàn bộ suite FE/BE/AI**.
+> - Các hạng mục Production nâng cao vẫn còn mở cho giai đoạn sau gồm: nâng cấp Edge HLS từ Signed URLs sang Signed Cookies hoặc PA-B Cloudflare R2 khi băng thông > 1 TB/tháng, deploy stack `ecs-managed`, Scheduled Pre-warming tự động đọc lịch thi, và nghiệm thu blind human review / tải 20 chat AI với quota provider thật ([nonfunctional-status-2026-12-11.md](../ai-tutor/docs/nonfunctional-status-2026-12-11.md)).
+
 **Dự án:** Online Education Platform (OEP — Project 8)  
-**Nhánh / Commit kiểm định:** `feat/v1.4-align-and-fix` @ `30b01e5` (`docs: unify BRD, SRS, and architecture v1.4`)  
+**Nhánh / Commit kiểm định (snapshot lịch sử):** `feat/v1.4-align-and-fix` @ `30b01e5` (`docs: unify BRD, SRS, and architecture v1.4`)  
 **Tài liệu chuẩn đối chiếu:** [ARCHITECTURE_AI_CONTEXT.md](ARCHITECTURE_AI_CONTEXT.md) · [BRD_Project8_OEP.md](BRD_Project8_OEP.md) · [BUG_REPORT_AND_PLAN.md](BUG_REPORT_AND_PLAN.md)  
 **Ngày lập báo cáo:** 2026-11-28  
 **Phạm vi kiểm định:** Toàn bộ mã nguồn (`frontend/`, `backend/api-gateway`, `backend/core-lms-service`, `backend/assessment-service`, `backend/worker-service`, `backend/core-model`, `ai-tutor/`, `backend/monitoring/`, `infra/aws/`, `.github/workflows/`) — chế độ chỉ đọc.

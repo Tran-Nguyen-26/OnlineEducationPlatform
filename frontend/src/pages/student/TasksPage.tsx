@@ -56,7 +56,19 @@ export function TasksPage() {
             <thead className="bg-[#f4f3ff] text-slate-600"><tr><th className="px-5 py-3.5 font-semibold">Loại</th><th className="px-5 py-3.5 font-semibold">Tên</th><th className="px-5 py-3.5 font-semibold">Khóa học</th><th className="px-5 py-3.5 font-semibold">Hạn nộp</th><th className="px-5 py-3.5 font-semibold">Trạng thái</th><th className="px-5 py-3.5 font-semibold">Điểm</th></tr></thead>
             <tbody className="divide-y divide-indigo-50">
               {loading && <tr><td className="px-5 py-8 text-slate-500" colSpan={6}><span className="inline-flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-700" />Đang tải bài tập và quiz…</span></td></tr>}
-              {!loading && rows.map((task) => <tr key={task.key} className="transition hover:bg-indigo-50/50"><td className="px-5 py-4"><span className="inline-flex items-center gap-2 text-slate-600">{task.kind === 'QUIZ' ? <FileQuestion size={16} className="text-indigo-700" /> : <ClipboardList size={16} className="text-indigo-700" />}{task.kind === 'QUIZ' ? 'Quiz' : 'Bài tập'}</span></td><td className="max-w-sm px-5 py-4 font-semibold text-slate-950"><Link to={`/student/courses/${task.courseId}`} className="hover:text-indigo-700 hover:underline">{task.title}</Link></td><td className="px-5 py-4 text-slate-600">{task.courseTitle}</td><td className="px-5 py-4 text-slate-600">{formatDeadline(task.deadline)}</td><td className="px-5 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${statusTone[task.status]}`}>{STATUS_LABEL[task.status]}</span></td><td className="px-5 py-4 font-semibold text-slate-800">{task.score != null ? (task.maxScore ? `${task.score}/${task.maxScore}` : task.score) : '—'}</td></tr>)}
+              {!loading && rows.map((task) => {
+                const targetUrl = `/student/courses/${task.courseId}?view=${task.kind === 'QUIZ' ? 'quizzes' : 'assignments'}`
+                return (
+                  <tr key={task.key} className="transition hover:bg-indigo-50/50">
+                    <td className="px-5 py-4"><span className="inline-flex items-center gap-2 text-slate-600">{task.kind === 'QUIZ' ? <FileQuestion size={16} className="text-indigo-700" /> : <ClipboardList size={16} className="text-indigo-700" />}{task.kind === 'QUIZ' ? 'Quiz' : 'Bài tập'}</span></td>
+                    <td className="max-w-sm px-5 py-4 font-semibold text-slate-950"><Link to={targetUrl} className="hover:text-indigo-700 hover:underline">{task.title}</Link></td>
+                    <td className="px-5 py-4 text-slate-600">{task.courseTitle}</td>
+                    <td className="px-5 py-4 text-slate-600">{formatDeadline(task.deadline)}</td>
+                    <td className="px-5 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${statusTone[task.status]}`}>{task.inProgress ? 'Đang làm' : STATUS_LABEL[task.status]}</span></td>
+                    <td className="px-5 py-4 font-semibold text-slate-800">{task.score != null ? (task.maxScore ? `${task.score}/${task.maxScore}` : task.score) : '—'}</td>
+                  </tr>
+                )
+              })}
               {!loading && !error && rows.length === 0 && <tr><td className="px-5 py-12 text-center text-slate-500" colSpan={6}><CheckCircle2 size={24} className="mx-auto mb-2 text-emerald-700" />Không có mục nào trong trạng thái này.</td></tr>}
             </tbody>
           </table>
@@ -64,13 +76,18 @@ export function TasksPage() {
 
         <div className="space-y-3 p-3 lg:hidden">
           {loading && <div className="space-y-3 p-2" aria-live="polite"><div className="h-32 animate-pulse rounded-2xl bg-indigo-50" /><div className="h-32 animate-pulse rounded-2xl bg-indigo-50" /></div>}
-          {!loading && rows.map((task) => <article key={task.key} className="rounded-2xl border border-indigo-100 bg-white p-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-800">{task.kind === 'QUIZ' ? <FileQuestion size={15} /> : <ClipboardList size={15} />}{task.kind === 'QUIZ' ? 'Quiz' : 'Bài tập'}</span><span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${statusTone[task.status]}`}>{STATUS_LABEL[task.status]}</span></div>
-            <h2 className="font-bold leading-snug text-slate-950"><Link to={`/student/courses/${task.courseId}`} className="hover:text-indigo-700">{task.title}</Link></h2>
-            <p className="mt-1 text-sm text-slate-600">{task.courseTitle}</p>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-indigo-50 pt-3 text-xs text-slate-600"><span className="inline-flex items-center gap-1.5"><CalendarClock size={14} />{formatDeadline(task.deadline)}</span><span>Điểm: <strong className="text-slate-900">{task.score != null ? (task.maxScore ? `${task.score}/${task.maxScore}` : task.score) : '—'}</strong></span></div>
-            <Link to={`/student/courses/${task.courseId}`} className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-indigo-700">Mở khóa học <ArrowRight size={15} /></Link>
-          </article>)}
+          {!loading && rows.map((task) => {
+            const targetUrl = `/student/courses/${task.courseId}?view=${task.kind === 'QUIZ' ? 'quizzes' : 'assignments'}`
+            return (
+              <article key={task.key} className="rounded-2xl border border-indigo-100 bg-white p-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-800">{task.kind === 'QUIZ' ? <FileQuestion size={15} /> : <ClipboardList size={15} />}{task.kind === 'QUIZ' ? 'Quiz' : 'Bài tập'}</span><span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${statusTone[task.status]}`}>{task.inProgress ? 'Đang làm' : STATUS_LABEL[task.status]}</span></div>
+                <h2 className="font-bold leading-snug text-slate-950"><Link to={targetUrl} className="hover:text-indigo-700">{task.title}</Link></h2>
+                <p className="mt-1 text-sm text-slate-600">{task.courseTitle}</p>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-indigo-50 pt-3 text-xs text-slate-600"><span className="inline-flex items-center gap-1.5"><CalendarClock size={14} />{formatDeadline(task.deadline)}</span><span>Điểm: <strong className="text-slate-900">{task.score != null ? (task.maxScore ? `${task.score}/${task.maxScore}` : task.score) : '—'}</strong></span></div>
+                <Link to={targetUrl} className="mt-3 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-indigo-700">Mở {task.kind === 'QUIZ' ? 'quiz' : 'bài tập'} <ArrowRight size={15} /></Link>
+              </article>
+            )
+          })}
           {!loading && !error && rows.length === 0 && <div className="px-4 py-10 text-center text-sm text-slate-500"><CheckCircle2 size={24} className="mx-auto mb-2 text-emerald-700" />Không có mục nào trong trạng thái này.</div>}
         </div>
       </div>

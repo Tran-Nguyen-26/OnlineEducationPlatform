@@ -5,7 +5,7 @@ import { Badge } from '../../components/Badge'
 import { useCourseTasks } from './useCourseTasks'
 
 export function GradesPage() {
-  const { tasks, progress, loading, error } = useCourseTasks()
+  const { tasks, progress, loading, error } = useCourseTasks({ statuses: ['ACTIVE', 'COMPLETED', 'ARCHIVED_STATIC'] })
   const appeals = useQuery({
     queryKey: ['student', 'appeals'],
     queryFn: () => apiClient.get<AppealResponse[]>('/api/appeals/mine').then((r) => r.data),
@@ -19,7 +19,7 @@ export function GradesPage() {
       {loading && <div className="mb-4 animate-pulse rounded-2xl bg-white p-4 text-sm text-slate-500">Đang tải điểm học tập…</div>}
       {error && <p role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{getApiErrorMessage(error)}</p>}
       <div className="grid gap-4 md:grid-cols-2">
-        {progress.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPLETED').map((course) => {
+        {progress.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPLETED' || p.status === 'ARCHIVED_STATIC').map((course) => {
           const rows = tasks.filter((t) => t.courseId === course.courseId && t.score != null)
           return (
             <section key={course.enrollmentId} className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-[0_4px_18px_rgb(73_56_161/0.05)]">

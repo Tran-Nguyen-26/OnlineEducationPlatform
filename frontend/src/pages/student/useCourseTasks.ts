@@ -12,17 +12,19 @@ export interface CourseTask {
   title: string
   deadline: string | null
   status: TaskStatus
+  inProgress?: boolean
   score: number | null
   maxScore: number | null
 }
 
-/** Quizzes/assignments live in assessment-service per course, so aggregate across the student's ACTIVE courses client-side. */
-export function useCourseTasks() {
+/** Quizzes/assignments live in assessment-service per course, so aggregate across the student's enrolled courses client-side. */
+export function useCourseTasks(options?: { statuses?: string[] }) {
+  const includedStatuses = options?.statuses ?? ['ACTIVE']
   const progressQuery = useQuery({
     queryKey: ['student', 'progress'],
     queryFn: () => apiClient.get<MyProgressResponse[]>('/api/enrollments/progress').then((r) => r.data),
   })
-  const activeCourses = (progressQuery.data ?? []).filter((p) => p.status === 'ACTIVE')
+  const activeCourses = (progressQuery.data ?? []).filter((p) => includedStatuses.includes(p.status))
 
   const quizQueries = useQueries({
     queries: activeCourses.map((c) => ({
@@ -50,7 +52,8 @@ export function useCourseTasks() {
         courseTitle: course.courseTitle,
         title: q.title,
         deadline: q.deadline,
-        status: q.attemptsUsed > 0 ? 'DONE' : expired || q.locked ? 'OVERDUE' : 'TODO',
+        status: q.hasInProgress ? 'TODO' : q.attemptsUsed > 0 ? 'DONE' : expired || q.locked ? 'OVERDUE' : 'TODO',
+        inProgress: q.hasInProgress,
         score: q.bestScore,
         maxScore: null,
       })

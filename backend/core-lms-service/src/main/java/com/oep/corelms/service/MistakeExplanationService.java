@@ -173,6 +173,9 @@ public class MistakeExplanationService {
     @Autowired(required = false)
     private RestClient.Builder restClientBuilder;
 
+    @Autowired(required = false)
+    private LessonAccessService lessonAccess;
+
     @Value("${oep.ai-tutor.enabled:false}")
     private boolean aiTutorEnabled;
 
@@ -215,6 +218,7 @@ public class MistakeExplanationService {
     public MistakeExplainResponse explain(UUID userId, String role, UUID courseId, ExplainMistakeRequest request) {
         long startNanos = System.nanoTime();
         ValidatedContext ctx = tx.execute(status -> validateStudentContext(userId, role, courseId, request));
+        checkNoBlockingExam(userId, courseId, ctx.enrollmentId());
 
         String key = cacheKey(request.questionId(), request.selectedOptionId(), DEFAULT_PROMPT_VERSION);
         CachedMistake redisHit = readRedisCache(key);
@@ -258,7 +262,6 @@ public class MistakeExplanationService {
             throw new BusinessException(ErrorCode.EXAM_PANIC_MODE,
                     "Hệ thống đang ưu tiên băng thông cho kỳ thi tập trung, tạm ngưng gọi AI tạo giải thích mới");
         }
-        checkNoBlockingExam(userId, courseId, ctx.enrollmentId());
 
         GeneratedExplanation generated = generateExplanation(userId, courseId, ctx);
         AiMistakeExplanation saved = persistGenerated(courseId, request.questionId(), request.selectedOptionId(), generated);
@@ -365,7 +368,9 @@ public class MistakeExplanationService {
         QuestionOption selectedOption = validateOptionOfQuestion(request.questionId(), request.selectedOptionId());
 
         if (request.attemptId() != null) {
-            enforcePostTestVisibility(courseId, enrollment, request.attemptId());
+            enforceAttemptVisibility(courseId, enrollment, request.attemptId());
+        } else if (!enrollment.isEffectivelyArchived(Instant.now())) {
+            enforceVisibilityWithoutAttemptId(courseId, enrollment, request.questionId());
         }
 
         String correctOptionText = options.findByQuestion_IdOrderByPositionAsc(request.questionId()).stream()
@@ -381,20 +386,71 @@ public class MistakeExplanationService {
                 correctOptionText.isBlank() ? null : correctOptionText);
     }
 
-    private void enforcePostTestVisibility(UUID courseId, Enrollment enrollment, UUID attemptId) {
+    private void enforceVisibilityWithoutAttemptId(UUID courseId, Enrollment enrollment, UUID questionId) {
+        if (em == null) {
+            return;
+        }
+        var attemptsQuery = em.createQuery(
+                "select a from QuizAttempt a where a.enrollment.id = :eid and a.quiz.course.id = :cid "
+                        + "and a.quiz.id in (select qq.quiz.id from QuizQuestion qq where qq.question.id = :qid) "
+                        + "order by a.submittedAt desc nulls first, a.startedAt desc",
+                QuizAttempt.class);
+        if (attemptsQuery != null) {
+            List<QuizAttempt> found = attemptsQuery
+                    .setParameter("eid", enrollment.getId())
+                    .setParameter("cid", courseId)
+                    .setParameter("qid", questionId)
+                    .setMaxResults(1)
+                    .getResultList();
+            if (!found.isEmpty()) {
+                enforceAttemptVisibility(courseId, enrollment, found.get(0));
+                return;
+            }
+        }
+        var restrictedQuizQuery = em.createQuery(
+                "select count(qq) from QuizQuestion qq where qq.question.id = :qid "
+                        + "and qq.quiz.course.id = :cid and qq.quiz.quizType in (:post, :mass)",
+                Long.class);
+        if (restrictedQuizQuery != null) {
+            Long restricted = restrictedQuizQuery
+                    .setParameter("qid", questionId)
+                    .setParameter("cid", courseId)
+                    .setParameter("post", QuizType.POST_TEST)
+                    .setParameter("mass", QuizType.MASS_EXAM)
+                    .getSingleResult();
+            if (restricted != null && restricted > 0) {
+                throw new BusinessException(ErrorCode.FORBIDDEN,
+                        "Giải thích lỗi sai chỉ hiển thị sau khi bạn hoàn thành bài kiểm tra");
+            }
+        }
+    }
+
+    private void enforceAttemptVisibility(UUID courseId, Enrollment enrollment, UUID attemptId) {
         QuizAttempt attempt = quizAttempts.findById(attemptId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Quiz attempt not found"));
+        enforceAttemptVisibility(courseId, enrollment, attempt);
+    }
+
+    private void enforceAttemptVisibility(UUID courseId, Enrollment enrollment, QuizAttempt attempt) {
         if (!attempt.getEnrollment().getId().equals(enrollment.getId())
                 || !attempt.getQuiz().getCourse().getId().equals(courseId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Attempt does not belong to this student or course");
         }
         Quiz quiz = attempt.getQuiz();
-        if (quiz.getQuizType() != QuizType.POST_TEST) {
+        if (quiz.getQuizType() == QuizType.PRE_TEST) {
             return;
         }
         if (attempt.getStatus() == QuizAttemptStatus.IN_PROGRESS || attempt.getStatus() == QuizAttemptStatus.QUEUED) {
             throw new BusinessException(ErrorCode.FORBIDDEN,
                     "Giải thích lỗi sai chỉ hiển thị sau khi bài kiểm tra đã hoàn tất");
+        }
+        if (quiz.getQuizType() == QuizType.MASS_EXAM) {
+            Instant releaseAt = quiz.getEndTime() != null ? quiz.getEndTime() : quiz.getDeadline();
+            if (releaseAt == null || Instant.now().isBefore(releaseAt)) {
+                throw new BusinessException(ErrorCode.FORBIDDEN,
+                        "Giải thích lỗi sai của kỳ thi tập trung chỉ hiển thị sau khi ca thi kết thúc");
+            }
+            return;
         }
         BigDecimal maxScore = resolveMaxScore(attempt, quiz);
         BigDecimal finalScore = quizResults.findByAttempt_Id(attempt.getId())
@@ -404,13 +460,22 @@ public class MistakeExplanationService {
                 && finalScore.multiply(BigDecimal.valueOf(100))
                         .divide(maxScore, 2, RoundingMode.HALF_UP)
                         .compareTo(BigDecimal.valueOf(70)) >= 0;
-        int attemptsUsed = quizAttempts
-                .findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(quiz.getId(), enrollment.getId())
-                .size();
-        boolean attemptsLeft = attemptsUsed < quiz.getMaxAttempts();
-        if (!passed && attemptsLeft) {
-            throw new BusinessException(ErrorCode.FORBIDDEN,
-                    "Giải thích lỗi sai của bài kiểm tra sau khóa chỉ hiển thị khi đạt >= 70% hoặc đã hết lượt thi");
+        if (quiz.getQuizType() == QuizType.MINI_QUIZ) {
+            if (!passed) {
+                throw new BusinessException(ErrorCode.FORBIDDEN,
+                        "Hãy đạt >= 70% Mini-quiz hoặc xem gợi ý Socratic trước khi mở giải thích chi tiết");
+            }
+            return;
+        }
+        if (quiz.getQuizType() == QuizType.POST_TEST) {
+            int attemptsUsed = quizAttempts
+                    .findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(quiz.getId(), enrollment.getId())
+                    .size();
+            boolean attemptsLeft = attemptsUsed < quiz.getMaxAttempts();
+            if (!passed && attemptsLeft) {
+                throw new BusinessException(ErrorCode.FORBIDDEN,
+                        "Giải thích lỗi sai của bài kiểm tra sau khóa chỉ hiển thị khi đạt >= 70% hoặc đã hết lượt thi");
+            }
         }
     }
 
@@ -500,6 +565,10 @@ public class MistakeExplanationService {
         var client = builder.baseUrl(aiTutorBaseUrl.replaceAll("/+$", "")).requestFactory(factory).build();
 
         UUID requestId = UUID.randomUUID();
+        List<UUID> readableLessonIds = lessonAccess == null ? null : tx.execute(status -> {
+            Enrollment enrollment = enrollmentAccess.requireReadableEnrollment(courseId, userId);
+            return List.copyOf(lessonAccess.readableLessonIds(enrollment));
+        });
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("course_id", courseId);
         body.put("question_text", ctx.questionText());
@@ -507,13 +576,20 @@ public class MistakeExplanationService {
         if (ctx.correctOptionText() != null) {
             body.put("correct_option_text", ctx.correctOptionText());
         }
+        if (readableLessonIds != null) {
+            body.put("readable_lesson_ids", readableLessonIds);
+        }
         body.put("prompt_version", DEFAULT_PROMPT_VERSION);
+
+        String assertion = readableLessonIds != null
+                ? aiAssertionIssuer.issueStudentWithLessonScope(userId, courseId, requestId, readableLessonIds)
+                : aiAssertionIssuer.issueStudent(userId, courseId, requestId);
 
         try {
             String raw = client.post()
                     .uri("/internal/v1/ai/mistake-explain")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .header("Authorization", "Bearer " + aiAssertionIssuer.issueStudent(userId, courseId, requestId))
+                    .header("Authorization", "Bearer " + assertion)
                     .header("X-Request-Id", requestId.toString())
                     .body(body)
                     .retrieve()
@@ -539,12 +615,7 @@ public class MistakeExplanationService {
         StringBuilder sb = new StringBuilder();
         sb.append("Lựa chọn \"").append(ctx.selectedOptionText())
                 .append("\" chưa phù hợp với câu hỏi \"").append(ctx.questionText()).append("\". ");
-        if (ctx.correctOptionText() != null && !ctx.correctOptionText().isBlank()) {
-            sb.append("Bạn hãy đối chiếu lại với kiến thức nền tảng dẫn tới đáp án đúng: ")
-                    .append(ctx.correctOptionText()).append('.');
-        } else {
-            sb.append("Bạn hãy xem lại tài liệu bài học liên quan để kiểm tra khái niệm cốt lõi.");
-        }
+        sb.append("Bạn hãy xem lại tài liệu bài học liên quan để kiểm tra khái niệm cốt lõi và thử loại trừ lại các phương án.");
         return new GeneratedExplanation(sb.toString(), 0, 0, "deterministic-fallback", DEFAULT_PROMPT_VERSION);
     }
 

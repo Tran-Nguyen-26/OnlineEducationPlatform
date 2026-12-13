@@ -139,8 +139,8 @@ public class CoursePublishValidationService {
         }
 
         if (withWeight == 0) {
-            items.add(warning("WEIGHT_NOT_CONFIGURED",
-                    "Chưa cấu hình tỷ trọng (weightPercent) cho các bài kiểm tra chính thức; hệ thống sẽ áp dụng quy tắc mặc định",
+            items.add(error("WEIGHT_NOT_CONFIGURED",
+                    "Chưa cấu hình tỷ trọng (weightPercent) cho các bài đánh giá chính thức; tổng tỷ trọng bắt buộc phải bằng 100%",
                     "COURSE", courseId));
             return;
         }

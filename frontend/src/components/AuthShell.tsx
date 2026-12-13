@@ -27,7 +27,7 @@ export function AuthShell({ children, wide = false }: { children: ReactNode; wid
 
         <FloatingElement slow distance={14} className="absolute top-24 right-10 z-10">
           <div className="glass-dark flex items-center gap-3 rounded-2xl p-3.5 shadow-depth [transform:rotate(3deg)]">
-            <ProgressRing value={76} size={50} stroke={6} /><div><div className="text-[11px] text-indigo-200">Tiến độ khóa học</div><div className="text-sm font-bold">Lập trình cơ bản</div></div>
+            <ProgressRing value={76} size={50} stroke={6} labelClassName="text-white" /><div><div className="text-[11px] text-indigo-200">Tiến độ khóa học</div><div className="text-sm font-bold">Lập trình cơ bản</div></div>
           </div>
         </FloatingElement>
         <FloatingElement delay={1.2} distance={12} className="absolute right-16 bottom-24 z-10">

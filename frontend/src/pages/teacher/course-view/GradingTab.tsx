@@ -290,7 +290,7 @@ function GradeForm({
         <div className="flex flex-wrap items-center gap-2">
           <Badge status={submission.status} />
           {submission.late && <span className="text-xs text-amber-600">Nộp muộn</span>}
-          {!isClaimedByMe && !isClaimedByOther && (
+          {!isClaimedByMe && !isClaimedByOther && submission.status !== 'GRADED' && (
             <Button
               type="button"
               size="sm"
@@ -378,8 +378,9 @@ function GradeForm({
         </ul>
       )}
 
+      <form onSubmit={handleSubmit} className="space-y-3">
       {rubric && rubric.length > 0 && (
-        <div className="mb-3 rounded border border-slate-200 bg-white p-2.5">
+        <div className="rounded border border-slate-200 bg-white p-2.5">
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Chấm điểm theo tiêu chí Rubric
           </div>
@@ -422,7 +423,7 @@ function GradeForm({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-600">Điểm (/{maxScore})</label>
           <Input
@@ -449,6 +450,7 @@ function GradeForm({
         <Button type="submit" size="sm" disabled={isClaimedByOther || gradeMutation.isPending}>
           {gradeMutation.isPending ? 'Đang lưu...' : submission.score !== null ? 'Chấm lại' : 'Chấm điểm'}
         </Button>
+      </div>
       </form>
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
     </div>
@@ -458,11 +460,14 @@ function GradeForm({
 function AssignmentRow({
   assignment,
   currentUserId,
+  initialOpen = false,
 }: {
   assignment: TeacherAssignmentResponse
   currentUserId?: string | null
+  initialOpen?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initialOpen)
+  const [pendingOnly, setPendingOnly] = useState(false)
   const submissionsQuery = useQuery({
     queryKey: ['teacher', 'submissions', assignment.id],
     queryFn: () => apiClient.get<SubmissionForGradingResponse[]>(`/api/assignments/${assignment.id}/submissions`).then((r) => r.data),
@@ -514,8 +519,21 @@ function AssignmentRow({
             </div>
           )}
           {submissionsQuery.isLoading && <p className="text-sm text-slate-400">Đang tải...</p>}
+          {submissionsQuery.data && submissionsQuery.data.length > 0 && (
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingOnly((v) => !v)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium ${pendingOnly ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+              >
+                {pendingOnly ? 'Đang lọc: Chờ chấm' : 'Chỉ hiện bài chờ chấm'}
+              </button>
+            </div>
+          )}
           {submissionsQuery.data?.length === 0 && <p className="text-sm text-slate-400">Chưa có bài nộp nào.</p>}
-          {submissionsQuery.data?.map((s) => (
+          {submissionsQuery.data
+            ?.filter((s) => !pendingOnly || s.status !== 'GRADED')
+            .map((s) => (
             <GradeForm
               key={s.submissionId}
               assignmentId={assignment.id}
@@ -531,7 +549,15 @@ function AssignmentRow({
   )
 }
 
-export function GradingTab({ courseId, currentUserId }: { courseId: string; currentUserId?: string }) {
+export function GradingTab({
+  courseId,
+  currentUserId,
+  initialAssignmentId,
+}: {
+  courseId: string
+  currentUserId?: string
+  initialAssignmentId?: string | null
+}) {
   const meQuery = useQuery({
     queryKey: ['auth', 'me'],
     queryFn: () => apiClient.get<MeResponse>('/api/auth/me').then((r) => r.data),
@@ -550,7 +576,12 @@ export function GradingTab({ courseId, currentUserId }: { courseId: string; curr
       {assignmentsQuery.isLoading && <p className="text-slate-400">Đang tải...</p>}
       {assignmentsQuery.data?.length === 0 && <p className="text-slate-400">Khóa học chưa có bài tập nào.</p>}
       {assignmentsQuery.data?.map((a) => (
-        <AssignmentRow key={a.id} assignment={a} currentUserId={resolvedUserId} />
+        <AssignmentRow
+          key={a.id}
+          assignment={a}
+          currentUserId={resolvedUserId}
+          initialOpen={initialAssignmentId === a.id}
+        />
       ))}
     </div>
   )

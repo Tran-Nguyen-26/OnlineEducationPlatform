@@ -25,6 +25,15 @@ server {
     resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
     set $gateway ${GATEWAY_URL};
 
+    # Local presigned PDF URLs use host.docker.internal in their signature. Keep
+    # that Host header while exposing a browser-reachable same-origin path.
+    location /storage/ {
+        proxy_pass http://minio:9000/;
+        proxy_set_header Host host.docker.internal:9000;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+    }
+
     location /api/ {
         proxy_pass $gateway;
         proxy_http_version 1.1;
@@ -33,6 +42,11 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Permissions-Policy;
+        proxy_hide_header Content-Security-Policy;
         proxy_connect_timeout 5s;
         proxy_read_timeout 130s; # AI Tutor SSE stream can take up to 120s through the gateway
     }

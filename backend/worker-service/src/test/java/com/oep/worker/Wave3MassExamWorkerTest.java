@@ -219,12 +219,13 @@ class Wave3MassExamWorkerTest {
     void listenerGradesFromRedisDraftIdempotentlyAndSchedulerAutoFinalizesPastGrace() throws Exception {
         Fixture f = setupFixture();
 
-        // Populate Redis draft & active_exam for queuedAttempt (stu1)
+        // Populate Redis draft & active_exam for queuedAttempt (stu1) with in-window timestamps (<= T_end)
+        Instant inExamTs = f.expiredQuiz().getEndTime().minusSeconds(10);
         Map<UUID, ExamSubmissionListener.DraftAnswerEntry> draft1 = Map.of(
                 f.q1().getId(), new ExamSubmissionListener.DraftAnswerEntry(
-                        f.q1().getId(), f.q1Correct().getId(), null, null, null, Instant.now(), 1),
+                        f.q1().getId(), f.q1Correct().getId(), null, null, null, inExamTs, 1),
                 f.q2().getId(), new ExamSubmissionListener.DraftAnswerEntry(
-                        f.q2().getId(), null, null, null, "202", Instant.now(), 2));
+                        f.q2().getId(), null, null, null, "202", inExamTs, 2));
         redis.opsForValue().set(ExamSubmissionListener.DRAFT_KEY_PREFIX + f.queuedAttempt().getId(),
                 mapper.writeValueAsString(draft1), Duration.ofHours(24));
         redis.opsForValue().set(ExamSubmissionListener.ACTIVE_EXAM_KEY_PREFIX + f.student1().getId(),
@@ -251,7 +252,7 @@ class Wave3MassExamWorkerTest {
         // 2. AutoFinalizeScheduler sweeps expiredInProgress (past endTime + 30s), ignores graceInProgress (within 30s)
         Map<UUID, ExamSubmissionListener.DraftAnswerEntry> draft2 = Map.of(
                 f.q1().getId(), new ExamSubmissionListener.DraftAnswerEntry(
-                        f.q1().getId(), f.q1Correct().getId(), null, null, null, Instant.now(), 1));
+                        f.q1().getId(), f.q1Correct().getId(), null, null, null, inExamTs, 1));
         redis.opsForValue().set(ExamSubmissionListener.DRAFT_KEY_PREFIX + f.expiredInProgress().getId(),
                 mapper.writeValueAsString(draft2), Duration.ofHours(24));
         redis.opsForValue().set(ExamSubmissionListener.ACTIVE_EXAM_KEY_PREFIX + f.student2().getId(),

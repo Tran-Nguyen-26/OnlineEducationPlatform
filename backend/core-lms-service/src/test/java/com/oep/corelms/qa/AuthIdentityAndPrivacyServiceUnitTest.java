@@ -265,8 +265,8 @@ class AuthIdentityAndPrivacyServiceUnitTest {
     }
 
     @Test
-    @DisplayName("BUG-BE-LMS-03: AuthService.changePassword and resetPassword omit AccountStatus == ACTIVE check, minting fresh tokens to a DISABLED user")
-    void bugBeLms03DisabledUserCanChangeAndResetPasswordAndObtainFreshTokens() {
+    @DisplayName("BUG-BE-LMS-03 Fixed: AuthService.changePassword and resetPassword reject DISABLED user with ACCOUNT_DISABLED")
+    void bugBeLms03DisabledUserCannotChangeOrResetPassword() {
         UUID disabledUserId = UUID.randomUUID();
         User disabledUser = QaTestSupport.user(disabledUserId, "banned@oep.edu", UserRole.STUDENT, AccountStatus.DISABLED);
 
@@ -277,34 +277,22 @@ class AuthIdentityAndPrivacyServiceUnitTest {
 
         when(authIdentityRepo.findByUser_IdAndProvider(disabledUserId, AuthProvider.LOCAL))
                 .thenReturn(Optional.of(identity));
-        when(passwordEncoder.matches("OldPass1!", "old-hash")).thenReturn(true);
-        when(passwordEncoder.encode("NewPass2!")).thenReturn("new-hash");
-        when(refreshTokenRepo.findActiveForUpdate(eq(disabledUserId), any())).thenReturn(List.of());
 
-        // Expected: ACCOUNT_DISABLED (403) — disabled users must NOT receive fresh JWTs or refresh tokens
-        // Actual (BUG-BE-LMS-03): changePassword() never inspects user.getAccountStatus(), overwrites revoked-after, and issues fresh tokens!
-        var authResp = authService.changePassword(disabledUserId, new ChangePasswordRequest("OldPass1!", "NewPass2!"));
-        assertEquals("signed-access-jwt", authResp.accessToken());
-        assertEquals("raw-refresh-tok", authResp.refreshToken());
-        verify(tokenRevocation).revokeAccessTokens(disabledUserId);
-        verify(refreshTokenRepo).save(any(RefreshToken.class));
+        assertEquals(ErrorCode.ACCOUNT_DISABLED, assertThrows(BusinessException.class, () ->
+                authService.changePassword(disabledUserId, new ChangePasswordRequest("OldPass1!", "NewPass2!"))).getCode());
+        verify(tokenRevocation, never()).revokeAccessTokens(disabledUserId);
+        verify(refreshTokenRepo, never()).save(any(RefreshToken.class));
 
-        // Also verify resetPassword() succeeds on a DISABLED user without throwing ACCOUNT_DISABLED
         PasswordResetToken prt = new PasswordResetToken();
         prt.setUser(disabledUser);
         prt.setTokenHash("hash:reset-tok");
         prt.setUsed(false);
         prt.setExpiresAt(Instant.now().plusSeconds(600));
         when(passwordResetRepo.findByTokenHashForUpdate("hash:reset-tok")).thenReturn(Optional.of(prt));
-        when(passwordEncoder.encode("ResetPass3!")).thenReturn("reset-hash");
 
-        RefreshToken activeRt = new RefreshToken();
-        activeRt.setAccessJti("jti-1");
-        when(refreshTokenRepo.findByUser_IdAndRevokedFalse(disabledUserId)).thenReturn(List.of(activeRt));
-
-        assertDoesNotThrow(() -> authService.resetPassword("reset-tok", "ResetPass3!"));
-        assertTrue(prt.isUsed());
-        assertEquals("reset-hash", identity.getPasswordHash());
+        assertEquals(ErrorCode.ACCOUNT_DISABLED, assertThrows(BusinessException.class, () ->
+                authService.resetPassword("reset-tok", "ResetPass3!")).getCode());
+        assertFalse(prt.isUsed());
     }
 
     @Test

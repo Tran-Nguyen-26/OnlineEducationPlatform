@@ -1,9 +1,11 @@
 package com.oep.corelms.service;
 
 import com.oep.corelms.dto.admin.AdminEnrollmentResponse;
+import com.oep.corelms.repository.CertificateRepository;
 import com.oep.corelms.repository.EnrollmentRepository;
 import com.oep.corelms.repository.UserProfileRepository;
 import com.oep.coremodel.entity.course.Course;
+import com.oep.coremodel.entity.enrollment.Certificate;
 import com.oep.coremodel.entity.enrollment.Enrollment;
 import com.oep.coremodel.entity.identity.User;
 import com.oep.coremodel.entity.identity.UserProfile;
@@ -27,6 +29,7 @@ public class AdminEnrollmentService {
     private final UserProfileRepository userProfiles;
     private final TuitionPaymentService tuitionPaymentService;
     private final CertificateService certificateService;
+    private final CertificateRepository certificates;
     private final WaitlistService waitlistService;
 
     @Transactional(readOnly = true)
@@ -100,9 +103,13 @@ public class AdminEnrollmentService {
         String fullName = userProfiles.findById(student.getId()).map(UserProfile::getFullName).orElse(null);
         Course course = e.getCourse();
         java.math.BigDecimal totalPaid = tuitionPaymentService.totalPaid(e.getId());
+        Certificate cert = certificates.findByEnrollment_Id(e.getId()).orElse(null);
         return new AdminEnrollmentResponse(e.getId(), student.getId(), student.getEmail(), fullName, e.getStatus(),
                 e.getEnrolledAt(), e.getCompletedAt(), e.getWithdrawnAt(), e.getRemovedAt(),
                 course.getFeeAmount(), totalPaid, tuitionPaymentService.status(course.getFeeAmount(), totalPaid),
-                e.getAccessExpiresAt(), e.getArchivedAt(), e.isEffectivelyArchived(Instant.now()));
+                e.getAccessExpiresAt(), e.getArchivedAt(), e.isEffectivelyArchived(Instant.now()),
+                cert == null ? null : cert.getCertificateNumber(),
+                cert != null && cert.getRevokedAt() != null,
+                cert == null ? null : cert.getRevocationReason());
     }
 }

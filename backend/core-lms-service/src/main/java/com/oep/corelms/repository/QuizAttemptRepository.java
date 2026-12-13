@@ -12,6 +12,8 @@ import java.util.UUID;
 /** Read-only mirror of assessment-service's own repository (shared table, same pattern as EnrollmentRepository). */
 public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> {
     boolean existsByQuiz_IdAndEnrollment_Id(UUID quizId, UUID enrollmentId);
+    boolean existsByQuiz_IdAndEnrollment_IdAndStatus(UUID quizId, UUID enrollmentId, QuizAttemptStatus status);
+    boolean existsByQuiz_IdAndEnrollment_IdAndStatusNot(UUID quizId, UUID enrollmentId, QuizAttemptStatus status);
     List<QuizAttempt> findByQuiz_IdAndEnrollment_IdOrderByAttemptNumberAsc(UUID quizId, UUID enrollmentId);
     boolean existsByEnrollment_IdAndQuiz_Course_IdAndStatus(UUID enrollmentId, UUID courseId, QuizAttemptStatus status);
     @Query("select a from QuizAttempt a join fetch a.quiz q join fetch q.course " +

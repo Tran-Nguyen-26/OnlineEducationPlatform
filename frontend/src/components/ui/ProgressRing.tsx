@@ -1,12 +1,13 @@
 import { useId } from 'react'
 
 /** Circular progress (0-100) with a brand gradient stroke; children render in the centre (defaults to the percentage). */
-export function ProgressRing({ value, size = 64, stroke = 7, children, className }: {
+export function ProgressRing({ value, size = 64, stroke = 7, children, className, labelClassName }: {
   value: number
   size?: number
   stroke?: number
   children?: React.ReactNode
   className?: string
+  labelClassName?: string
 }) {
   const id = useId()
   const v = Math.max(0, Math.min(100, value))
@@ -26,7 +27,7 @@ export function ProgressRing({ value, size = 64, stroke = 7, children, className
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`url(#${id})`} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.22,1,.36,1)' }} />
       </svg>
-      <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-800">{children ?? `${Math.round(v)}%`}</div>
+      <div className={`absolute inset-0 flex items-center justify-center text-xs font-bold ${labelClassName ?? 'text-slate-800'}`}>{children ?? `${Math.round(v)}%`}</div>
     </div>
   )
 }

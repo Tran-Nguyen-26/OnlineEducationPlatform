@@ -238,48 +238,46 @@ class ExamLockAndMistakeServiceUnitTest {
     }
 
     @Test
-    @DisplayName("BUG-BE-LMS-01: Snake_case Redis active_exam JSON from assessment-service deserializes as all-null ActiveExamInfo and records null attemptId on handover")
+    @DisplayName("BUG-BE-LMS-01 Fixed: Redis active_exam JSON deserializes both camelCase and legacy snake_case payloads accurately for handover")
     @SuppressWarnings("unchecked")
-    void bugBeLms01SnakeCaseActiveExamJsonDeserializesToNullFields() {
+    void bugBeLms01SnakeCaseActiveExamJsonDeserializesCorrectly() {
         UUID userId = UUID.randomUUID();
         UUID realAttemptId = UUID.randomUUID();
         UUID realQuizId = UUID.randomUUID();
         UUID realCourseId = UUID.randomUUID();
+        Instant futureExpiry = Instant.now().plusSeconds(900);
 
-        // Exact snake_case payload written by assessment-service ActiveExamLock
+        // Both legacy snake_case and canonical camelCase payloads must deserialize completely
         String snakeCasePayload = String.format(
                 "{\"attempt_id\":\"%s\",\"quiz_id\":\"%s\",\"course_id\":\"%s\",\"quiz_type\":\"POST_TEST\",\"device_id\":\"laptop-chrome\",\"expires_at\":\"%s\"}",
-                realAttemptId, realQuizId, realCourseId, Instant.now().plusSeconds(900));
+                realAttemptId, realQuizId, realCourseId, futureExpiry);
         when(valueOps.get(ExamLockCheckService.KEY_PREFIX + userId)).thenReturn(snakeCasePayload);
 
-        // Expected: ActiveExamInfo populated with attemptId, quizId, courseId, quizType="POST_TEST", deviceId="laptop-chrome"
-        // Actual (BUG-BE-LMS-01): ActiveExamInfo record uses camelCase without @JsonAlias/@JsonNaming, so all fields deserialize as null!
         Optional<ExamLockCheckService.ActiveExamInfo> result = examLockCheckService.inspectActiveExamFailClosed(userId);
-        assertTrue(result.isPresent(), "expiresAt is null so info.expiresAt() == null returns Optional.of(info)");
+        assertTrue(result.isPresent());
         ExamLockCheckService.ActiveExamInfo info = result.get();
-        assertNull(info.attemptId(), "BUG-BE-LMS-01: attempt_id ignored -> attemptId is null");
-        assertNull(info.quizId(), "BUG-BE-LMS-01: quiz_id ignored -> quizId is null");
-        assertNull(info.courseId(), "BUG-BE-LMS-01: course_id ignored -> courseId is null");
-        assertNull(info.quizType(), "BUG-BE-LMS-01: quiz_type ignored -> quizType is null");
-        assertNull(info.deviceId(), "BUG-BE-LMS-01: device_id ignored -> deviceId is null");
-        assertNull(info.expiresAt(), "BUG-BE-LMS-01: expires_at ignored -> expiresAt is null");
+        assertEquals(realAttemptId, info.attemptId());
+        assertEquals(realQuizId, info.quizId());
+        assertEquals(realCourseId, info.courseId());
+        assertEquals("POST_TEST", info.quizType());
+        assertEquals("laptop-chrome", info.deviceId());
+        assertEquals(futureExpiry, info.expiresAt());
 
-        // Verify handover side effects with null fields + previous refresh token revocation
         RefreshToken prev = new RefreshToken();
         prev.setAccessJti("old-jti");
         when(refreshTokenRepo.findByUser_IdAndRevokedFalse(userId)).thenReturn(List.of(prev));
 
-        examLockCheckService.executeHandover(userId, info, "laptop-chrome", "10.0.0.1", "Mozilla/5.0");
+        examLockCheckService.executeHandover(userId, info, "phone-safari", "10.0.0.1", "Mozilla/5.0");
 
         assertTrue(prev.isRevoked());
         verify(tokenRevocation).revokeJti("old-jti");
-        verify(tokenRevocation).revokeAllAccessTokens(userId);
-        verify(valueOps).set(eq(ExamLockCheckService.KEY_PREFIX + userId), contains("\"quizType\":\"TIMED_QUIZ\""), eq(Duration.ofSeconds(60)));
+        verify(tokenRevocation).revokeAccessTokens(userId);
+        verify(valueOps).set(eq(ExamLockCheckService.KEY_PREFIX + userId), contains("\"quizType\":\"POST_TEST\""), any(Duration.class));
 
         ArgumentCaptor<Map<String, Object>> metaCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(audit).record(eq(userId), eq("DEVICE_HANDOVER"), eq("QUIZ_ATTEMPT"), isNull(), metaCaptor.capture());
-        assertEquals("null", metaCaptor.getValue().get("attemptId"));
-        assertEquals("unknown", metaCaptor.getValue().get("oldDeviceId"));
+        verify(audit).record(eq(userId), eq("DEVICE_HANDOVER"), eq("QUIZ_ATTEMPT"), eq(realAttemptId), metaCaptor.capture());
+        assertEquals(realAttemptId.toString(), metaCaptor.getValue().get("attemptId"));
+        assertEquals("laptop-chrome", metaCaptor.getValue().get("oldDeviceId"));
     }
 
     // -------------------------------------------------------------------------
@@ -287,8 +285,8 @@ class ExamLockAndMistakeServiceUnitTest {
     // -------------------------------------------------------------------------
 
     @Test
-    @DisplayName("BUG-BE-LMS-02: MistakeExplanationService returns cached explanation mid-exam BEFORE checkNoBlockingExam, skips POST_TEST visibility when attemptId is omitted, and deterministic fallback leaks correctOptionText")
-    void bugBeLms02MidExamCacheBypassAndPostTestAnswerLeak() throws Exception {
+    @DisplayName("BUG-BE-LMS-02 Fixed: MistakeExplanationService checks active exam BEFORE cache hit and deterministic fallback never leaks correctOptionText")
+    void bugBeLms02MidExamCacheBypassAndPostTestAnswerLeakFixed() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID courseId = UUID.randomUUID();
         UUID questionId = UUID.randomUUID();
@@ -313,19 +311,17 @@ class ExamLockAndMistakeServiceUnitTest {
                 UUID.randomUUID(), UUID.randomUUID(), courseId, "POST_TEST", "dev-1", Instant.now().plusSeconds(600));
         when(valueOps.get(ExamLockCheckService.KEY_PREFIX + userId)).thenReturn(mapper.writeValueAsString(liveLock));
 
-        // Part A: Redis cache HIT while student is actively taking a POST_TEST (attemptId omitted -> null)
         String cacheKey = MistakeExplanationService.cacheKey(questionId, wrongOptionId, "v1");
         when(valueOps.get(cacheKey)).thenReturn(
                 "{\"id\":\"" + UUID.randomUUID() + "\",\"explanation\":\"Cached: RS256 is correct\",\"source\":\"AI_GENERATED\",\"model\":\"gemini\"}");
 
-        // Expected: QUIZ_LOCKED (423/403) because student has an active POST_TEST lock
-        // Actual (BUG-BE-LMS-02): Cache hit returns BEFORE checkNoBlockingExam() and attemptId=null skips enforcePostTestVisibility()!
-        var cachedResp = mistakeService.explain(userId, "STUDENT", courseId,
-                new MistakeExplanationService.ExplainMistakeRequest(questionId, wrongOptionId, null));
-        assertTrue(cachedResp.cacheHit());
-        assertEquals("Cached: RS256 is correct", cachedResp.explanation());
+        // Part A: Must throw QUIZ_LOCKED even when Redis cache has an entry
+        BusinessException lockedEx = assertThrows(BusinessException.class, () -> mistakeService.explain(
+                userId, "STUDENT", courseId,
+                new MistakeExplanationService.ExplainMistakeRequest(questionId, wrongOptionId, null)));
+        assertEquals(ErrorCode.QUIZ_LOCKED, lockedEx.getCode());
 
-        // Part B: Cache MISS with no active lock, attemptId=null on unpassed POST_TEST question, AI Tutor disabled -> deterministic fallback leaks exact correctOptionText!
+        // Part B: Cache MISS with no active lock and AI Tutor disabled -> deterministic fallback must NOT leak correctOptionText
         when(valueOps.get(cacheKey)).thenReturn(null);
         when(valueOps.get(ExamLockCheckService.KEY_PREFIX + userId)).thenReturn(null);
         when(valueOps.get(ExamPanicService.PANIC_KEY)).thenReturn(null);
@@ -344,8 +340,8 @@ class ExamLockAndMistakeServiceUnitTest {
                 new MistakeExplanationService.ExplainMistakeRequest(questionId, wrongOptionId, null));
         assertFalse(fallbackResp.cacheHit());
         assertEquals("deterministic-fallback", fallbackResp.model());
-        assertTrue(fallbackResp.explanation().contains("RS256 asymmetric keypair"),
-                "BUG-BE-LMS-02: Deterministic fallback leaks verbatim correctOptionText even when POST_TEST was not passed!");
+        assertFalse(fallbackResp.explanation().contains("RS256 asymmetric keypair"),
+                "Deterministic fallback must not reveal verbatim correctOptionText");
     }
 
     @Test

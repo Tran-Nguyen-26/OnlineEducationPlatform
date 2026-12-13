@@ -157,6 +157,7 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
 
   const outcomesQuery = useQuery({
     queryKey: ['courses', courseId, 'learning-outcomes'],
+    staleTime: 60_000,
     queryFn: () =>
       apiClient.get<LearningOutcomeResponse[]>(`/api/admin/courses/${courseId}/learning-outcomes`).then((r) => r.data),
   })
@@ -563,8 +564,8 @@ export function LessonItem({ lesson, courseId }: { lesson: LessonResponse; cours
                       </span>
                     </Tooltip>
                     <Icon size={14} className="text-slate-400" />
-                    <span className="font-medium">{content.title || `(${TYPE_LABEL[content.contentType]})`}</span>
-                    <span className="text-xs text-slate-400">{TYPE_LABEL[content.contentType]}</span>
+                    {content.title && <span className="font-medium">{content.title}</span>}
+                    <span className={content.title ? 'text-xs text-slate-400' : 'font-medium text-slate-700'}>{TYPE_LABEL[content.contentType]}</span>
                     {content.learningOutcomeCode && (
                       <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
                         {content.learningOutcomeCode}

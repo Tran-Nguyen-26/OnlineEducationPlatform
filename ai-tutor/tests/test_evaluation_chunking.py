@@ -1,5 +1,5 @@
 from dataclasses import replace
-from pathlib import Path
+import json
 
 from oep_ai_tutor.evaluation.core import GoldEvidence, load_cases
 import pytest
@@ -9,11 +9,20 @@ from oep_ai_tutor.evaluation.chunking import (
 )
 
 
-DATASET = Path(__file__).resolve().parents[1] / "evaluation" / "poc_cases.jsonl"
+@pytest.fixture
+def case(tmp_path):
+    path = tmp_path / "case.jsonl"
+    path.write_text(json.dumps({
+        "id": "synthetic-page", "course_id": "11111111-1111-4111-8111-111111111111",
+        "question": "What does page 5 explain?",
+        "relevant_evidence": [{"content_id": "22222222-2222-4222-8222-222222222222",
+                               "page_number": 5, "version_number": 1}],
+        "expected_facts": ["synthetic fact"], "reviewed": True,
+    }) + "\n", encoding="utf-8")
+    return load_cases(path)[0]
 
 
-def test_page_preserving_chunk_ranking_matches_gold_page():
-    case = load_cases(DATASET)[0]
+def test_page_preserving_chunk_ranking_matches_gold_page(case):
     source = case.relevant_evidence[0]
     chunks = [(source.content_id, 999, "wrong"),
               (source.content_id, source.page_number, "gold")]
@@ -25,8 +34,7 @@ def test_page_preserving_chunk_ranking_matches_gold_page():
     assert cosine([1.0, 0.0], [0.0, 1.0]) == 0
 
 
-def test_chunk_experiment_rejects_stale_gold_source():
-    case = load_cases(DATASET)[0]
+def test_chunk_experiment_rejects_stale_gold_source(case):
     gold = case.relevant_evidence[0]
     page = (gold.content_id, gold.version_number, gold.page_number, "text")
     validate_gold_versions([case], [page])
@@ -35,8 +43,7 @@ def test_chunk_experiment_rejects_stale_gold_source():
         validate_gold_versions([case], [stale])
 
 
-def test_saved_top_five_can_be_rescored_after_label_review():
-    case = load_cases(DATASET)[0]
+def test_saved_top_five_can_be_rescored_after_label_review(case):
     gold = case.relevant_evidence[0]
     chunks = [(gold.content_id, 999, "alternate"),
               (gold.content_id, gold.page_number, "original")]

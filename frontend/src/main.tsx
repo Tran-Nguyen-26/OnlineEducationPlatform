@@ -9,7 +9,7 @@ import { OfflineBanner } from './components/OfflineBanner'
 import './index.css'
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 15_000, refetchOnWindowFocus: false, retry: 1 } },
+  defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
 })
 
 createRoot(document.getElementById('root')!).render(
@@ -18,7 +18,7 @@ createRoot(document.getElementById('root')!).render(
     <OfflineBanner />
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthProvider>
+        <AuthProvider queryClient={queryClient}>
           <App />
         </AuthProvider>
       </BrowserRouter>

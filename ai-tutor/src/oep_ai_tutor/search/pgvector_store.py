@@ -34,16 +34,24 @@ def _checked_vector(values: list[float]) -> Vector:
     return Vector(checked)
 
 
+HNSW_DIMENSIONS = frozenset({768, 1024})
+
+
 class PgvectorStore:
     def __init__(self, dsn: str, *, search_mode: str = "exact",
-                 deadline: float | None = None):
+                 deadline: float | None = None, hnsw_ef_search: int = 100,
+                 hnsw_candidate_factor: int = 20):
         if not dsn:
             raise ValueError("PostgreSQL DSN is required")
         if search_mode not in ("exact", "hnsw"):
             raise ValueError("Unsupported pgvector search mode")
+        if not 1 <= hnsw_ef_search <= 1000 or not 1 <= hnsw_candidate_factor <= 100:
+            raise ValueError("Invalid bounded HNSW search settings")
         self.dsn = dsn
         self.search_mode = search_mode
         self.deadline = deadline
+        self.hnsw_ef_search = hnsw_ef_search
+        self.hnsw_candidate_factor = hnsw_candidate_factor
 
     def _remaining(self) -> float | None:
         if self.deadline is None:
@@ -99,8 +107,8 @@ class PgvectorStore:
             return []
         with self._connect() as connection:
             rows = (self._query_hnsw(connection, course_id, lesson_ids, space_key,
-                                     embedding, limit)
-                    if self.search_mode == "hnsw" and len(vector) == 1024
+                                     embedding, len(vector), limit)
+                    if self.search_mode == "hnsw" and len(vector) in HNSW_DIMENSIONS
                     else self._query_exact(connection, course_id, lesson_ids,
                                            space_key, embedding, len(vector), limit))
         self._remaining()
@@ -139,22 +147,26 @@ class PgvectorStore:
 
     def _query_hnsw(self, connection: psycopg.Connection, course_id: UUID,
                     lesson_ids: tuple[UUID, ...], space_key: str,
-                    embedding: Vector, limit: int) -> list[dict]:
+                    embedding: Vector, dimension: int, limit: int) -> list[dict]:
+        if dimension not in HNSW_DIMENSIONS:
+            return self._query_exact(connection, course_id, lesson_ids,
+                                     space_key, embedding, dimension, limit)
         # pgvector applies scope filters after HNSW scan. Iterative scanning
         # can find more scoped candidates, while an exact fallback handles a
         # short candidate list. The mode remains opt-in until quality review.
         connection.execute("SET LOCAL hnsw.iterative_scan = 'strict_order'")
-        connection.execute("SET LOCAL hnsw.ef_search = 100")
-        candidate_limit = min(1000, max(100, limit * 20))
+        connection.execute("SELECT set_config('hnsw.ef_search', %s, true)",
+                           (str(self.hnsw_ef_search),))
+        candidate_limit = min(1000, max(100, limit * self.hnsw_candidate_factor))
         rows = connection.execute(
             "WITH nearest AS MATERIALIZED ("
             " SELECT chunk.id, chunk.source_revision_id, chunk.lesson_id, "
             " chunk.embedding FROM ai_tutor.ai_source_chunks AS chunk "
             " WHERE chunk.course_id = %s AND chunk.lesson_id = ANY(%s) "
             " AND chunk.embedding_space_key = %s "
-            " AND chunk.embedding_dimension = 1024 "
+            " AND chunk.embedding_dimension = %s "
             " AND chunk.embedding IS NOT NULL "
-            " ORDER BY (chunk.embedding::vector(1024)) <=> %s LIMIT %s"
+            f" ORDER BY (chunk.embedding::vector({dimension})) <=> %s LIMIT %s"
             ") SELECT nearest.id, 1 - (nearest.embedding <=> %s) AS score "
             "FROM nearest JOIN ai_tutor.ai_source_revisions AS revision "
             "ON revision.id = nearest.source_revision_id "
@@ -173,12 +185,12 @@ class PgvectorStore:
             "OR (newer_job.version_number = revision.version_number "
             "AND newer_job.action = 'DEACTIVATE'))) "
             "ORDER BY nearest.embedding <=> %s, nearest.id LIMIT %s",
-            (course_id, list(lesson_ids), space_key, embedding, candidate_limit,
+            (course_id, list(lesson_ids), space_key, dimension, embedding, candidate_limit,
              embedding, course_id, space_key, embedding, limit),
         ).fetchall()
         if len(rows) < limit:
             return self._query_exact(connection, course_id, lesson_ids,
-                                     space_key, embedding, 1024, limit)
+                                     space_key, embedding, dimension, limit)
         return rows
 
     def deactivate_revision(self, revision_id: UUID) -> None:

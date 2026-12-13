@@ -427,6 +427,10 @@ def test_pgvector_pinecone_and_retrieval_unit(monkeypatch: pytest.MonkeyPatch) -
         pgvector_store.PgvectorStore("")
     with pytest.raises(ValueError):
         pgvector_store.PgvectorStore("postgresql://db", search_mode="invalid")
+    with pytest.raises(ValueError):
+        pgvector_store.PgvectorStore("postgresql://db", hnsw_ef_search=0)
+    with pytest.raises(ValueError):
+        pgvector_store.PgvectorStore("postgresql://db", hnsw_candidate_factor=101)
 
     monkeypatch.setattr(pgvector_store, "register_vector", lambda conn: None)
     pg_conn = ScriptedConnection(lambda q, p: (

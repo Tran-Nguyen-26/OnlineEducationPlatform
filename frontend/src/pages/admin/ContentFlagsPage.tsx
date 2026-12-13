@@ -26,12 +26,13 @@ const TARGET_LABEL: Record<ContentFlagTargetType, string> = {
   QUIZ: 'Quiz',
   ASSIGNMENT: 'Bài tập',
   RUBRIC: 'Rubric',
+  QA: 'Hỏi đáp Q&A',
 }
 
 const STATUS_ACTIONS: { value: ContentFlagStatus; label: string }[] = [
-  { value: 'IN_REVIEW', label: 'Đang xem xét (IN_REVIEW)' },
-  { value: 'RESOLVED', label: 'Đã xử lý xong (RESOLVED)' },
-  { value: 'DISMISSED', label: 'Bỏ qua / Không hợp lệ (DISMISSED)' },
+  { value: 'IN_REVIEW', label: 'Đang xem xét' },
+  { value: 'RESOLVED', label: 'Đã xử lý xong' },
+  { value: 'DISMISSED', label: 'Bỏ qua / Không hợp lệ' },
 ]
 
 export function ContentFlagsPage() {
@@ -100,10 +101,10 @@ export function ContentFlagsPage() {
           aria-label="Lọc trạng thái báo lỗi"
         >
           <option value="">Tất cả trạng thái</option>
-          <option value="OPEN">Đang chờ xử lý (OPEN)</option>
-          <option value="IN_REVIEW">Đang xem xét (IN_REVIEW)</option>
-          <option value="RESOLVED">Đã xử lý (RESOLVED)</option>
-          <option value="DISMISSED">Đã bỏ qua (DISMISSED)</option>
+          <option value="OPEN">Đang chờ xử lý</option>
+          <option value="IN_REVIEW">Đang xem xét</option>
+          <option value="RESOLVED">Đã xử lý</option>
+          <option value="DISMISSED">Đã bỏ qua</option>
         </select>
       </div>
 

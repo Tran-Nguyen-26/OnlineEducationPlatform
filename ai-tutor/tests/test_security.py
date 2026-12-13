@@ -101,6 +101,22 @@ def test_malformed_lesson_scope_digest_is_rejected() -> None:
             )
 
 
+def test_cache_only_scope_cannot_authorize_chat_and_requires_signed_lessons() -> None:
+    digest = sha256(b"11111111-1111-4111-8111-111111111111").hexdigest()
+    cache_token = token(scope="ai:mistake:cache", lesson_scope_sha256=digest)
+    with pytest.raises(InvalidServiceAssertion):
+        AssertionVerifier(SECRET).verify_student(
+            cache_token, course_id=COURSE_ID, request_id=REQUEST_ID)
+    assertion = AssertionVerifier(SECRET).verify_student(
+        cache_token, course_id=COURSE_ID, request_id=REQUEST_ID,
+        allow_cache_only=True)
+    assert assertion.cache_only
+    with pytest.raises(InvalidServiceAssertion):
+        AssertionVerifier(SECRET).verify_student(
+            token(scope="ai:mistake:cache"), course_id=COURSE_ID,
+            request_id=REQUEST_ID, allow_cache_only=True)
+
+
 def test_private_handler_rejects_a_tampered_lesson_list(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AI_TUTOR_SERVICE_JWT_SECRET", SECRET)
     app = create_app()

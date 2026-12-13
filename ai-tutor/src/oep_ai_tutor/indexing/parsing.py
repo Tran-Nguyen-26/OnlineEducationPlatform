@@ -16,7 +16,7 @@ from pypdf import PdfReader
 
 
 _MAX_DOCX_UNCOMPRESSED_BYTES = 20 * 1024 * 1024
-_MAX_DOCX_ENTRIES = 2000
+_MAX_DOCX_ENTRIES = 2500
 _DOCX_READ_CHUNK_BYTES = 65536
 _DOCX_MIMES = frozenset({
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -78,27 +78,14 @@ def parse_source(content_type: str, payload: str | bytes, *,
         if suffix != ".pdf" or mime != "application/pdf":
             raise UnsupportedSource("UNSUPPORTED_FORMAT")
         return parse_pdf(payload)
-    if content_type == "DOCUMENT":
-        if suffix == ".docx" and mime in _DOCX_MIMES:
-            return parse_docx(payload)
-        raise UnsupportedSource("UNSUPPORTED_FORMAT")
-    if content_type == "VIDEO":
-        if suffix == ".vtt" and mime in _VTT_MIMES:
-            return parse_vtt(decode_utf8(payload))
-        if suffix == ".srt" and mime in _SRT_MIMES:
-            return parse_srt(decode_utf8(payload))
-        raise UnsupportedSource("UNSUPPORTED_FORMAT")
-    if content_type == "FILE":
-        if suffix == ".md" and mime in _MD_MIMES:
-            return parse_markdown(decode_utf8(payload))
-        if suffix == ".json" and mime == "application/json":
-            return parse_json(decode_utf8(payload))
-        if suffix == ".docx" and mime in _DOCX_MIMES:
-            return parse_docx(payload)
-        if suffix == ".vtt" and mime in _VTT_MIMES:
-            return parse_vtt(decode_utf8(payload))
-        if suffix == ".srt" and mime in _SRT_MIMES:
-            return parse_srt(decode_utf8(payload))
+    if content_type == "FILE" and suffix == ".md" and mime in {
+        "text/markdown", "text/x-markdown", "text/plain",
+    }:
+        return parse_markdown(decode_utf8(payload))
+    if content_type == "FILE" and suffix == ".json" and mime == "application/json":
+        return parse_json(decode_utf8(payload))
+    if content_type in {"FILE", "DOCUMENT"} and suffix == ".docx" and mime in _DOCX_MIMES:
+        return parse_docx(payload)
     raise UnsupportedSource("UNSUPPORTED_FORMAT")
 
 
@@ -469,6 +456,13 @@ def chunk_passages(passages: list[Passage], *, max_chars: int = 3000,
             continue
         grouped.append(passage)
         group_parent = curr_parent
+    # Coalesce adjacent short VTT cue passages when a transcript has many fine-grained cues
+    if len(passages) > 20 and all(p.start_seconds is not None for p in grouped):
+        cues = [
+            (p.start_seconds or 0, p.end_seconds or (p.start_seconds or 0), p.text)
+            for p in grouped
+        ]
+        grouped = _group_cues(cues)
     chunks: list[Chunk] = []
     for passage in grouped:
         text = passage.text.strip()

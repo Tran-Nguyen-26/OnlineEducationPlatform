@@ -118,7 +118,11 @@ public class GradebookService {
                 boolean isWaived = waived.contains(q.getId());
                 // Skip pending checks on waived items so waived ungraded/queued attempts never block passing.
                 boolean attemptPending = !isWaived && mine.stream().anyMatch(this::isAttemptPending);
-                String status = mine.isEmpty() ? "NONE" : (best == null || attemptPending) ? "SUBMITTED" : "GRADED";
+                boolean hasInProgress = mine.stream().anyMatch(a -> a.getStatus() == QuizAttemptStatus.IN_PROGRESS);
+                String status = mine.isEmpty() ? "NONE"
+                        : attemptPending ? "SUBMITTED"
+                        : best != null ? "GRADED"
+                        : hasInProgress ? "IN_PROGRESS" : "SUBMITTED";
                 cells.put(q.getId(), new GradebookResponse.Cell(best, mine.size(), status));
                 // Exclude PRE_TEST and MINI_QUIZ from official final grade calculation.
                 if (q.isOfficialGraded() && !isWaived) {

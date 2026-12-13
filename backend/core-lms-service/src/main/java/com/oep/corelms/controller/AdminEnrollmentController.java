@@ -2,10 +2,13 @@ package com.oep.corelms.controller;
 
 import com.oep.corelms.dto.admin.AdminEnrollmentResponse;
 import com.oep.corelms.dto.admin.RecordPaymentRequest;
+import com.oep.corelms.dto.admin.RevokeCertificateRequest;
 import com.oep.corelms.dto.admin.TuitionPaymentResponse;
 import com.oep.corelms.dto.admin.UpdateEnrollmentStatusRequest;
+import com.oep.corelms.dto.student.CertificateResponse;
 import com.oep.corelms.service.AdminEnrollmentService;
 import com.oep.corelms.service.AuditLogService;
+import com.oep.corelms.service.CertificateService;
 import com.oep.corelms.service.TuitionPaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +38,7 @@ public class AdminEnrollmentController {
 
     private final AdminEnrollmentService enrollmentService;
     private final TuitionPaymentService tuitionPaymentService;
+    private final CertificateService certificateService;
     private final AuditLogService auditLogService;
 
     @GetMapping("/courses/{courseId}/enrollments")
@@ -75,6 +79,17 @@ public class AdminEnrollmentController {
         TuitionPaymentResponse response = tuitionPaymentService.record(enrollmentId, adminId, request);
         auditLogService.record(adminId, (request.type() == null ? (request.type() == null ? "RECORD_PAYMENT" : "RECORD_" + request.type()) : "RECORD_" + request.type()), "ENROLLMENT", enrollmentId,
                 Map.of("amount", request.amount().toString(), "type", String.valueOf(request.type() == null ? "PAYMENT" : request.type())));
+        return response;
+    }
+
+    @PostMapping("/certificates/{certificateNumber}/revoke")
+    @org.springframework.transaction.annotation.Transactional
+    public CertificateResponse revokeCertificate(@AuthenticationPrincipal Jwt jwt,
+                                                 @PathVariable String certificateNumber,
+                                                 @Valid @RequestBody RevokeCertificateRequest request) {
+        CertificateResponse response = certificateService.revoke(certificateNumber, request.reason());
+        auditLogService.record(UUID.fromString(jwt.getSubject()), "REVOKE_CERTIFICATE", "CERTIFICATE", response.id(),
+                Map.of("certificateNumber", response.certificateNumber(), "reason", response.revocationReason()));
         return response;
     }
 }

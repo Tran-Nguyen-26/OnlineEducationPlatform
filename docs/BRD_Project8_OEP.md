@@ -8,7 +8,9 @@
 
 **Quy mô hướng tới:** Production-oriented MVP (1.000 – 2.000 học viên · 5–7 sinh viên · ca thi đỉnh 500 CCU)
 
-**Ngày cập nhật:** 27/11/2026 *(Bản chốt hoàn chỉnh Mục 1–8 & Phụ lục A, đã đồng bộ 100% với [BUSINESS.md](../backend/BUSINESS.md))*
+**Ngày cập nhật:** 12/12/2026 *(Đồng bộ thực tế nhánh `dev-2`: Waves 0–4 + Post-Audit Hardening, [BUSINESS.md](../backend/BUSINESS.md), [ADR-005](adr/ADR-005-edge-media-cdn.md))*
+
+**Điều chỉnh phạm vi AI Tutor (06/12 & 12/12/2026):** AI Tutor chỉ hỏi đáp từ tài liệu khóa học (`TEXT`, `PDF`, `MD`, `JSON`, `DOCX`); đã gỡ bỏ nạp `.vtt`/`.srt`/`VIDEO` khỏi đường AI RAG (`V12` chuyển revision `VIDEO` cũ về `INACTIVE`), không có “Hỏi AI tại mốc video” hay AI Quiz Generator. Phụ đề `.vtt` tiếp tục phục vụ riêng trình phát video (`<track>` trên `HlsVideo.tsx`). Đồng thời, hoàn thành khóa học bắt buộc đã nộp khảo sát CSAT/NPS và Admin hỗ trợ thu hồi chứng chỉ Open Badge 3.0 kèm `AuditLog` (`REVOKE_CERTIFICATE`).
 
 **Quy ước đánh dấu trạng thái trong v1.4:**
 * **`[ĐÃ TRIỂN KHAI]`** = Tính năng/quy tắc đã có trong mã nguồn (`backend/` / `frontend/` / `ai-tutor/` / `infra/`) và khớp với v1.4.
@@ -160,12 +162,11 @@ Mở rộng bảng `quizzes` với trường phân loại **`quiz_type`** (`PRE_
 
 ## **3.4. AI Tutor (RAG), Cached Mistake Explanation & Kiểm định Chất lượng AI `[QĐ]`**
 
-1. **Access-Controlled Document RAG & Timestamp-Aware Socratic Tutor:**
+1. **Access-Controlled Document RAG & Socratic Tutor:**
    * **Nền tảng đã triển khai (`[ĐÃ TRIỂN KHAI]`):** Hỗ trợ 4 định dạng tài liệu chuẩn hóa (`TEXT`, `PDF` có lớp text ≤ 20 MiB, `Markdown .md` ≤ 5 MiB, `JSON .json` ≤ 5 MiB); kiểm soát phạm vi truy xuất chặt theo các **Lesson học viên đã được mở khóa** (Core LMS ký `lesson_scope_sha256`, `ai-tutor` xác thực chữ ký & lọc SQL `lesson_id = ANY(...)`); trích dẫn chính xác vị trí nguồn (`page_number` PDF, `heading` Markdown, `json_path` JSON); cơ chế tự từ chối (`ABSTAINED`, 0 trích dẫn) khi câu hỏi ngoài phạm vi học liệu; đồng bộ vòng đời nội dung qua Outbox → RabbitMQ + Synchronous Invalidation Handshake khi Admin sửa/xóa tài liệu.
-   * **Nâng cấp Socratic, `.docx`/`.vtt` & Timestamp Video (`[KẾ HOẠCH BỔ SUNG - MVP]`):**
+   * **Nâng cấp Socratic và `.docx`:**
      * Bổ sung **Prompt phương pháp Socratic** (hướng dẫn học viên tự tư duy qua câu hỏi gợi mở, từ chối giải hộ bài tập).
-     * Mở rộng parser hỗ trợ thêm **`.docx`** và **`.vtt`/`.srt`** (tùy chọn theo mục 3.1 #4 — bài học có `.vtt` sẽ trích xuất timestamped chunks; bài không có `.vtt` tiếp tục RAG trên `TEXT`/`PDF`/`MD`/`JSON`/`DOCX`).
-     * **One-Click Timestamp Context:** Khi bài học có video kèm `.vtt` và học viên bấm *"Hỏi AI tại mốc này"*, hệ thống đính kèm `(lesson_id, current_video_timestamp)` cùng đoạn transcript `±90 giây` quanh mốc đó vào ngữ cảnh và trả về trích dẫn mốc `MM:SS` có nút nhảy thẳng tới video.
+      * Hỗ trợ thêm tài liệu **`.docx`**; nguồn RAG gồm `TEXT`/`PDF`/`MD`/`JSON`/`DOCX`. VTT/SRT và nội dung video không được lập chỉ mục cho AI Tutor.
 2. **Khóa AI Tutor chống gian lận ở tầng Backend:**
    * *Hiện trạng (`[ĐÃ TRIỂN KHAI]`):* `AiTutorAccessPolicy` chặn AI Tutor khi học viên có quiz `IN_PROGRESS` trong cùng khóa học.
    * *Chuẩn v1.4 (`[KẾ HOẠCH BỔ SUNG - MVP]`):* Nâng cấp sang **khóa xuyên toàn hệ thống theo `user_id`** đối với mọi API AI Tutor và AI Giải thích lỗi sai khi học viên đang có phiên làm bài `IN_PROGRESS` thuộc **`PRE_TEST`, `POST_TEST` hoặc `MASS_EXAM`** (chặn triệt để mở tab thứ 2 hoặc hỏi qua khóa khác). **Mở cho phép** hỏi gợi ý Socratic khi học viên đang làm **`MINI_QUIZ` tự luyện**.
@@ -180,8 +181,7 @@ Mở rộng bảng `quizzes` với trường phân loại **`quiz_type`** (`PRE_
    * **Model & Adapter (`[ĐÃ TRIỂN KHAI]`):** Kiến trúc Provider-Agnostic hỗ trợ chuyển đổi linh hoạt qua cấu hình môi trường: Generation (`Groq`, `Gemini 2.5 Flash`, `GPT-4o-mini`), Embedding (`Jina`, `OpenAI`, `Gemini`), Vector Store (`pgvector` mặc định, `Pinecone` tùy chọn). Môi trường Dev/Demo hiện dùng **Groq (`openai/gpt-oss-120b`) + Jina (1024d)**; Production khuyến nghị **Gemini 2.5 Flash / GPT-4o-mini**.
    * **An toàn & Xử lý lỗi (`[KẾ HOẠCH BỔ SUNG - MVP]`):** Không gửi PII sang LLM (`[ĐÃ TRIỂN KHAI]` không truyền tên/email/IP; bổ sung `ephemeral_session_hash`); tách biệt dữ liệu đầu vào/trích đoạn bằng **XML Delimiters** chống Prompt Injection; tách rõ mục tiêu **TTFT < 3s (khi có SSE streaming)** và **Hard Timeout gọi LLM 15–20 giây** + **Circuit Breaker**; khi LLM lỗi (`Timeout / 429 / 503`), kích hoạt **Retrieval-only Fallback** trả về ngay **Top-3 đoạn học liệu/transcript liên quan nhất** từ `pgvector` kèm thông báo thân thiện thay vì lỗi 503 trắng.
    * **Evaluation Pipeline (P5) & Token FinOps (`[KẾ HOẠCH BỔ SUNG - MVP]`):** Xây dựng bộ kiểm thử tự động đánh giá RAG (Recall@K, Groundedness, Out-of-scope Refusal Rate, Indirect Prompt Injection, độ trễ & chi phí token/request); lưu bền vững `input_tokens` và `output_tokens` vào CSDL và hiển thị thống kê chi phí trên Dashboard Admin.
-6. **Các tính năng AI Mở rộng (`[STRETCH]`):**
-   * **AI Quiz Generator (Admin-in-the-loop):** AI sinh câu hỏi trắc nghiệm nháp theo LO/Module & mức Bloom kèm lời giải thích phương án nhiễu → chỉ Admin độc quyền kiểm duyệt (`Approve / Edit / Reject`) trước khi đưa vào Ngân hàng câu hỏi *(chuyển từ MVP sang `[STRETCH]`; Ngân hàng câu hỏi thủ công + Import/Export CSV/JSON vẫn là `[ĐÃ TRIỂN KHAI]` trong MVP)*.
+ 6. **Các tính năng AI Mở rộng (`[STRETCH]`):**
    * **AI Viva Voce** (vấn đáp 2 câu xác thực tác giả bài tự luận) & **AI Pre-Grading** (gợi ý chấm theo Rubric).
    * **Semantic FAQ Deflection & Verified Q&A → RAG Auto-Ingestion.**
    * **FSRS Spaced Repetition & Adaptive Micro-Remediation Playlist.**

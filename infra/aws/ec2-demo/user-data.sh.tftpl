@@ -3,8 +3,8 @@
 set -euxo pipefail
 exec > >(tee -a /var/log/oep-bootstrap.log) 2>&1
 
-# 2 GB swap: the box has 4 GB RAM; this absorbs the Maven/Docker build peak and JVM bursts
-fallocate -l 2G /swapfile
+# 4 GB swap on the existing 40 GB gp3 volume ($0 extra): absorbs Maven/Docker build peaks and full-stack AI Tutor RAM
+fallocate -l 4G /swapfile
 chmod 600 /swapfile
 mkswap /swapfile
 swapon /swapfile

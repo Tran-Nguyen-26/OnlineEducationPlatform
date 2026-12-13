@@ -7,7 +7,7 @@ Tài liệu này mô tả cách bản demo đã được deploy thực tế bằ
 | Mục | Giá trị |
 |---|---|
 | Region | `ap-southeast-2` (Sydney) — SCP của tài khoản chỉ cho phép region này |
-| Máy chủ | 1 × EC2 `c7i-flex.large` (2 vCPU, 4 GB RAM) + 2 GB swap, ổ gp3 40 GB mã hóa |
+| Máy chủ | 1 × EC2 `c7i-flex.large` (2 vCPU, 4 GB RAM + 4 GB swap) — khuyên dùng `m7i-flex.large` (8 GB) nếu bật đầy đủ AI Tutor + tải 1.000 HV, ổ gp3 40 GB mã hóa |
 | Địa chỉ | `https://<id>.cloudfront.net` (xem `terraform output url`) |
 | Tài nguyên | 18 (EC2, Elastic IP, CloudFront, S3, IAM role, Security Group, 5 mật khẩu ngẫu nhiên) |
 | Thời gian khởi động | ~10–15 phút sau `apply` (lần build Docker đầu tiên trên instance) |
@@ -40,7 +40,7 @@ Không chạy: MinIO (thay bằng S3) và Prometheus/Grafana/Jaeger (profile `ob
 |---|---|
 | SCP chặn mọi region trừ Sydney (`UnauthorizedOperation ... explicit deny in a service control policy`) | `variable "region"` mặc định `ap-southeast-2` |
 | Free Plan chỉ cho một số loại EC2 | Dùng `c7i-flex.large` (4 GB, free-tier eligible). `m7i-flex.large` (8 GB) là phương án dự phòng |
-| RAM 4 GB, stack 4 service Java | Thêm swap 2 GB trong `user-data.sh.tftpl`; file `backend/docker-compose.demo.yml` hạ `mem_limit` của worker (768m), postgres (512m), rabbitmq (384m) |
+| RAM 4 GB, stack 4 service Java + AI Tutor | Thêm swap 4 GB trong `user-data.sh.tftpl`; file `backend/docker-compose.demo.yml` hạ `mem_limit` toàn stack (`core-lms` 896m, `assessment`/`gateway` 512m, `worker` 640m, `ai-tutor-api`/`ai-postgres` 384m, `postgres` 512m) |
 | Chi phí | Không bật observability; không dùng NAT/RDS/MQ/ALB |
 
 Kiểm tra loại máy trước khi apply (không tạo gì, không tốn credit):
@@ -89,6 +89,17 @@ Trong lúc build, CloudFront trả `504` — bình thường.
 
 Không ghi mật khẩu thật vào tài liệu hoặc git. Mật khẩu admin sau khi đổi không còn khớp với output của Terraform.
 
+### Nạp dữ liệu quy mô (1.000 học viên + 10 giảng viên + 30 giáo trình)
+
+Trên máy EC2 demo (2 vCPU), tuyệt đối **không** tạo 1.000 user bằng API HTTP tuần tự (BCrypt tốn CPU) hoặc upload 30 video MP4 lớn (FFmpeg transcode mất hàng giờ và tốn EBS/S3). Chạy script SQL idempotent dưới `< 2 giây` (dùng chung BCrypt hash từ `hs01@oep.demo`, nội dung `TEXT`/`LINK` không phát sinh FFmpeg/S3):
+
+```bash
+# Chạy từ thư mục /opt/oep trên EC2 (qua SSM) hoặc ngay trên local Docker:
+bash backend/scripts/seed-scale-demo.sh
+```
+
+Gồm: 1.000 học viên (`sv.scale0001..1000@oep.demo`), 10 giảng viên (`gv.scale01..10@oep.demo`), 6 môn học, 30 giáo trình (4 bài/khóa, `MINI_QUIZ` + `POST_TEST` + `Assignment`, mã mời `SCALE-C01..30`) và 3.000 lượt ghi danh.
+
 ## 7. Kiểm tra trước buổi demo
 
 - Đăng nhập admin, giảng viên và học sinh.
@@ -103,9 +114,10 @@ sudo tail -f /var/log/oep-bootstrap.log
 ```
 (cần cài *Session Manager plugin*).
 
-## 8. Chi phí và an toàn credit
+## 8. Chi phí và an toàn credit (ngân sách mẫu `$37`)
 
-- Ước tính ~$2–3/ngày khi chạy liên tục (chưa kiểm chứng với bảng giá). Tạo **AWS Budget $5** có cảnh báo email.
+- Nếu **bật 24/24h**: `c7i-flex.large` tốn `~$2.55–$2.65/ngày` (`m7i-flex.large` 8 GB tốn `~$2.85–$3.15/ngày`).
+- **Mẹo kéo dài `$37` lên 35–40 ngày:** Chỉ bật EC2 khi nạp dữ liệu / kiểm thử / demo (~6 giờ/ngày) rồi **Stop EC2** (không `terraform destroy`). Khi Stopped, compute = `$0`, chỉ trả cố định EBS 40 GB + EIP `~$7.4/tháng` (`~$0.25/ngày`), cộng ~6h bật máy `~$0.65–$0.72/ngày` ≈ **`~$0.90–$0.97/ngày`**. Vì CloudFront trỏ vào `aws_eip.app` cố định và container có `restart: unless-stopped`, khi Start lại EC2 toàn bộ URL `https://<id>.cloudfront.net` và dữ liệu 1.000 tài khoản + 30 giáo trình giữ nguyên. Tạo **AWS Budget** ở ngưỡng cảnh báo email (ví dụ `$20`, `$28`, `$33`).
 - **Không nâng cấp lên Paid Plan** nếu chỉ muốn dùng credit: khi đó phần vượt credit tính tiền thật. Trên Free Plan, khi credit hết hoặc quá hạn tài khoản bị đóng/tạm dừng thay vì tính phí.
 - Sau demo: **`terraform destroy`** (giữ nguyên file `terraform.tfstate` cho tới lúc đó) rồi xóa access key của `oep-deployer`.
 

@@ -1,6 +1,6 @@
-# M7 private Java Spring Boot → Python FastAPI contract (in progress)
+# Core LMS–M7 private API contract
 
-**Status:** Functional JSON chat and the SSE transport are implemented in FastAPI, Spring, the gateway and React. Scoped indexing and grounded JSON chat were previously verified through live Jina/Groq and browser processes. SSE has focused Python/PostgreSQL, Java HTTP transport and frontend build checks; a full live browser SSE review remains open. Public requests go to Spring Boot at `/api/courses/{courseId}/ai/...`; the browser never calls private FastAPI paths. Public success schemas are in [`m7-ai-tutor.yaml`](../openapi/m7-ai-tutor.yaml). Its older public error examples still need reconciliation with Spring's live `application/problem+json` format.
+**Status:** JSON and SSE chat are implemented across FastAPI, Spring, Gateway and React; a browser SSE run and public replay passed. Public requests go to Spring Boot at `/api/courses/{courseId}/ai/...`; the browser never calls private FastAPI paths. The executable schemas are in [OpenAPI](../openapi/m7-ai-tutor.yaml).
 
 ## Responsibilities
 
@@ -16,7 +16,7 @@
 - The Java proxy now checks Student role, `PUBLISHED` course, `ACTIVE` enrollment, non-`UPCOMING` phase and same-course quiz state before minting a fresh assertion on every request. The proxy and issuer are disabled by default. Enabling them requires `AI_TUTOR_ENABLED=true`, a dedicated `AI_TUTOR_SERVICE_JWT_SECRET` and a non-empty `AI_TUTOR_BASE_URL` for the private service. Deployment secret provisioning, rotation procedure and indexing-service scope remain pending. No private route is publicly exposed.
 - The live backend has `SEQUENTIAL` lesson locks. Core LMS computes the authoritative readable-lesson ID list with the same service used by its Student outline and protected content. For private **send-message** requests, Spring adds `readable_lesson_ids` to the private JSON body (never to the public request) and signs a `lesson_scope_sha256` claim in the student assertion. The claim is lowercase hex SHA-256 of lowercase canonical UUID strings, sorted lexicographically and joined with `\n` (no trailing newline); an empty list hashes the empty string. Python rejects absent, malformed, duplicate or digest-mismatched IDs and uses only those IDs in vector search and final citation validation. Other private student routes use an unscoped assertion after Spring checks access.
 
-## Proposed private routes
+## Private routes
 
 All routes below use the private service origin, require the signed service assertion, and are never added to a public gateway route. Request bodies, pagination parameters and successful JSON response shapes match the corresponding public operation in the OpenAPI unless explicitly noted.
 

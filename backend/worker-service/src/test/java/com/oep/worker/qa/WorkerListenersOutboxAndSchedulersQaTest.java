@@ -326,9 +326,10 @@ class WorkerListenersOutboxAndSchedulersQaTest {
         assertThrows(RuntimeException.class, () -> notifListener.onNotification(dropEvt));
         assertTrue(persistedDedupes.contains("dedupe-drop-bug"), "In-app notification committed in REQUIRES_NEW");
 
-        // RabbitMQ redelivers dropEvt -> existsByDedupeKey returns true -> returns early WITHOUT publishing RK_EMAIL!
+        // RabbitMQ redelivers dropEvt -> in-app is NOT duplicated, and RK_EMAIL IS retried & dispatched!
         notifListener.onNotification(dropEvt);
-        verify(rabbit, times(1)).convertAndSend(eq(MessagingConstants.EXCHANGE), eq(MessagingConstants.RK_EMAIL), any(Object.class));
+        verify(rabbit, times(2)).convertAndSend(eq(MessagingConstants.EXCHANGE), eq(MessagingConstants.RK_EMAIL), any(Object.class));
+        assertEquals(1, persistedDedupes.size());
     }
 
     @Test

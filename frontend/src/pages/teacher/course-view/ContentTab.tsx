@@ -268,11 +268,12 @@ export function ContentTab({ content }: { content: CourseContentResponse }) {
               onChange={(e) => setTargetType(e.target.value as ContentFlagTargetType)}
               className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm"
             >
-              <option value="LESSON">Bài học (LESSON)</option>
-              <option value="LESSON_CONTENT">Tài liệu / Video (LESSON_CONTENT)</option>
-              <option value="QUIZ">Bài kiểm tra (QUIZ)</option>
-              <option value="ASSIGNMENT">Bài tập (ASSIGNMENT)</option>
-              <option value="RUBRIC">Tiêu chí Rubric (RUBRIC)</option>
+              <option value="LESSON">Bài học</option>
+              <option value="LESSON_CONTENT">Tài liệu / Video</option>
+              <option value="QUIZ">Bài kiểm tra</option>
+              <option value="ASSIGNMENT">Bài tập</option>
+              <option value="RUBRIC">Tiêu chí Rubric</option>
+              <option value="QA">Hỏi đáp Q&amp;A</option>
             </select>
           </div>
           <div>

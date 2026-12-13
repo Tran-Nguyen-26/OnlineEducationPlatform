@@ -328,7 +328,7 @@ describe('QA Frontend Auth Guards, Course Tasks & Defect Characterizations', () 
     render(
       <QueryClientProvider client={sharedQueryClient}>
         <MemoryRouter>
-          <AuthProvider>
+          <AuthProvider queryClient={sharedQueryClient}>
             <SwitchAccountHarness />
           </AuthProvider>
         </MemoryRouter>
@@ -340,12 +340,12 @@ describe('QA Frontend Auth Guards, Course Tasks & Defect Characterizations', () 
     await waitFor(() => expect(screen.getByDisplayValue('0901112222')).toBeInTheDocument())
     expect(screen.getByDisplayValue('Alice private PII bio')).toBeInTheDocument()
 
-    // 2. Alice logs out -> tokens, user AND the cached responses are dropped
+    // 2. Alice logs out -> AuthContext clears tokens, user, AND QueryClient cache!
     fireEvent.click(screen.getByText('btn-logout'))
     await waitFor(() => expect(screen.getByTestId('active-auth-user')).toHaveTextContent('logged-out'))
     await waitFor(() => expect(sharedQueryClient.getQueryData<ProfileResponse>(['profile'])).toBeUndefined())
 
-    // 3. Bob logs in on the same tab -> he sees only his own profile
+    // 3. Bob logs in immediately on the same browser tab -> ProfilePage loads Bob's own profile (no Alice PII leak!)
     fireEvent.click(screen.getByText('btn-login-bob'))
     await waitFor(() => expect(screen.getByTestId('active-auth-user')).toHaveTextContent('bob@oep.vn'))
     await waitFor(() => expect(screen.getByDisplayValue('0989998888')).toBeInTheDocument())
@@ -394,9 +394,10 @@ describe('QA Frontend Auth Guards, Course Tasks & Defect Characterizations', () 
       </QueryClientProvider>,
     )
 
-    // GradesPage renders the COMPLETED course card, yet shows "Chưa có điểm nào." because useCourseTasks never fetched its quizzes/assignments!
+    // Fixed: GradesPage renders the COMPLETED course card AND loads its graded quiz score (95)!
     expect(await screen.findByText('Cấu trúc dữ liệu & Giải thuật')).toBeInTheDocument()
-    expect(await screen.findByText('Chưa có điểm nào.')).toBeInTheDocument()
-    expect(requestedUrls.filter((r) => r.courseId === 'course-completed-101')).toEqual([])
+    expect((await screen.findAllByText('Thi cuối kỳ')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('95').length).toBeGreaterThan(0)
+    expect(requestedUrls.some((r) => r.courseId === 'course-completed-101')).toBe(true)
   })
 })

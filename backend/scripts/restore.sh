@@ -28,7 +28,7 @@ fi
 gunzip -c "$FILE" | docker exec -i "$PG" psql -U "$PG_USER" -d "$DB" -q -v ON_ERROR_STOP=1 >/dev/null
 echo "Restored ($KIND) into $DB. Row counts:"
 if [[ "$KIND" == "oep_ai" ]]; then
-  docker exec "$PG" psql -U "$PG_USER" -d "$DB" -At -c "select 'ai_sources='||count(*) from ai_sources union all select 'ai_conversations='||count(*) from ai_conversations union all select 'ai_messages='||count(*) from ai_messages"
+  docker exec "$PG" psql -U "$PG_USER" -d "$DB" -At -c "select 'ai_source_revisions='||count(*) from ai_tutor.ai_source_revisions union all select 'ai_conversations='||count(*) from ai_tutor.ai_conversations union all select 'ai_messages='||count(*) from ai_tutor.ai_messages"
 else
   docker exec "$PG" psql -U "$PG_USER" -d "$DB" -At -c "select 'users='||count(*) from users union all select 'courses='||count(*) from courses union all select 'enrollments='||count(*) from enrollments"
 fi

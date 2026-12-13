@@ -1,16 +1,19 @@
 package com.oep.worker.listener;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.oep.coremodel.constant.MessagingConstants;
 import com.oep.coremodel.entity.quiz.Question;
 import com.oep.coremodel.entity.quiz.QuestionOption;
+import com.oep.coremodel.entity.quiz.Quiz;
 import com.oep.coremodel.entity.quiz.QuizAnswer;
 import com.oep.coremodel.entity.quiz.QuizAttempt;
 import com.oep.coremodel.entity.quiz.QuizQuestion;
 import com.oep.coremodel.entity.quiz.QuizResult;
 import com.oep.coremodel.enums.QuestionType;
 import com.oep.coremodel.enums.QuizAttemptStatus;
+import com.oep.coremodel.enums.QuizType;
 import com.oep.coremodel.event.ExamSubmissionQueuedEvent;
 import com.oep.worker.repository.QuestionOptionRepository;
 import com.oep.worker.repository.QuizAnswerRepository;
@@ -79,7 +82,7 @@ public class ExamSubmissionListener {
 
     private record SnapshotItem(UUID questionId, BigDecimal points, List<UUID> optionOrder) {}
     private record AttemptSnapshot(List<SnapshotItem> items, BigDecimal poolMax, boolean randomSubset) {}
-    private record ActiveExamLockView(UUID attemptId) {}
+    private record ActiveExamLockView(@JsonAlias("attempt_id") UUID attemptId) {}
 
     @RabbitListener(queues = MessagingConstants.QUEUE_EXAM_SUBMISSION, containerFactory = "examSubmissionListenerFactory")
     public void onExamSubmission(ExamSubmissionQueuedEvent event) {
@@ -116,16 +119,22 @@ public class ExamSubmissionListener {
             Map<UUID, QuizAnswer> existingAnswers = quizAnswers.findByAttempt_Id(attempt.getId()).stream()
                     .collect(Collectors.toMap(a -> a.getQuestion().getId(), a -> a, (a, b) -> a));
 
+            Instant effectiveEnd = computeEffectiveEnd(attempt.getQuiz(), attempt);
             for (QuizQuestion qq : questions) {
                 Question question = qq.getQuestion();
                 DraftAnswerEntry draft = draftMap.get(question.getId());
                 QuizAnswer existing = existingAnswers.get(question.getId());
 
-                List<UUID> selected = resolveSelectedOptions(draft, existing);
-                String textAnswer = draft != null ? draft.effectiveTextAnswer()
+                Instant draftTs = draft != null ? draft.interactionTimestamp() : null;
+                boolean draftAfterCutoff = attempt.getQuiz().getQuizType() == QuizType.MASS_EXAM
+                        && effectiveEnd != null && draftTs != null && draftTs.isAfter(effectiveEnd);
+                DraftAnswerEntry effectiveDraft = draftAfterCutoff ? null : draft;
+
+                List<UUID> selected = resolveSelectedOptions(effectiveDraft, existing);
+                String textAnswer = effectiveDraft != null ? effectiveDraft.effectiveTextAnswer()
                         : (existing != null ? existing.getTextAnswer() : null);
-                Instant itemInteractionTs = draft != null && draft.interactionTimestamp() != null
-                        ? draft.interactionTimestamp()
+                Instant itemInteractionTs = effectiveDraft != null && effectiveDraft.interactionTimestamp() != null
+                        ? effectiveDraft.interactionTimestamp()
                         : (existing != null && existing.getInteractionTimestamp() != null
                         ? existing.getInteractionTimestamp()
                         : event.interactionTimestamp());
@@ -214,6 +223,18 @@ public class ExamSubmissionListener {
         } catch (Exception e) {
             log.warn("Failed to clear active_exam lock for student {}: {}", studentId, e.getMessage());
         }
+    }
+
+    private static Instant computeEffectiveEnd(Quiz quiz, QuizAttempt attempt) {
+        if (quiz == null || quiz.getQuizType() != QuizType.MASS_EXAM) {
+            return null;
+        }
+        Instant end = quiz.getEndTime();
+        if (quiz.getTimeLimitSeconds() != null && attempt.getStartedAt() != null) {
+            Instant byLimit = attempt.getStartedAt().plusSeconds(quiz.getTimeLimitSeconds());
+            end = (end == null || byLimit.isBefore(end)) ? byLimit : end;
+        }
+        return end;
     }
 
     private void deleteDraftCache(UUID attemptId) {

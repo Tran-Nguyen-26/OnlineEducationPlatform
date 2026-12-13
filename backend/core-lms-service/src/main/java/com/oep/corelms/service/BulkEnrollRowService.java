@@ -103,7 +103,8 @@ public class BulkEnrollRowService {
         Optional<Enrollment> existing = enrollments.findByCourseIdAndStudentId(courseId, user.getId());
         if (existing.isPresent() && (existing.get().getStatus() == EnrollmentStatus.ACTIVE
                 || existing.get().getStatus() == EnrollmentStatus.COMPLETED
-                || existing.get().getStatus() == EnrollmentStatus.WAITLISTED)) {
+                || existing.get().getStatus() == EnrollmentStatus.WAITLISTED
+                || existing.get().getStatus() == EnrollmentStatus.ARCHIVED_STATIC)) {
             return new BulkEnrollRowResult(email, "ALREADY_ENROLLED", "Đã ghi danh hoặc đang chờ", null);
         }
 

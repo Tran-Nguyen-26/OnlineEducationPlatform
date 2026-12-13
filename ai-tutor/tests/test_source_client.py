@@ -60,13 +60,17 @@ def test_file_source_requires_exact_identity_and_private_read_grant() -> None:
     for kind, fname, mime in (
         ("PDF", "lecture.pdf", "application/pdf"),
         ("DOCUMENT", "notes.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-        ("VIDEO", "captions.vtt", "text/vtt"),
     ):
         valid_body = {**body, "content_type": kind, "file_name": fname, "mime_type": mime}
         with httpx.Client(transport=httpx.MockTransport(
                 lambda _, payload=valid_body: httpx.Response(200, json=payload))) as client:
             fetched = fetch_source(event, base_url="http://m2.internal", secret=SECRET, client=client)
         assert fetched.content_type == kind and fetched.file_name == fname
+
+    video_body = {**body, "content_type": "VIDEO", "file_name": "captions.vtt", "mime_type": "text/vtt"}
+    with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json=video_body))) as client:
+        with pytest.raises(SourceFetchError):
+            fetch_source(event, base_url="http://m2.internal", secret=SECRET, client=client)
 
     for invalid in ({**body, "course_id": str(uuid4())},
                     {**body, "version_number": 2},

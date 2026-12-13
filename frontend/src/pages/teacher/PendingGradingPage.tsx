@@ -29,17 +29,23 @@ function EssayRow({ e, readOnly }: { e: PendingEssay; readOnly: boolean }) {
       <div className="mb-1 text-xs text-slate-400">{e.courseTitle} · {e.quizTitle} · {e.studentName}{e.studentEmail ? ` (${e.studentEmail})` : ''} · {new Date(e.submittedAt).toLocaleString('vi-VN')}</div>
       <div className="font-medium text-slate-900">{e.questionText}</div>
       <div className="mt-2 whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-sm text-slate-700">{e.textAnswer || <span className="text-slate-400">(Học sinh bỏ trống)</span>}</div>
-      {readOnly ? <p className="mt-2 text-xs text-slate-400">Giáo viên phụ trách sẽ chấm câu này (tối đa {e.maxPoints} điểm).</p> : <div className="mt-3 flex flex-wrap items-end gap-2">
+      {readOnly ? <p className="mt-2 text-xs text-slate-400">Giáo viên phụ trách sẽ chấm câu này (tối đa {e.maxPoints} điểm).</p> : <form
+        onSubmit={(ev) => {
+          ev.preventDefault()
+          grade.mutate()
+        }}
+        className="mt-3 flex flex-wrap items-end gap-2"
+      >
         <div>
           <label className="mb-1 block text-xs text-slate-500">Điểm (tối đa {e.maxPoints})</label>
-          <input type="number" min={0} max={e.maxPoints} step="0.25" value={score} onChange={(ev) => setScore(ev.target.value)} className="h-9 w-24 rounded-md border border-slate-300 px-2 text-sm" />
+          <input type="number" min={0} max={e.maxPoints} step="0.25" required value={score} onChange={(ev) => setScore(ev.target.value)} className="h-9 w-24 rounded-md border border-slate-300 px-2 text-sm" />
         </div>
         <div className="min-w-48 flex-1">
           <label className="mb-1 block text-xs text-slate-500">Nhận xét (tùy chọn)</label>
           <input value={feedback} onChange={(ev) => setFeedback(ev.target.value)} className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm" />
         </div>
-        <Button size="sm" disabled={grade.isPending || score === ''} onClick={() => grade.mutate()}>Lưu điểm</Button>
-      </div>}
+        <Button type="submit" size="sm" disabled={grade.isPending || score === ''}>Lưu điểm</Button>
+      </form>}
       {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
     </div>
   )
@@ -113,15 +119,21 @@ function AppealCard({
               : 'Bạn là người chấm lần đầu — phúc khảo phải do giảng viên độc lập khác cùng môn học xử lý.'}
         </p>
       ) : a.status === 'OPEN' ? (
-        <div className="mt-3 space-y-2">
-          <input value={response} onChange={(e) => setResponse(e.target.value)} placeholder="Phản hồi cho học sinh (bắt buộc)" className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm" />
+        <form
+          onSubmit={(ev) => {
+            ev.preventDefault()
+            resolve.mutate(true)
+          }}
+          className="mt-3 space-y-2"
+        >
+          <input required value={response} onChange={(e) => setResponse(e.target.value)} placeholder="Phản hồi cho học sinh (bắt buộc)" className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm" />
           <div className="flex flex-wrap items-center gap-2">
             <input type="number" step="0.25" min={0} value={newScore} onChange={(e) => setNewScore(e.target.value)} placeholder="Điểm mới (tùy chọn)" className="h-9 w-44 rounded-md border border-slate-300 px-2 text-sm" />
-            <Button size="sm" disabled={resolve.isPending || !response.trim()} onClick={() => resolve.mutate(true)}>Chấp nhận</Button>
-            <Button size="sm" variant="secondary" disabled={resolve.isPending || !response.trim()} onClick={() => resolve.mutate(false)}>Từ chối</Button>
+            <Button type="submit" size="sm" disabled={resolve.isPending || !response.trim()}>Chấp nhận</Button>
+            <Button type="button" size="sm" variant="secondary" disabled={resolve.isPending || !response.trim()} onClick={() => resolve.mutate(false)}>Từ chối</Button>
           </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
-        </div>
+        </form>
       ) : (
         <div className="mt-2 text-sm text-slate-600"><Badge status={a.status} /> {a.response}</div>
       )}
@@ -177,7 +189,7 @@ export function PendingGradingPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {isAdmin ? <span className="text-xs text-slate-400">Giáo viên phụ trách chấm</span> : <Link to={`${base}/${r.courseId}?tab=grading`} className="text-blue-600 hover:underline">Chấm bài</Link>}
+                    {isAdmin ? <span className="text-xs text-slate-400">Giáo viên phụ trách chấm</span> : <Link to={`${base}/${r.courseId}?tab=grading&assignmentId=${r.assignmentId}`} className="text-blue-600 hover:underline">Chấm bài</Link>}
                   </td>
                 </tr>
               ))}

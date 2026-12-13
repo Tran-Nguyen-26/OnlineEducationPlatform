@@ -41,15 +41,15 @@ export function StudentLayout() {
             <span className="text-lg font-extrabold tracking-tight text-indigo-700">OEP <span className="hidden text-slate-800 sm:inline">Portal</span></span>
           </Link>
 
-          <nav className="hidden min-w-0 flex-1 items-stretch justify-center gap-1 xl:flex" aria-label="Điều hướng chính">
+          <nav className="hidden min-w-0 flex-1 items-stretch justify-center gap-1 md:flex" aria-label="Điều hướng chính">
             {PRIMARY_NAV.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={() => cn(
-                  'relative flex h-16 items-center px-3 text-sm font-semibold text-slate-600 transition hover:text-indigo-700 xl:px-4',
-                  navIsActive(item.to) && 'text-indigo-700 after:absolute after:right-3 after:bottom-0 after:left-3 after:h-0.5 after:rounded-full after:bg-indigo-600 xl:after:right-4 xl:after:left-4',
+                  'relative flex h-16 items-center px-2.5 text-[13px] font-semibold whitespace-nowrap text-slate-600 transition hover:text-indigo-700 lg:px-4 lg:text-sm',
+                  navIsActive(item.to) && 'text-indigo-700 after:absolute after:right-2.5 after:bottom-0 after:left-2.5 after:h-0.5 after:rounded-full after:bg-indigo-600 lg:after:right-4 lg:after:left-4',
                 )}
               >{item.label}</NavLink>
             ))}
@@ -67,12 +67,12 @@ export function StudentLayout() {
                 aria-label="Mở menu tài khoản"
                 className="flex min-h-11 items-center gap-2 rounded-xl px-1.5 text-left transition hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:px-2"
               >
-                <Avatar size={34} name={user?.fullName ?? user?.email} />
-                <span className="hidden max-w-40 sm:block">
+                <Avatar size={34} name={user?.fullName ?? user?.email} userId={user?.id} />
+                <span className="hidden max-w-40 lg:block">
                   <span className="block truncate text-xs font-bold text-slate-900">{user?.fullName ?? user?.email}</span>
                   <span className="block truncate text-[11px] text-slate-500">Tài khoản học viên</span>
                 </span>
-                <ChevronDown size={15} className="hidden text-slate-400 sm:block" />
+                <ChevronDown size={15} className="hidden text-slate-400 lg:block" />
               </button>
               {accountOpen && <>
                 <button className="fixed inset-0 z-10 cursor-default" aria-label="Đóng menu tài khoản" onClick={() => setAccountOpen(false)} />
@@ -91,14 +91,14 @@ export function StudentLayout() {
       </header>
 
       <main className={cn(
-        isLearningSpace ? 'h-[calc(100dvh-4rem-4.75rem)] min-h-0 overflow-hidden p-0 xl:h-[calc(100dvh-4rem)]' : 'min-h-[calc(100dvh-4rem)] px-4 pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 xl:px-8 xl:pb-8',
+        isLearningSpace ? 'h-[calc(100dvh-4rem-4.75rem)] min-h-0 overflow-hidden p-0 md:h-[calc(100dvh-4rem)]' : 'min-h-[calc(100dvh-4rem)] px-4 pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 md:px-8 md:pb-8',
       )}>
         <div className={cn(isLearningSpace ? 'h-full min-h-0' : 'mx-auto max-w-[1440px]')}>
           <Outlet />
         </div>
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-indigo-100 bg-white/95 px-2 pt-1.5 pb-[calc(.375rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgb(31_41_55/0.07)] backdrop-blur-xl xl:hidden" aria-label="Điều hướng di động">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-indigo-100 bg-white/95 px-2 pt-1.5 pb-[calc(.375rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgb(31_41_55/0.07)] backdrop-blur-xl md:hidden" aria-label="Điều hướng di động">
         <div className="mx-auto grid max-w-lg grid-cols-5">
           {PRIMARY_NAV.map((item) => {
             const active = navIsActive(item.to)

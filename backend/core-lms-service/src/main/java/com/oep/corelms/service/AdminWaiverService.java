@@ -73,11 +73,14 @@ public class AdminWaiverService {
         if (waivers.findByEnrollment_IdAndTargetId(enrollmentId, targetId).isPresent()) {
             throw new BusinessException(ErrorCode.ALREADY_ASSIGNED, "Already waived");
         }
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Lý do miễn trừ không được để trống");
+        }
         CompletionWaiver w = new CompletionWaiver();
         w.setEnrollment(e);
         w.setTargetType(targetType);
         w.setTargetId(targetId);
-        w.setReason(reason == null || reason.isBlank() ? null : reason.trim());
+        w.setReason(reason.trim());
         w.setCreatedBy(users.getReferenceById(adminId));
         waivers.save(w);
     }

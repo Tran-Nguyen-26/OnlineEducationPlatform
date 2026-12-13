@@ -80,7 +80,7 @@ def worker_dsn():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(database_name)))
     try:
         dsn = make_conninfo(base_dsn, dbname=database_name)
-        assert migrate(dsn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        assert migrate(dsn) == list(range(1, 13))
         yield dsn
     finally:
         with psycopg.connect(base_dsn, autocommit=True) as admin:
@@ -168,8 +168,6 @@ def test_parallel_claims_never_exceed_three_live_jobs(worker_dsn: str) -> None:
     ("DOCUMENT", docx_bytes(), "unit.docx",
      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
      (None, "DOCX evidence", None)),
-    ("FILE", b"WEBVTT\n\n00:01:30.000 --> 00:01:32.000\nVTT evidence\n",
-     "unit.vtt", "text/vtt", (None, "00:01:30.000", None)),
 ])
 def test_worker_indexes_supported_formats_with_provenance(
     worker_dsn: str, kind: str, payload: str | bytes, name: str | None,
@@ -547,7 +545,7 @@ def test_student_can_answer_from_each_indexed_format_with_citation(
             prompt = messages[-1].content
             assert "untrusted" in instructions.lower()
             for match in re.finditer(
-                r"\[(\d+)\][^\n]*\n(.*?)(?=\n\n\[\d+\]|\Z)", prompt, re.DOTALL,
+                r'<evidence index="(\d+)"[^>]*>(.*?)</evidence>', prompt, re.DOTALL,
             ):
                 if self.keyword in match.group(2):
                     return GenerationResult(f"{self.keyword} [{match.group(1)}]", 1, 1, self.model)

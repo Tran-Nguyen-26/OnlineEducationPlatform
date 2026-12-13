@@ -154,17 +154,22 @@ class CoreLmsControllersWebMvcQaTest {
     }
 
     @Test
-    @DisplayName("BUG-BE-LMS-03b Characterization: TeacherCourseController permits STUDENT role with 200 OK due to missing INSTRUCTOR role guard")
-    void bugBeLms03bStudentTokenCanCallInstructorEndpointsWith200() throws Exception {
+    @DisplayName("BUG-BE-LMS-03b Fixed: TeacherCourseController rejects STUDENT role with 403 Forbidden and permits INSTRUCTOR with 200 OK")
+    void bugBeLms03bStudentTokenRejectedAndInstructorPermitted() throws Exception {
+        UUID instructorId = UUID.randomUUID();
         UUID studentId = UUID.randomUUID();
-        when(teacherCourseService.listMyCourses(studentId)).thenReturn(List.of());
-        when(teacherCourseService.dashboard(studentId)).thenReturn(
+        when(teacherCourseService.listMyCourses(instructorId)).thenReturn(List.of());
+        when(teacherCourseService.dashboard(instructorId)).thenReturn(
                 new TeacherDashboardResponse(0, 0, List.of()));
 
-        // Expected by RBAC: 403 Forbidden. Actual current behavior: 200 OK!
         mvc.perform(get("/api/instructors/me/courses").with(roleJwt(studentId, "STUDENT")))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
         mvc.perform(get("/api/instructors/me/dashboard").with(roleJwt(studentId, "STUDENT")))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/instructors/me/courses").with(roleJwt(instructorId, "INSTRUCTOR")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/instructors/me/dashboard").with(roleJwt(instructorId, "INSTRUCTOR")))
                 .andExpect(status().isOk());
     }
 }
