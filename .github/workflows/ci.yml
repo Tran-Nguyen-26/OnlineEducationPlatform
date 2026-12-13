@@ -51,7 +51,7 @@ jobs:
       - name: Sync locked Python dependencies
         run: uv sync --locked --all-groups
       - name: Run full M7 suite against disposable services
-        run: uv run --locked pytest -q
+        run: uv run --locked python -m pytest -q
 
   backend:
     name: Backend build and tests

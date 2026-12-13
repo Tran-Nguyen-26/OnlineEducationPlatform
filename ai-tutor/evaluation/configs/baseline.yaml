@@ -22,4 +22,4 @@ generation:
   excerpt_max_chars: 3000
   prompt_version: current_instructions
   max_output_tokens: 1024
-report: ../CONFIG_OPTIMIZATION_2026-12-11.md
+report: ../rag-configuration.md

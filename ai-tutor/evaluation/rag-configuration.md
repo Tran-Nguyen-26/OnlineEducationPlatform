@@ -4,7 +4,7 @@
 
 Keep the current production settings: Jina `jina-embeddings-v5-text-small` at **1,024 dimensions**, parser chunk window **3,000 characters with 300 overlap**, exact course-scoped cosine retrieval **top 8**, minimum best-match cosine **0.15**, **3,000-character maximum excerpt** per chunk, existing tutor instructions, and DeepSeek `deepseek-flash`. The experiment found cheaper variants, but they lost supported answers or introduced incorrect behavior. No production setting was changed from this run.
 
-The separate [embedding model evaluation](EMBEDDING_MODEL_EVALUATION_2026-12-11.md) compared Jina, Gemini, BGE-M3 and Qwen3 under this fixed retrieval setup and retained Jina for the current corpus and hardware.
+The separate [embedding model evaluation](embedding-models.md) compared Jina, Gemini, BGE-M3 and Qwen3 under this fixed retrieval setup and retained Jina for the current corpus and hardware.
 
 The frozen private corpus contains 18 documents across ML, DSA and mathematics. The approved dev/test splits contain 120/150 cases. All retrieval comparisons used the same production parser and Jina task-specific passage/query embeddings. Full ranked hits, per-case outcomes, provider token usage, and hashes are in ignored local `evaluation/results/retrieval/` and `evaluation/results/generation_eval/`; original source files and held-out cases are not committed.
 

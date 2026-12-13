@@ -137,7 +137,7 @@ class JinaEmbeddingProvider(_HttpEmbeddingProvider):
         return self._embed(passages, "retrieval.passage")
 
     def embed_query(self, query: str) -> list[float]:
-        if not _JINA_QUERY_GATE.acquire(timeout=5):
+        if not _JINA_QUERY_GATE.acquire(timeout=10):
             raise EmbeddingProviderError("Embedding provider busy", category="rate_limited")
         try:
             return self._embed([query], "retrieval.query")[0]

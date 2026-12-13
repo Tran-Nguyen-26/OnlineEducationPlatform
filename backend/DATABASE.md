@@ -228,7 +228,7 @@ AI tutor (`ai_conversations`, `ai_messages`, `ai_document_chunks`) nằm ngoài 
 
 ## 6. Ngoài phạm vi tài liệu nghiệp vụ hiện tại
 
-Các JPA mapping `entity/ai/*` cũ đã được gỡ để triển khai M7. Ba bảng lịch sử `public.ai_conversations`, `public.ai_messages` và `public.ai_document_chunks` vẫn nằm trong Flyway V1 bất biến, nhưng Java và M7 không sử dụng. M7 sở hữu bảng và migration mới trong schema `ai_tutor` riêng; xem `ai-tutor/adr/0015-ai-relational-ownership.md`. Cần kiểm tra dữ liệu trên từng môi trường trước khi dọn các bảng cũ.
+Các JPA mapping `entity/ai/*` cũ đã được gỡ để triển khai M7. Ba bảng lịch sử `public.ai_conversations`, `public.ai_messages` và `public.ai_document_chunks` vẫn nằm trong Flyway V1 bất biến, nhưng Java và M7 không sử dụng. M7 sở hữu bảng và migration mới trong schema `ai_tutor` riêng; xem `ai-tutor/docs/architecture.md`. Cần kiểm tra dữ liệu trên từng môi trường trước khi dọn các bảng cũ.
 
 ## 7. Xác thực (đã triển khai trong `core-lms-service`)
 

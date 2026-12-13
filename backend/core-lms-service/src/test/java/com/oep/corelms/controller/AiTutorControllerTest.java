@@ -31,6 +31,17 @@ class AiTutorControllerTest {
             .header("alg", "RS256").subject(userId.toString()).claim("role", "STUDENT").build();
 
     @Test
+    void quotaUsesAuthorizedProxy() {
+        UUID requestId = UUID.randomUUID();
+        when(proxy.quota(userId, "STUDENT", courseId, requestId))
+                .thenReturn(ResponseEntity.ok("{\"limit\":7}".getBytes()));
+
+        assertEquals(200, controller.quota(student, courseId, requestId.toString())
+                .getStatusCode().value());
+        verify(proxy).quota(userId, "STUDENT", courseId, requestId);
+    }
+
+    @Test
     void sendDerivesIdentityAndRejectsClientSuppliedScope() throws Exception {
         UUID requestId = UUID.randomUUID();
         UUID key = UUID.randomUUID();
