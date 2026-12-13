@@ -36,7 +36,6 @@ export function CoursesPage() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [capacity, setCapacity] = useState('')
-  const [feeAmount, setFeeAmount] = useState('')
   const [learningMode, setLearningMode] = useState<LearningMode>('SEQUENTIAL')
   const [accessPeriodDays, setAccessPeriodDays] = useState('')
   const [startAt, setStartAt] = useState('')
@@ -50,7 +49,6 @@ export function CoursesPage() {
     setTitle('')
     setDescription('')
     setCapacity('')
-    setFeeAmount('')
     setLearningMode('SEQUENTIAL')
     setAccessPeriodDays('')
     setStartAt('')
@@ -68,7 +66,7 @@ export function CoursesPage() {
         title,
         description: description || null,
         capacity: capacity ? Number(capacity) : null,
-        feeAmount: feeAmount ? Number(feeAmount) : null,
+        feeAmount: null,
         learningMode,
         accessPeriodDays: accessPeriodDays ? Number(accessPeriodDays) : null,
         startAt: startAt ? new Date(startAt).toISOString() : null,
@@ -130,7 +128,6 @@ export function CoursesPage() {
               <th className="px-4 py-3 font-medium">Lĩnh vực</th>
               <th className="px-4 py-3 font-medium">Trạng thái</th>
               <th className="px-4 py-3 font-medium">Sĩ số</th>
-              <th className="px-4 py-3 font-medium">Học phí</th>
               <th className="px-4 py-3 font-medium">Thời gian</th>
               <th className="px-4 py-3 text-center font-medium">Thao tác</th>
             </tr>
@@ -138,7 +135,7 @@ export function CoursesPage() {
           <tbody className="divide-y divide-slate-100">
             {isLoading && (
               <tr>
-                <td className="px-4 py-6 text-slate-400" colSpan={7}>
+                <td className="px-4 py-6 text-slate-400" colSpan={6}>
                   Đang tải...
                 </td>
               </tr>
@@ -155,7 +152,6 @@ export function CoursesPage() {
                   <Badge status={course.lifecycleStatus} />
                 </td>
                 <td className="px-4 py-3 text-slate-500">{course.capacity ?? '—'}</td>
-                <td className="px-4 py-3 text-slate-500">{course.feeAmount ? `${course.feeAmount.toLocaleString('vi-VN')} đ` : 'Miễn phí'}</td>
                 <td className="px-4 py-3 text-xs"><PhaseBadge phase={course.phase} /></td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-center gap-2">
@@ -183,7 +179,7 @@ export function CoursesPage() {
             ))}
             {courses?.length === 0 && (
               <tr>
-                <td className="px-4 py-6 text-slate-400" colSpan={7}>
+                <td className="px-4 py-6 text-slate-400" colSpan={6}>
                   Chưa có khóa học nào.
                 </td>
               </tr>
@@ -251,10 +247,6 @@ export function CoursesPage() {
               <div className="min-w-0">
                 <label htmlFor="create-course-capacity" className="mb-2 block text-sm font-medium text-slate-700">Sĩ số tối đa <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
                 <Input id="create-course-capacity" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder="Không giới hạn" className="h-11" />
-              </div>
-              <div className="min-w-0">
-                <label htmlFor="create-course-fee" className="mb-2 block text-sm font-medium text-slate-700">Học phí (VNĐ) <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
-                <Input id="create-course-fee" type="number" min={0} step={1000} value={feeAmount} onChange={(e) => setFeeAmount(e.target.value)} placeholder="0 = Miễn phí" className="h-11" />
               </div>
               <div className="min-w-0">
                 <label htmlFor="create-course-start" className="mb-2 block text-sm font-medium text-slate-700">Khai giảng <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>

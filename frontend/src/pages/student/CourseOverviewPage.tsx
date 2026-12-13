@@ -91,7 +91,7 @@ export function CourseOverviewPage() {
 
         <aside className="lg:sticky lg:top-20">
           <section className="overflow-hidden rounded-3xl border border-indigo-100 bg-white shadow-[0_8px_26px_rgb(73_56_161/0.08)]">
-            <div className="bg-[#f4f3ff] p-5 sm:p-6"><p className="text-sm font-medium text-slate-600">Học phí</p><div className="mt-1 text-3xl font-extrabold tracking-tight text-slate-950">{c.feeAmount ? `${c.feeAmount.toLocaleString('vi-VN')} đ` : 'Miễn phí'}</div><div className="mt-3 flex items-center gap-2 text-xs text-slate-600"><Clock3 size={14} />{c.learningMode === 'SEQUENTIAL' ? 'Học theo thứ tự bài' : 'Tự do chọn bài học'}</div></div>
+            <div className="bg-[#f4f3ff] p-5 sm:p-6"><p className="text-sm font-medium text-slate-600">Hình thức học</p><div className="mt-1 flex items-center gap-2 text-xl font-extrabold tracking-tight text-slate-950"><Clock3 size={18} className="text-indigo-700" />{c.learningMode === 'SEQUENTIAL' ? 'Học theo thứ tự bài' : 'Tự do chọn bài học'}</div></div>
             <div className="p-5 sm:p-6">
               <h2 className="mb-3 text-sm font-bold text-slate-900">Thông tin khóa học</h2>
               <ul className="space-y-3 text-sm text-slate-600">

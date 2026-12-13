@@ -97,7 +97,6 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
   const [editAccessPeriodDays, setEditAccessPeriodDays] = useState('')
   const [editStartAt, setEditStartAt] = useState('')
   const [editEndAt, setEditEndAt] = useState('')
-  const [editFeeAmount, setEditFeeAmount] = useState('')
   const [editQuizWeight, setEditQuizWeight] = useState('50')
   const [editPassing, setEditPassing] = useState('')
   const [editError, setEditError] = useState<string | null>(null)
@@ -112,7 +111,6 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
     setEditAccessPeriodDays(course.accessPeriodDays != null ? String(course.accessPeriodDays) : '')
     setEditStartAt(toDateTimeLocal(course.startAt))
     setEditEndAt(toDateTimeLocal(course.endAt))
-    setEditFeeAmount(course.feeAmount != null ? String(course.feeAmount) : '')
     setEditQuizWeight(String(course.quizWeightPercent ?? 50))
     setEditPassing(course.passingPercent != null ? String(course.passingPercent) : '')
     setEditError(null)
@@ -130,7 +128,7 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
         endAt: editEndAt ? new Date(editEndAt).toISOString() : null,
         learningMode: editLearningMode,
         accessPeriodDays: editAccessPeriodDays ? Number(editAccessPeriodDays) : null,
-        feeAmount: editFeeAmount ? Number(editFeeAmount) : null,
+        feeAmount: course.feeAmount ?? null,
         quizWeightPercent: Number(editQuizWeight),
         passingPercent: editPassing ? Number(editPassing) : null,
         version: editVersion,
@@ -1124,10 +1122,6 @@ export function OverviewTab({ course }: { course: CourseResponse }) {
               <div className="min-w-0">
                 <label htmlFor="edit-course-access-days" className="mb-2 block text-sm font-medium text-slate-700">Thời hạn truy cập (ngày) <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
                 <Input id="edit-course-access-days" type="number" min={1} value={editAccessPeriodDays} onChange={(e) => setEditAccessPeriodDays(e.target.value)} placeholder="VD: 180" className="h-11" />
-              </div>
-              <div className="min-w-0">
-                <label htmlFor="edit-course-fee" className="mb-2 block text-sm font-medium text-slate-700">Học phí (VNĐ) <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>
-                <Input id="edit-course-fee" type="number" min={0} step={1000} value={editFeeAmount} onChange={(e) => setEditFeeAmount(e.target.value)} placeholder="0 = Miễn phí" className="h-11" />
               </div>
               <div className="min-w-0">
                 <label htmlFor="edit-course-start" className="mb-2 block text-sm font-medium text-slate-700">Khai giảng <span className="text-xs font-normal text-slate-500">(tùy chọn)</span></label>

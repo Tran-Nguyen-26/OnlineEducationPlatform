@@ -2,122 +2,12 @@ import { Pager, usePaged } from '../../../components/Pager'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient, getApiErrorMessage } from '../../../lib/apiClient'
-import type { AdminEnrollmentResponse, BulkEnrollRowResult, InviteCodeResponse, TuitionPaymentResponse } from '../../../types/api'
+import type { AdminEnrollmentResponse, BulkEnrollRowResult, InviteCodeResponse } from '../../../types/api'
 import { Badge } from '../../../components/Badge'
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
-import { ENTRY_LABEL, printReceipt } from '../../../lib/receipt'
 import { Modal } from '../../../components/ui/Modal'
 import { WaiverModal } from './WaiverModal'
-
-function formatVnd(amount: number | null): string {
-  if (amount == null) return '—'
-  return amount.toLocaleString('vi-VN') + ' đ'
-}
-
-function PaymentModal({
-  courseId,
-  enrollment,
-  onClose,
-}: {
-  courseId: string
-  enrollment: AdminEnrollmentResponse
-  onClose: () => void
-}) {
-  const queryClient = useQueryClient()
-  const courseTitle = queryClient.getQueryData<{ id: string; title: string }[]>(['courses'])?.find((c) => c.id === courseId)?.title ?? ''
-  const [amount, setAmount] = useState('')
-  const [note, setNote] = useState('')
-  const [entryType, setEntryType] = useState<'PAYMENT' | 'DISCOUNT' | 'REFUND'>('PAYMENT')
-  const [error, setError] = useState<string | null>(null)
-
-  const paymentsQuery = useQuery({
-    queryKey: ['enrollments', enrollment.enrollmentId, 'payments'],
-    queryFn: () => apiClient.get<TuitionPaymentResponse[]>(`/api/admin/enrollments/${enrollment.enrollmentId}/payments`).then((r) => r.data),
-  })
-
-  const recordMutation = useMutation({
-    mutationFn: () => apiClient.post(`/api/admin/enrollments/${enrollment.enrollmentId}/payments`, { amount: Number(amount), note: note || null, type: entryType }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['enrollments', enrollment.enrollmentId, 'payments'] })
-      queryClient.invalidateQueries({ queryKey: ['courses', courseId, 'enrollments'] })
-      queryClient.invalidateQueries({ queryKey: ['finance'] })
-      setAmount('')
-      setNote('')
-      setError(null)
-    },
-    onError: (err) => setError(getApiErrorMessage(err)),
-  })
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    recordMutation.mutate()
-  }
-
-  const totalPaid = paymentsQuery.data?.reduce((sum, p) => sum + (p.type === 'REFUND' ? -p.amount : p.amount), 0) ?? enrollment.totalPaid ?? 0
-  const feeAmount = enrollment.feeAmount
-  const liveStatus =
-    feeAmount == null || feeAmount <= 0 ? 'NOT_APPLICABLE' : totalPaid <= 0 ? 'UNPAID' : totalPaid >= feeAmount ? 'PAID' : 'PARTIAL'
-
-  return (
-    <Modal title={`Học phí — ${enrollment.studentFullName ?? enrollment.studentEmail}`} open onClose={onClose}>
-      <div className="mb-4 flex items-center justify-between rounded-md bg-slate-50 p-3 text-sm">
-        <span>
-          Học phí: <strong>{formatVnd(feeAmount)}</strong>
-        </span>
-        <span>
-          Đã ghi nhận: <strong>{formatVnd(totalPaid)}</strong>
-        </span>
-        <Badge status={liveStatus} />
-      </div>
-
-      <h3 className="mb-2 text-sm font-medium text-slate-700">Lịch sử thanh toán</h3>
-      <div className="mb-4 max-h-40 space-y-1 overflow-y-auto">
-        {paymentsQuery.data?.length === 0 && <p className="text-sm text-slate-400">Chưa có khoản thanh toán nào.</p>}
-        {paymentsQuery.data?.map((p) => (
-          <div key={p.id} className="flex items-center justify-between rounded border border-slate-100 px-2 py-1 text-xs text-slate-600">
-            <span>
-              <span className="font-medium">{ENTRY_LABEL[p.type]}</span> · {new Date(p.paidAt).toLocaleDateString('vi-VN')} — {p.type === 'REFUND' ? '−' : ''}{formatVnd(p.amount)} {p.note && `(${p.note})`}
-            </span>
-            <span className="flex items-center gap-2 text-slate-400">
-              {p.receiptNo}
-              <button
-                type="button"
-                className="text-blue-600 hover:underline"
-                onClick={() => printReceipt({ ...p, studentName: enrollment.studentFullName ?? enrollment.studentEmail, studentEmail: enrollment.studentEmail, courseTitle: courseTitle, recordedBy: p.recordedByEmail })}
-              >
-                In
-              </button>
-            </span>
-          </div>
-        ))}
-      </div>
-
-      <form onSubmit={handleSubmit} className="flex items-end gap-2">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">Loại</label>
-          <select value={entryType} onChange={(e) => setEntryType(e.target.value as 'PAYMENT' | 'DISCOUNT' | 'REFUND')} className="h-10 rounded-md border border-slate-300 px-2 text-sm">
-            <option value="PAYMENT">Thu học phí</option>
-            <option value="DISCOUNT">Miễn giảm</option>
-            <option value="REFUND">Hoàn tiền</option>
-          </select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-600">Số tiền (VNĐ)</label>
-          <Input type="number" min={1} step={1000} required value={amount} onChange={(e) => setAmount(e.target.value)} className="w-32" />
-        </div>
-        <div className="flex-1">
-          <label className="mb-1 block text-xs font-medium text-slate-600">Ghi chú</label>
-          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: đóng đợt 1" />
-        </div>
-        <Button type="submit" size="sm" disabled={recordMutation.isPending}>
-          {recordMutation.isPending ? 'Đang lưu...' : 'Ghi nhận'}
-        </Button>
-      </form>
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-    </Modal>
-  )
-}
 
 function BulkEnrollModal({ courseId, onClose }: { courseId: string; onClose: () => void }) {
   const queryClient = useQueryClient()
@@ -235,7 +125,6 @@ export function StudentsTab({ courseId }: { courseId: string }) {
   const [revokingCert, setRevokingCert] = useState<AdminEnrollmentResponse | null>(null)
   const [revokeReason, setRevokeReason] = useState('')
   const [revokeError, setRevokeError] = useState<string | null>(null)
-  const [paying, setPaying] = useState<AdminEnrollmentResponse | null>(null)
   const [waiving, setWaiving] = useState<AdminEnrollmentResponse | null>(null)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -315,7 +204,6 @@ export function StudentsTab({ courseId }: { courseId: string }) {
               <th className="px-4 py-3 font-medium">Email</th>
               <th className="px-4 py-3 font-medium">Trạng thái</th>
               <th className="px-4 py-3 font-medium">Ngày ghi danh</th>
-              <th className="px-4 py-3 font-medium">Học phí</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
@@ -342,15 +230,6 @@ export function StudentsTab({ courseId }: { courseId: string }) {
                   </div>
                 </td>
                 <td className="px-4 py-3 text-slate-500">{new Date(row.enrolledAt).toLocaleDateString('vi-VN')}</td>
-                <td className="px-4 py-3">
-                  {row.paymentStatus === 'NOT_APPLICABLE' ? (
-                    <span className="text-xs text-slate-400">Miễn phí</span>
-                  ) : (
-                    <button onClick={() => setPaying(row)} className="hover:opacity-80">
-                      <Badge status={row.paymentStatus} />
-                    </button>
-                  )}
-                </td>
                 <td className="px-4 py-3 text-right">
                   {row.status === 'ACTIVE' && (
                     <div className="flex justify-end gap-3">
@@ -414,7 +293,7 @@ export function StudentsTab({ courseId }: { courseId: string }) {
             ))}
             {rows.length === 0 && (
               <tr>
-                <td className="px-4 py-6 text-slate-600" colSpan={6}>
+                <td className="px-4 py-6 text-slate-600" colSpan={5}>
                   Chưa có học sinh ghi danh khóa này.
                 </td>
               </tr>
@@ -484,7 +363,6 @@ export function StudentsTab({ courseId }: { courseId: string }) {
 
       <Pager page={pg.page} pages={pg.pages} total={pg.total} setPage={pg.setPage} label="học sinh" />
       {waiving && <WaiverModal enrollment={waiving} onClose={() => setWaiving(null)} />}
-      {paying && <PaymentModal courseId={courseId} enrollment={paying} onClose={() => setPaying(null)} />}
       {bulkOpen && <BulkEnrollModal courseId={courseId} onClose={() => setBulkOpen(false)} />}
     </div>
   )

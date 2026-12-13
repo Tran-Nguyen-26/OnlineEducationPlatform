@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { apiClient, getApiErrorMessage } from '../../lib/apiClient'
-import { vnd } from '../../lib/csv'
 import type { AdminUserDetailResponse } from '../../types/api'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/ui/Button'
@@ -106,10 +105,7 @@ export function UserDetailPage() {
                     <tr key={e.enrollmentId}>
                       <td className="py-2"><Link to={`/admin/courses/${e.courseId}`} className="font-medium text-slate-900 hover:underline">{e.courseTitle}</Link>
                         <div className="text-xs text-slate-400">Ghi danh {new Date(e.enrolledAt).toLocaleDateString('vi-VN')}</div></td>
-                      <td className="py-2"><Badge status={e.status} /></td>
-                      <td className="py-2 text-right text-xs text-slate-500">
-                        {e.paymentStatus === 'NOT_APPLICABLE' ? 'Miễn phí' : <>{vnd(e.totalPaid)} / {vnd(e.feeAmount)} <Badge status={e.paymentStatus} /></>}
-                      </td>
+                      <td className="py-2 text-right"><Badge status={e.status} /></td>
                     </tr>
                   ))}
                   {u.enrollments.length === 0 && <tr><td className="py-3 text-slate-400">Chưa ghi danh khóa nào.</td></tr>}

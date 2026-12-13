@@ -21,7 +21,6 @@ const CourseDetailPage = lazy(() => import('./pages/admin/CourseDetailPage').the
 const TeachersPage = lazy(() => import('./pages/admin/TeachersPage').then((m) => ({ default: m.TeachersPage })))
 const UsersPage = lazy(() => import('./pages/admin/UsersPage').then((m) => ({ default: m.UsersPage })))
 const AuditLogPage = lazy(() => import('./pages/admin/AuditLogPage').then((m) => ({ default: m.AuditLogPage })))
-const FinancePage = lazy(() => import('./pages/admin/FinancePage').then((m) => ({ default: m.FinancePage })))
 const OpsPage = lazy(() => import('./pages/admin/OpsPage').then((m) => ({ default: m.OpsPage })))
 const ReportsPage = lazy(() => import('./pages/admin/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const BroadcastPage = lazy(() => import('./pages/admin/BroadcastPage').then((m) => ({ default: m.BroadcastPage })))
@@ -39,7 +38,6 @@ const CalendarPage = lazy(() => import('./pages/student/CalendarPage').then((m) 
 const TasksPage = lazy(() => import('./pages/student/TasksPage').then((m) => ({ default: m.TasksPage })))
 const GradesPage = lazy(() => import('./pages/student/GradesPage').then((m) => ({ default: m.GradesPage })))
 const CertificatesPage = lazy(() => import('./pages/student/CertificatesPage').then((m) => ({ default: m.CertificatesPage })))
-const TuitionPage = lazy(() => import('./pages/student/TuitionPage').then((m) => ({ default: m.TuitionPage })))
 
 const NotificationsPage = lazy(() => import('./pages/shared/NotificationsPage').then((m) => ({ default: m.NotificationsPage })))
 const ProfilePage = lazy(() => import('./pages/shared/ProfilePage').then((m) => ({ default: m.ProfilePage })))
@@ -100,7 +98,7 @@ function App() {
           <Route path="users" element={<UsersPage />} />
           <Route path="users/:userId" element={<UserDetailPage />} />
           <Route path="privacy-requests" element={<PrivacyRequestsPage />} />
-          <Route path="finance" element={<FinancePage />} />
+          <Route path="finance" element={<Navigate to="/admin" replace />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="ops" element={<OpsPage />} />
           <Route path="grading" element={<PendingGradingPage />} />
@@ -124,7 +122,7 @@ function App() {
           <Route path="grades" element={<GradesPage />} />
           <Route path="certificates" element={<CertificatesPage />} />
           <Route path="certificates/:enrollmentId" element={<CertificatePage />} />
-          <Route path="tuition" element={<TuitionPage />} />
+          <Route path="tuition" element={<Navigate to="/student" replace />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="profile" element={<ProfilePage />} />
         </Route>

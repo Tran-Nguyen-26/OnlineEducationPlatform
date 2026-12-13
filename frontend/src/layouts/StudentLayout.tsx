@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Award, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap, Home, LogOut, Receipt, Star, UserRound } from 'lucide-react'
+import { Award, BookOpen, CalendarDays, ChevronDown, ClipboardList, GraduationCap, Home, LogOut, Star, UserRound } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { cn } from '../lib/cn'
 import { NotificationBell } from '../components/NotificationBell'
@@ -17,7 +17,6 @@ const PRIMARY_NAV = [
 const ACCOUNT_LINKS = [
   { to: '/student/profile', label: 'Hồ sơ cá nhân', icon: UserRound },
   { to: '/student/certificates', label: 'Chứng chỉ', icon: Award },
-  { to: '/student/tuition', label: 'Học phí', icon: Receipt },
 ]
 
 export function StudentLayout() {
