@@ -2,6 +2,12 @@
 
 *Số liệu dưới đây là kết quả đánh giá tại môi trường phát triển ngày 11–12/12/2026, không phải cam kết hiệu năng production.*
 
+## Đọc nhanh trước buổi trao đổi
+
+**Cách giới thiệu trong một phút:** AI Tutor là tính năng hỏi đáp dựa trên **tài liệu của khóa học**, dành cho học viên đang có quyền học. React gọi Gateway và core LMS để kiểm tra quyền, sau đó dịch vụ FastAPI riêng tìm đoạn tài liệu được phép xem và nhờ mô hình tạo câu trả lời có dẫn nguồn. Tài liệu được lập chỉ mục bất đồng bộ; câu trả lời chỉ được lưu sau khi hệ thống kiểm tra trích dẫn. Hệ thống đã chạy xuyên các dịch vụ trên môi trường local với cả JSON và SSE, nhưng độ đúng trên dữ liệu mới, tải dài hạn, chi phí thực tế và vận hành production vẫn cần kiểm chứng.
+
+**Ba điều cần phân biệt:** (1) *Có trích dẫn* nghĩa là trích dẫn trỏ tới đoạn nguồn hợp lệ, không bảo đảm mọi câu chữ của AI đều đúng. (2) Kết quả **offline** chọn cấu hình không đo đầy đủ quyền truy cập, Gateway hay tải đồng thời; kết quả **public local** cũng chưa phải số đo production. (3) Quota 20 câu/24 giờ của học viên khác với giới hạn 429 của tài khoản Jina hoặc nhà cung cấp mô hình dùng chung.
+
 ## Hệ thống làm gì?
 
 ### 1. AI Tutor là gì?
@@ -47,7 +53,24 @@ RAG là quy trình *tìm tài liệu trước, tạo câu trả lời sau*. Nh�
 
 ### 9. Nhóm đã đánh giá cấu hình trên dữ liệu nào?
 
-Bộ đánh giá riêng gồm 18 tài liệu thuộc ba môn/khóa học, với 30 ca thử ban đầu, 120 ca phát triển để chọn cấu hình và 150 ca kiểm tra được giữ lại. Các phương án được so sánh trên cùng dữ liệu, cùng cách chia tài liệu và cùng câu hỏi. Kết quả offline đo truy xuất và mô hình; kiểm thử qua Gateway được ghi riêng.
+Bộ đánh giá riêng gồm 18 tài liệu thuộc ba môn/khóa học, với 30 ca thử ban đầu, 120 ca phát triển để chọn cấu hình và 150 ca kiểm tra được giữ lại. Trong từng phép so sánh, các phương án dùng cùng tập câu hỏi và cùng dữ liệu nguồn; chỉ thay thành phần đang khảo sát, chẳng hạn kích thước đoạn, mô hình embedding hoặc cách truy xuất. Kết quả offline đo truy xuất và mô hình; kiểm thử qua Gateway được ghi riêng.
+
+### 9a. Trình bày evaluation theo các phiên bản RAG như thế nào?
+
+**Phân biệt hai mốc:** Bản triển khai ban đầu dùng Jina để embedding và Groq để sinh câu trả lời; đây là quyết định thiết kế ban đầu, **không phải cấu hình đã được chứng minh tối ưu từ trước**. Trong báo cáo đo cấu hình, từ “baseline” chỉ cấu hình đang dùng lúc bắt đầu phép so sánh (Jina 1.024 chiều, đoạn 3.000/300, top 8, DeepSeek), không có nghĩa đó là phiên bản RAG đầu tiên của dự án. Bảng dưới sắp các cấu hình **đã đo** thành thang lựa chọn từ gọn đến ưu tiên chất lượng. E0 và E1 là hai phương án được so hồi cứu trên cùng dữ liệu dev; nhãn E0/E1 **không khẳng định chúng từng được phát hành theo thứ tự này**.
+
+| Mốc trình bày | Giả thuyết và cấu hình | Bằng chứng so sánh | Kết luận |
+| --- | --- | --- | --- |
+| **P0 — nguyên mẫu thực tế** | Jina + Groq; kiểm tra luồng hỏi đáp và dẫn nguồn trước khi có bộ đánh giá 300 ca. | Có kiểm thử chức năng với tài liệu thật, nhưng **không có số đo cùng bộ dev 120 ca** để so toàn bộ P0 với E0/E1. | Đây là điểm khởi đầu triển khai, không dùng để tuyên bố mức cải thiện phần trăm của RAG. |
+| **E0 — mốc RAG gọn** | Jina 1.024 chiều, đoạn **1.000/200**, top 8, DeepSeek; giả thuyết giảm ngữ cảnh sẽ tiết kiệm chi phí. | Trên cùng tập dev: Hit@8 **89/91**, đúng kiểu phản hồi **102/108**, đủ ý chính **80/92**; chi phí sinh ước tính **0,8108 USD/1.000 câu**. | Rẻ hơn, nhưng còn thiếu bằng chứng và ý chính; dùng làm mốc đo để thấy lợi ích của ngữ cảnh đầy đủ. |
+| **E1 — ưu tiên chất lượng, cấu hình được chọn** | Chỉ đổi đoạn thành **3.000/300**, giữ Jina 1.024 chiều, top 8 và DeepSeek. | Hit@8 tăng **89/91 → 90/91**; đúng kiểu **102/108 → 104/108**; đủ ý **80/92 → 84/92**. Chi phí sinh ước tính tăng **0,8108 → 1,1112 USD/1.000 câu**. | Có cải thiện chất lượng trên phép đo này, với đánh đổi chi phí khoảng **37%** so với E0. Chọn E1 vì ưu tiên câu trả lời đủ căn cứ và đủ ý. |
+| **E2 — tối ưu mô hình sinh** | Giữ ngữ cảnh E1, so DeepSeek với Groq trên **27 ca dev riêng**, cùng câu hỏi và đoạn truy xuất. | DeepSeek đúng kiểu **25/27** so với **26/27** của Groq, nhưng có căn cứ **18/19** so với **18/21**, đủ ý **14/19** so với **13/21**; p95 **3,242** so với **4,379 giây**; chi phí sinh ước tính **1,0624** so với **1,2424 USD/1.000 câu**. | Giữ DeepSeek làm mặc định: giảm độ trễ và chi phí, chất lượng câu đã trả lời tốt hơn theo bộ chấm mô hình; mất một ca đúng kiểu trên mẫu nhỏ nên chưa thể tuyên bố thắng tuyệt đối. Đây là so sánh nhà cung cấp, **không cộng trực tiếp** vào mức cải thiện E0 → E1. |
+| **E3 — kiểm tra các hướng thay thế** | So Jina 512 chiều/Gemini, đoạn 1.800/200, top 12, BM25/kết hợp và HNSW với E1; mỗi thử nghiệm đổi một nhóm thành phần. | Jina 512 chỉ đạt **87/91** Hit@8; Gemini **88/91**; BM25 **75/91**, kết hợp tốt nhất **89/91**, so với **90/91** của E1. Đoạn 1.800/200 giữ đúng kiểu **104/108** nhưng đủ ý chỉ **79/91**. HNSW giữ cùng top 8 trên **120/120** ca dev, song chưa qua cổng độ trễ dưới tải. | Không thay E1 bằng biến thể chưa cải thiện đồng thời chất lượng và điều kiện vận hành. Đây là bước kiểm tra tính vững của lựa chọn, không phải một phiên bản phát hành mới. |
+| **E4 — xác nhận trên test giữ lại** | Khóa cấu hình E1 rồi chạy tập **150 ca test**. | Hit@8 **113/116** câu có thể trả lời, recall **0,944**, MRR **0,798**; đúng kiểu phản hồi **124/136** ca đủ điều kiện; bộ chấm mô hình ghi nhận có căn cứ **112/113**, đủ ý **95/113** câu đã trả lời. | E1 là phương án cân bằng tốt nhất **trong các cấu hình và dữ liệu đã đo**; chưa chứng minh tối ưu toàn cục hoặc đạt mục tiêu giảm ít nhất 20% chi phí mà vẫn giữ chất lượng. |
+
+**Quy trình ra quyết định:** (1) cố định nguồn, câu hỏi tham chiếu và cách chấm; (2) đo các ứng viên trên tập dev, xem đồng thời Hit@8/recall/MRR, kiểu phản hồi, căn cứ, độ đầy đủ, độ trễ và chi phí; (3) chọn cấu hình theo ưu tiên chất lượng, ghi rõ đánh đổi chi phí; (4) khóa lựa chọn trước khi xem tập test. Mẫu số của bộ chấm câu trả lời có thể khác nhau giữa các phương án, nên báo cáo cả tử số/mẫu số thay vì chỉ tỷ lệ. So sánh Groq/DeepSeek dùng 27 ca riêng và bộ chấm bằng mô hình, cần người đánh giá độc lập để xác nhận. Lần chạy test đầu đã vô tình tính thêm lưới tham số trong bộ nhớ sau khi chốt cấu hình, dù không chọn lại cấu hình; cần tập test độc lập mới để xác nhận mạnh hơn. Số liệu và cách tái lập nằm trong [báo cáo cấu hình RAG](../evaluation/rag-configuration.md), [so sánh embedding](../evaluation/embedding-models.md), [chiến lược truy xuất](../evaluation/retrieval-strategies.md) và [so sánh mô hình sinh](../evaluation/generation-providers.md).
+
+**Cách nói ngắn khi báo cáo:** “Nhóm bắt đầu từ nguyên mẫu Jina/Groq để xác minh luồng sản phẩm, rồi xây bộ đánh giá cố định. Trên cùng câu hỏi dev, cấu hình đoạn 3.000/300 cải thiện khả năng tìm bằng chứng, đúng kiểu phản hồi và độ đầy đủ so với phương án gọn 1.000/200, dù tốn chi phí sinh hơn. Nhóm giữ DeepSeek vì phép so riêng cho thấy độ trễ và chi phí thấp hơn Groq, còn các lựa chọn embedding/truy xuất khác chưa vượt qua tiêu chí chất lượng hoặc tải. Sau khi chốt cấu hình, nhóm kiểm tra trên tập test giữ lại và chỉ kết luận nó tốt nhất trong phạm vi đã đo.”
 
 ### 10. Các chỉ số Hit, Recall và MRR có nghĩa gì?
 
@@ -101,7 +124,7 @@ Mặc định mỗi học viên có 20 câu hỏi mới trong cửa sổ 24 gi�
 
 ### 22. Nếu nhà cung cấp AI lỗi hoặc tài liệu chứa lệnh đánh lừa thì sao?
 
-Hệ thống có giới hạn thời gian gọi mô hình, mạch ngắt khi lỗi liên tiếp và có thể trả về liên kết đến tối đa ba nguồn thay cho câu trả lời tự sinh; chế độ này được ghi rõ là tài liệu tham khảo. Nội dung tài liệu được xem là dữ liệu không đáng tin và đặt trong phần ngữ cảnh riêng. Mười ca tấn công chèn lệnh qua nguồn trong thử nghiệm cô lập không làm lộ chuỗi tấn công, nhưng vẫn cần bộ kiểm tra độc lập rộng hơn.
+Hệ thống có ngân sách thời gian cho lượt hỏi, giới hạn riêng cho bước sinh câu trả lời và mạch ngắt cục bộ khi nhà cung cấp lỗi liên tiếp. DeepSeek là mô hình mặc định; Groq và Gemini là các phương án dự phòng được cấu hình. Nếu không sinh được câu trả lời nhưng đã tìm được nguồn hợp lệ, hệ thống có thể trả trạng thái `RETRIEVED` với thông báo trung tính và tối đa ba **liên kết nguồn**, không trình bày đoạn trích thô như câu trả lời. Nếu đã phát văn bản SSE tạm thời rồi mới lỗi, luồng kết thúc bằng sự kiện lỗi thay vì biến văn bản đó thành đáp án đã kiểm chứng. Nội dung tài liệu được xem là dữ liệu không đáng tin và đặt trong phần ngữ cảnh riêng. Mười ca tấn công chèn lệnh qua nguồn trong thử nghiệm cô lập không làm lộ chuỗi tấn công, nhưng vẫn cần bộ kiểm tra độc lập rộng hơn.
 
 ### 23. Dữ liệu học viên được bảo vệ thế nào?
 
@@ -113,8 +136,54 @@ Từ token do nhà cung cấp báo trong 136 ca kiểm tra, chi phí **riêng b�
 
 ### 25. Những phần nào cần nói rõ là chưa hoàn tất?
 
-Độ đúng của bộ sinh bài luyện tập và chuỗi 100 câu, đánh giá chất lượng trên tập độc lập có người rà soát, tải kéo dài/nhiều khóa học, độ trễ truy xuất ở quy mô lớn, chi phí thực tế và quy trình vận hành production. Các số liệu trên giúp giải thích quyết định kỹ thuật hiện tại; chúng không chứng nhận toàn bộ yêu cầu phi chức năng đã đạt.
+Độ đúng của bộ sinh bài luyện tập và chuỗi 100 câu, đánh giá chất lượng trên tập độc lập có người rà soát, tải kéo dài/nhiều khóa học, độ trễ truy xuất ở quy mô lớn, tối ưu cache giải thích câu sai, chi phí thực tế và quy trình vận hành production. Các số liệu trên giúp giải thích quyết định kỹ thuật hiện tại; chúng không chứng nhận toàn bộ yêu cầu phi chức năng đã đạt.
+
+## Các câu dễ bị hỏi thêm
+
+### 26. Ai được hỏi AI Tutor, ai quản lý tài liệu và trạng thái lập chỉ mục?
+
+Chỉ **Student** còn quyền học chủ động trong khóa đã xuất bản được dùng chat và lịch sử hội thoại; các bài học chưa mở không được đưa vào kết quả tìm kiếm của học viên đó. Admin quản lý học liệu, xem trạng thái lập chỉ mục và có thể yêu cầu đồng bộ lại tài liệu qua core LMS; Admin và Instructor không có quyền dùng chat Student chỉ vì họ quản lý hoặc giảng dạy khóa. Với giải thích câu sai đã được lưu cache, một số trường hợp khóa đã lưu trữ hoặc ghi danh hoàn tất được đọc lại **bản cache còn hiệu lực**; cache miss không được gọi mô hình mới.
+
+### 27. Vì sao tài liệu vừa tải lên chưa hỏi được ngay?
+
+Core LMS ghi sự kiện có mã nguồn và phiên bản vào outbox; RabbitMQ chuyển sự kiện cho AI Tutor; worker đọc đúng bản nguồn hiện hành, tách văn bản, tạo embedding rồi mới đánh dấu `READY`. Vì vậy có thể thấy `QUEUED` hoặc `PROCESSING` trước khi hỏi được. Tài liệu lỗi có thể thành `FAILED`, PDF scan hoặc không có chữ thành `UNSUPPORTED`; Admin có nút đồng bộ lại cho phiên bản hợp lệ bị thiếu hoặc lỗi. Khi sửa/xóa, bản cũ bị vô hiệu hóa trước để tránh dẫn nguồn đã lỗi thời. Cần nói rõ **việc lập chỉ mục chạy bất đồng bộ**, không hứa học liệu xuất hiện tức thì.
+
+### 28. Trích dẫn chứng minh điều gì, và giới hạn của nó là gì?
+
+Máy chủ kiểm tra ID đoạn trích thuộc đúng khóa, bài học được mở và phiên bản còn hiệu lực trước khi lưu; liên kết tài liệu được cấp lại qua đường truy cập có kiểm tra quyền. Điều này chứng minh **nguồn được dẫn là nguồn hợp lệ**, không chứng minh từng suy luận trong câu trả lời đều được nguồn hỗ trợ. Kết quả offline 112/113 câu trả lời có căn cứ là do mô hình chấm; lần rà soát 40 câu public có 37/40 câu được đánh giá mọi khẳng định bám nguồn. Cần người hiểu môn học chấm độc lập trên tập mới trước khi khẳng định độ chính xác tổng quát.
+
+### 29. Chat, luyện tập, giải thích câu sai và AI Quiz Generator khác nhau thế nào?
+
+**Chat RAG** trả lời hoặc gợi ý theo tài liệu học. **Luyện tập trong chat** có thể tạo câu trắc nghiệm, câu mở, phản hồi và tiếp tục một bộ câu hỏi; các lần thử local đã chạy nhưng độ đúng câu hỏi, câu trắc nghiệm nhiều đáp án đúng và chuỗi đầy đủ 100 câu chưa được chốt. **Giải thích câu sai** dựa trên lượt làm bài đã được phép xem đáp án, có lưu cache để đọc lại; mục tiêu cache dưới 50 ms chưa đạt trong phép thử 20 lượt local (p95 329,74 ms). **AI Quiz Generator** để tạo đề chính thức cho Admin duyệt là ý tưởng ngoài phạm vi phát hành hiện tại. Không gộp bốn chức năng này thành một tính năng đã hoàn tất.
+
+### 30. JSON, SSE và gửi lại cùng yêu cầu khác nhau thế nào?
+
+JSON trả một kết quả hoàn chỉnh. SSE hiển thị chữ dần để người dùng đỡ phải chờ, nhưng chữ đang chạy chỉ là **tạm thời**; sự kiện `final` mới là kết quả có trích dẫn đã kiểm tra và lưu. Mỗi lượt gửi dùng một idempotency key: gửi lại **cùng khóa và cùng nội dung** sẽ nhận lại kết quả đã lưu, không tạo lượt chat hoặc trừ quota lần hai; dùng lại khóa với nội dung khác bị từ chối. Nếu nguồn hoặc quyền đã thay đổi, việc phát lại vẫn phải qua kiểm tra hiện hành.
+
+### 31. Vì sao từng có bài thử 20 người chỉ thành công 1, nhưng bài sau đạt 20/20?
+
+Bài cũ chạy Jina/Groq và gặp HTTP 429 từ **tài khoản nhà cung cấp** ở bước embedding lẫn sinh câu trả lời. Sau khi dùng DeepSeek và giới hạn số truy vấn Jina đang bay trong một tiến trình, bài public local ngày 12/12 gửi 20 câu hỏi khác nhau nhận 20/20 HTTP 201, gồm 18 `ANSWERED` và 2 `ABSTAINED`. Đây là một đợt tải ngắn; hai câu từ chối cần rà nguồn, còn nhiều tiến trình dùng chung tài khoản hoặc tải kéo dài vẫn có thể gặp 429. Không suy từ kết quả này rằng hệ thống đã chịu được 20 người liên tục trong production.
+
+### 32. Nếu giảng viên so BRD, STATUS và FAQ thấy khác nhau thì theo tài liệu nào?
+
+Quyết định phạm vi ngày **06/12/2026** xác định AI Tutor chỉ hỏi trên tài liệu TEXT, PDF có chữ, Markdown, JSON và DOCX. VTT/SRT là phụ đề của trình phát, không còn là nguồn hỏi đáp hoặc liên kết nhảy tới mốc video của AI Tutor; AI Quiz Generator nằm ngoài phạm vi này. Một số dòng cũ trong BRD, SRS, STATUS và checklist vẫn nhắc VTT/timestamp hoặc mục tiêu SSE dưới 3 giây. Kế hoạch M7 ghi quyết định mới: chủ dự án chấp nhận khoảng 5 giây cho đoạn SSE đầu trong luồng local, dựa trên **một mẫu** chứ không phải p95. Khi trình bày, nêu rõ mốc quyết định và giới hạn phép đo thay vì đọc các dòng cũ như trạng thái hiện tại.
+
+### 33. Nên demo và kết luận thế nào cho đúng mức bằng chứng?
+
+Demo một học viên có quyền hỏi tài liệu đã `READY`, mở trích dẫn, hỏi một câu thiếu chứng cứ để thấy `ABSTAINED`, rồi cho xem trạng thái chỉ mục và quota. Nếu demo SSE, giải thích chữ đang chạy là tạm thời cho tới `final`. Kết luận: **luồng chức năng đa dịch vụ đã chạy ở local và có phép đo để chọn cấu hình RAG; đánh giá độc lập về nội dung, tải bền vững và vận hành production vẫn đang mở**. Không dùng riêng điểm Hit@8, một câu trả lời có citation hoặc một đợt 20 yêu cầu để khẳng định AI luôn đúng hay hệ thống đã đạt SLA.
+
+### 34. Đã chọn Pinecone thay pgvector chưa?
+
+**Chủ dự án đã chốt dùng pgvector exact cho AI Tutor; không chuyển mặc định sang Pinecone.** Hai adapter đã được so trên cùng 5.763 vector từ 18 tài liệu và 270 ca đã duyệt. Trên tập test, cả hai đạt Hit@8 113/116 và evidence recall 0,944; pgvector local có p95 99,02 ms, Pinecone AWS từ máy local 379,71 ms. Khác biệt mạng/vùng triển khai có ảnh hưởng nên đây chưa phải kết luận về hiệu năng production. Luồng public qua Gateway trên pgvector đã qua smoke quyền, hỏi đúng khóa, hỏi chéo hai chiều, citation, SSE, quota và gửi lặp. Pinecone chỉ còn là phương án xem xét lại nếu có yêu cầu mới và hoàn tất kiểm thử cutover qua Gateway, đo tải cùng vùng. Xem [báo cáo hai vector database](../evaluation/vector-databases.md).
+
+### 35. Nếu giảng viên hỏi về các ca lỗi hoặc lách quyền thì đã kiểm thử đến đâu?
+
+Trên Gateway local sau pull `dev-2`, học viên không ghi danh khóa nhận 403; không đọc được hội thoại của người khác (404); hỏi kiến thức khóa B trong A hoặc ngược lại đều `ABSTAINED` không trích dẫn trong hai câu demo. Bài tuần tự chưa mở bị từ chối khi chỉ định `lessonId` (403), và câu hỏi về nội dung bài đó khi không chỉ định bài cũng `ABSTAINED`. Nguồn mới được trích dẫn sau khi `READY`; hỏi giá trị chỉ còn ở phiên bản cũ sau khi sửa nguồn thì từ chối trả lời, và xóa nguồn làm số nguồn `READY` giảm. Khóa lưu trữ, ghi danh hoàn tất, khóa hết hạn và bài thi chính thức đang chạy cũng chặn chat; mini quiz không khóa. Quota chạm giới hạn trả 429 cho câu mới nhưng vẫn cho phép gửi lại cùng khóa idempotency. [Bảng kiểm thử chi tiết](../evaluation/chat-access-edge-cases.md) phân biệt HTTP thực qua Gateway với test tự động và nêu rõ các giới hạn còn mở.
+
+### 36. Nhóm dùng kỹ thuật gì để đáp ứng yêu cầu phi chức năng?
+
+Với AI Tutor, **chất lượng và cách ly kiến thức** dựa vào RAG có phạm vi khóa/bài học/phiên bản và kiểm tra citation; **hiệu năng** dùng pgvector exact ở quy mô hiện tại, embedding theo lô, giới hạn truy vấn Jina đồng thời và SSE; **tin cậy** dùng outbox → RabbitMQ → job bền vững, retry có giới hạn, kiểm tra `/readyz`; **bảo mật** dùng JWT ở Gateway, kiểm tra quyền tại core LMS mỗi lượt, assertion nội bộ ngắn hạn, quota và idempotency. Các kỹ thuật này đã có test và số đo local, nhưng **p95 truy xuất ở 20.000 đoạn, availability/RPO/RTO production, chi phí thực và đánh giá câu trả lời độc lập vẫn chưa được chứng minh đạt mục tiêu**. [Tài liệu NFR](non-functional-requirements-guide.md) giải thích cơ chế, số đo và cách trả lời từng câu hỏi.
 
 ## Tài liệu đối chiếu
 
-[Cấu hình RAG và kết quả kiểm tra](../evaluation/rag-configuration.md) · [So sánh embedding](../evaluation/embedding-models.md) · [Chiến lược truy xuất](../evaluation/retrieval-strategies.md) · [So sánh mô hình sinh](../evaluation/generation-providers.md) · [Kiến trúc](architecture.md) · [Tiến độ và các mục còn mở](../IMPLEMENTATION_PLAN.md).
+[Cấu hình RAG và kết quả kiểm tra](../evaluation/rag-configuration.md) · [So sánh embedding](../evaluation/embedding-models.md) · [Chiến lược truy xuất](../evaluation/retrieval-strategies.md) · [So sánh mô hình sinh](../evaluation/generation-providers.md) · [So sánh vector database](../evaluation/vector-databases.md) · [Yêu cầu phi chức năng](non-functional-requirements-guide.md) · [Kiến trúc](architecture.md) · [Tiến độ và các mục còn mở](../IMPLEMENTATION_PLAN.md).
