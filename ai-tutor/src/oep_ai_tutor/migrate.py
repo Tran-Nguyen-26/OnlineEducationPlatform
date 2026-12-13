@@ -12,6 +12,9 @@ import psycopg
 
 MIGRATION_NAME = re.compile(r"V([1-9][0-9]*)__[a-z0-9_]+\.sql$")
 LOCK_ID = 0x0AE70001
+# Pre-reordering Wave 4 migration deployed prior to V9/V10/V11 split (moved to V11).
+LEGACY_WAVE4_V9_NAME = "V9__wave4_video_timestamps_and_finops.sql"
+LEGACY_WAVE4_V9_CHECKSUM = "645eb58f926eb5ca67103e5603bbda1d71a409e19c35cf22160db6b1b4de5539"
 
 
 class MigrationDriftError(RuntimeError):
@@ -48,6 +51,16 @@ def migrate(dsn: str) -> list[int]:
                     applied_at timestamptz NOT NULL DEFAULT now()
                 )"""
             )
+            cursor.execute(
+                "SELECT name, checksum FROM ai_tutor.schema_migrations WHERE version = 9"
+            )
+            legacy_v9 = cursor.fetchone()
+            cursor.execute(
+                "SELECT 1 FROM ai_tutor.schema_migrations WHERE version = 10"
+            )
+            if legacy_v9 == (LEGACY_WAVE4_V9_NAME, LEGACY_WAVE4_V9_CHECKSUM) and cursor.fetchone() is None:
+                # Re-run renumbered V9 (mistake cache), V10 (clarifying), and idempotent V11 in order.
+                cursor.execute("DELETE FROM ai_tutor.schema_migrations WHERE version = 9")
             for version, name, sql in migration_files():
                 checksum = hashlib.sha256(sql.encode("utf-8")).hexdigest()
                 cursor.execute(

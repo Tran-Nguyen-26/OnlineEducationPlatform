@@ -157,3 +157,76 @@ def test_postgres_schema_migrates_idempotently_and_enforces_ownership_constraint
     )
     with pytest.raises(MigrationDriftError):
         migrate(dsn)
+
+
+@pytest.mark.integration
+def test_migrate_upgrades_legacy_wave4_v9_without_drift_error(migration_dsn: str) -> None:
+    files = migration_files()
+    legacy_v9_sql = (
+        "-- Wave 4: Video subtitle indexing, timestamp provenance (±90s), FALLBACK status & FinOps/session columns\n"
+        "ALTER TABLE ai_tutor.ai_messages\n"
+        "    DROP CONSTRAINT IF EXISTS ai_messages_role_status;\n\n"
+        "ALTER TABLE ai_tutor.ai_messages\n"
+        "    ADD CONSTRAINT ai_messages_role_status CHECK (\n"
+        "        (role = 'USER' AND answer_status IS NULL)\n"
+        "        OR (role = 'ASSISTANT' AND answer_status IN ('ANSWERED', 'ABSTAINED', 'RETRIEVED', 'FALLBACK'))\n"
+        "    );\n\n"
+        "ALTER TABLE ai_tutor.ai_messages\n"
+        "    ADD COLUMN IF NOT EXISTS model VARCHAR(120),\n"
+        "    ADD COLUMN IF NOT EXISTS latency_ms INTEGER,\n"
+        "    ADD COLUMN IF NOT EXISTS prompt_version VARCHAR(32),\n"
+        "    ADD COLUMN IF NOT EXISTS ephemeral_session_hash VARCHAR(64),\n"
+        "    ADD COLUMN IF NOT EXISTS video_timestamp_seconds INTEGER;\n\n"
+        "CREATE INDEX IF NOT EXISTS idx_ai_messages_created_finops\n"
+        "    ON ai_tutor.ai_messages (created_at DESC)\n"
+        "    WHERE role = 'ASSISTANT';\n\n"
+        "ALTER TABLE ai_tutor.ai_source_revisions\n"
+        "    DROP CONSTRAINT IF EXISTS ai_source_revisions_type;\n\n"
+        "ALTER TABLE ai_tutor.ai_source_revisions\n"
+        "    ADD CONSTRAINT ai_source_revisions_type\n"
+        "    CHECK (content_type IN ('TEXT', 'PDF', 'FILE', 'DOCUMENT', 'VIDEO'));\n\n"
+        "ALTER TABLE ai_tutor.ai_source_chunks\n"
+        "    ADD COLUMN IF NOT EXISTS start_seconds INTEGER,\n"
+        "    ADD COLUMN IF NOT EXISTS end_seconds INTEGER;\n\n"
+        "CREATE INDEX IF NOT EXISTS idx_ai_source_chunks_timestamps\n"
+        "    ON ai_tutor.ai_source_chunks (lesson_id, start_seconds, end_seconds)\n"
+        "    WHERE start_seconds IS NOT NULL;\n\n"
+        "ALTER TABLE ai_tutor.ai_message_citations\n"
+        "    ADD COLUMN IF NOT EXISTS start_seconds INTEGER,\n"
+        "    ADD COLUMN IF NOT EXISTS end_seconds INTEGER;\n"
+    )
+    with psycopg.connect(migration_dsn) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("CREATE SCHEMA IF NOT EXISTS ai_tutor")
+            cursor.execute(
+                "CREATE TABLE IF NOT EXISTS ai_tutor.schema_migrations ("
+                "version integer PRIMARY KEY, name text NOT NULL, "
+                "checksum char(64) NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())"
+            )
+            from hashlib import sha256
+            for version, name, script in files[:8]:
+                cursor.execute(script)
+                cursor.execute(
+                    "INSERT INTO ai_tutor.schema_migrations (version, name, checksum) VALUES (%s, %s, %s)",
+                    (version, name, sha256(script.encode("utf-8")).hexdigest()),
+                )
+            cursor.execute(legacy_v9_sql)
+            cursor.execute(
+                "INSERT INTO ai_tutor.schema_migrations (version, name, checksum) VALUES (9, %s, %s)",
+                ("V9__wave4_video_timestamps_and_finops.sql", sha256(legacy_v9_sql.encode("utf-8")).hexdigest()),
+            )
+
+    assert migrate(migration_dsn) == [9, 10, 11, 12]
+    assert migrate(migration_dsn) == []
+
+    with psycopg.connect(migration_dsn) as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT to_regclass('ai_tutor.ai_mistake_explanations')")
+            assert cursor.fetchone() == ("ai_tutor.ai_mistake_explanations",)
+            cursor.execute("SELECT to_regclass('ai_tutor.ai_source_chunks_hnsw_768')")
+            assert cursor.fetchone() == ("ai_tutor.ai_source_chunks_hnsw_768",)
+            cursor.execute(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ai_messages_role_status'"
+            )
+            defn = cursor.fetchone()[0]
+            assert "FALLBACK" in defn and "CLARIFYING" in defn

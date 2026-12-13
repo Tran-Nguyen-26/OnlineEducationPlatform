@@ -79,10 +79,20 @@ if release "$SHA" && healthy; then
 fi
 
 echo "== NEW VERSION DID NOT BECOME HEALTHY - rolling back the code to ${PREV:0:7}"
-docker ps --format '{{.Names}} {{.Status}}'
-for c in $(docker ps -a --filter name=oep-prod --format '{{.Names}}'); do
-  docker logs --tail 15 "$c" 2>&1 | grep -iE 'error|exception|failed' | head -3 | sed "s/^/[$c] /" || true
-done
+DIAG_FILE="/tmp/oep-deploy-failure-${SHA:0:7}.log"
+{
+  docker ps -a --filter name=oep-prod --format '{{.Names}} {{.Status}}'
+  for c in $(docker ps -a --filter name=oep-prod --format '{{.Names}}'); do
+    logs=$(docker logs --tail 25 "$c" 2>&1 | grep -iE 'error|exception|failed|drift|oom|killed' | tail -n 8 || true)
+    if [ -n "$logs" ]; then
+      echo "--- $c ---"
+      echo "$logs"
+    fi
+  done
+} | tee "$DIAG_FILE"
 release "$PREV" || true
 if healthy; then echo "== ROLLED BACK to ${PREV:0:7} and healthy (DB dump kept: $DUMP)"; else echo "== ROLLBACK ALSO UNHEALTHY - manual intervention needed (DB dump: $DUMP)"; fi
+echo "== FAILURE SUMMARY (captured before rollback) =="
+cat "$DIAG_FILE" || true
+rm -f "$DIAG_FILE" || true
 exit 1
