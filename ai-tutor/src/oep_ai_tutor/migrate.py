@@ -51,16 +51,6 @@ def migrate(dsn: str) -> list[int]:
                     applied_at timestamptz NOT NULL DEFAULT now()
                 )"""
             )
-            cursor.execute(
-                "SELECT name, checksum FROM ai_tutor.schema_migrations WHERE version = 9"
-            )
-            legacy_v9 = cursor.fetchone()
-            cursor.execute(
-                "SELECT 1 FROM ai_tutor.schema_migrations WHERE version = 10"
-            )
-            if legacy_v9 == (LEGACY_WAVE4_V9_NAME, LEGACY_WAVE4_V9_CHECKSUM) and cursor.fetchone() is None:
-                # Re-run renumbered V9 (mistake cache), V10 (clarifying), and idempotent V11 in order.
-                cursor.execute("DELETE FROM ai_tutor.schema_migrations WHERE version = 9")
             for version, name, sql in migration_files():
                 checksum = hashlib.sha256(sql.encode("utf-8")).hexdigest()
                 cursor.execute(
@@ -68,6 +58,15 @@ def migrate(dsn: str) -> list[int]:
                     (version,),
                 )
                 recorded = cursor.fetchone()
+                if version == 9 and recorded == (LEGACY_WAVE4_V9_NAME, LEGACY_WAVE4_V9_CHECKSUM):
+                    cursor.execute(
+                        "SELECT name, checksum FROM ai_tutor.schema_migrations WHERE version = %s",
+                        (10,),
+                    )
+                    if cursor.fetchone() is None:
+                        # Re-run renumbered V9 (mistake cache), V10 (clarifying), and idempotent V11 in order.
+                        cursor.execute("DELETE FROM ai_tutor.schema_migrations WHERE version = %s", (9,))
+                        recorded = None
                 if recorded is not None:
                     if recorded != (name, checksum):
                         raise MigrationDriftError(f"M7 migration V{version} changed after application")
