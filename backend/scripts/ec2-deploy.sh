@@ -29,14 +29,19 @@ add_secret AI_DB_PASSWORD
 add_secret AI_TUTOR_SERVICE_JWT_SECRET
 grep -q '^AI_DB_NAME=' .env.prod || printf 'AI_DB_NAME=oep_ai\nAI_DB_USER=oep_ai\n' >> .env.prod
 set -a; . ./.env.prod; set +a
+COMPOSE="docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml -f docker-compose.demo.yml --env-file .env.prod"
+
+if ! docker ps --filter name=oep-prod-postgres-1 --format '{{.Names}}' | grep -q .; then
+  echo "== postgres container is not running; starting postgres for backup..."
+  $COMPOSE up -d postgres >>"$LOG" 2>&1
+  sleep 5
+fi
 mkdir -p /opt/oep-backups
 DUMP="/opt/oep-backups/oep-$(date -u +%Y%m%dT%H%M%SZ)-before-${SHA:0:7}.sql.gz"
 docker exec oep-prod-postgres-1 pg_dump -U "$DB_USER" -d "$DB_NAME" | gzip > "$DUMP"
 [ "$(gunzip -c "$DUMP" | grep -c 'dump complete')" = 1 ] || { echo "backup is incomplete, aborting before any change"; exit 4; }
 echo "== backup ok: $DUMP ($(du -h "$DUMP" | cut -f1))"
 ls -t /opt/oep-backups/*.sql.gz | tail -n +11 | xargs -r rm -f   # keep the 10 most recent
-
-COMPOSE="docker compose -f docker-compose.prod.yml -f docker-compose.aws.yml -f docker-compose.demo.yml --env-file .env.prod"
 
 healthy() {   # every container healthy, nginx up, and the backend answering through gateway -> core-lms -> database
   # (/actuator/ is blocked by nginx on purpose; the old check hit it and only ever received the SPA's index.html)
@@ -55,20 +60,63 @@ reset_score_sync_queue() {
   # RabbitMQ refuses to redeclare a queue with different arguments (PRECONDITION_FAILED), and the worker then crash-loops.
   # oep.worker.score-sync gained a dead-letter exchange between releases (or loses it again on a rollback). While it is EMPTY
   # it is safe to drop: the worker declares it again with its own arguments when it starts. Never drop a queue with messages.
+  if ! docker ps --filter name=oep-prod-rabbitmq-1 --format '{{.Names}}' | grep -q .; then
+    return 0
+  fi
   local q=oep.worker.score-sync msgs
   msgs=$(docker exec oep-prod-rabbitmq-1 rabbitmqctl list_queues -q name messages 2>/dev/null | awk -v q="$q" '$1==q {print $2}')
   if [ -z "$msgs" ]; then return 0; fi                 # queue does not exist yet
   if [ "$msgs" != "0" ]; then echo "refusing to drop $q: it holds $msgs message(s)"; return 1; fi
-  $COMPOSE stop worker-service                         # a running worker would re-create it with the OLD arguments
-  docker exec oep-prod-rabbitmq-1 rabbitmqctl delete_queue "$q"
-  echo "== dropped the empty queue $q (the worker re-declares it on start)"
+  $COMPOSE stop worker-service >>"$LOG" 2>&1           # a running worker would re-create it with the OLD arguments
+  docker exec oep-prod-rabbitmq-1 rabbitmqctl delete_queue "$q" >>"$LOG" 2>&1
+  echo "== dropped empty queue $q"
+}
+
+build_images_sequentially() {
+  # Build one unique image at a time (keeps RAM peaks low on 4 GB ec2-demo and avoids building oep/ai-tutor:local 4x).
+  # Redirect verbose BuildKit progress to $LOG so AWS SSM's 24 KB stdout buffer never truncates deploy/health logs.
+  local svc t0 dt
+  for svc in core-lms-service assessment-service worker-service api-gateway frontend ai-tutor-api; do
+    t0=$(date +%s)
+    if ! $COMPOSE build "$svc" >>"$LOG" 2>&1; then
+      echo "== BUILD FAILED for $svc (last 30 lines of $LOG):"
+      tail -n 30 "$LOG"
+      return 1
+    fi
+    dt=$(( $(date +%s) - t0 ))
+    echo "== built $svc (${dt}s)"
+  done
 }
 
 release() {   # $1 = commit to run
-  ( cd /opt/oep && git fetch --depth 1 origin "$1" && git reset --hard "$1" )
-  $COMPOSE build
+  (
+    cd /opt/oep
+    git cat-file -e "$1^{commit}" 2>/dev/null || git fetch --depth 1 origin "$1" >>"$LOG" 2>&1
+    git reset --hard "$1" >>"$LOG" 2>&1
+  )
+  build_images_sequentially
   reset_score_sync_queue
-  $COMPOSE up -d
+  if ! $COMPOSE up -d >>"$LOG" 2>&1; then
+    echo "== docker compose up -d FAILED (last 25 lines of $LOG):"
+    tail -n 25 "$LOG"
+    return 1
+  fi
+  echo "== docker compose up -d ok"
+}
+
+collect_failure_diag() {
+  echo "== container statuses =="
+  docker ps -a --filter name=oep-prod --format '{{.Names}} | {{.Status}}'
+  local c status
+  while IFS='|' read -r c status; do
+    c=$(echo "$c" | xargs)
+    status=$(echo "$status" | xargs)
+    if [[ "$status" == *"(healthy)"* ]] || [[ "$status" == *"Exited (0)"* ]] || { [[ "$status" == Up* ]] && [[ "$status" != *"unhealthy"* ]] && [[ "$status" != *"starting"* ]] && [[ "$status" != *"Restarting"* ]]; }; then
+      continue
+    fi
+    echo "--- logs: $c ($status) ---"
+    docker logs --tail 25 "$c" 2>&1 | tail -n 20 || true
+  done < <(docker ps -a --filter name=oep-prod --format '{{.Names}}|{{.Status}}')
 }
 
 if release "$SHA" && healthy; then
@@ -78,20 +126,14 @@ if release "$SHA" && healthy; then
   exit 0
 fi
 
-echo "== NEW VERSION DID NOT BECOME HEALTHY - rolling back the code to ${PREV:0:7}"
+echo "== NEW VERSION DID NOT BECOME HEALTHY - capturing diagnostics before rollback to ${PREV:0:7}"
 DIAG_FILE="/tmp/oep-deploy-failure-${SHA:0:7}.log"
-{
-  docker ps -a --filter name=oep-prod --format '{{.Names}} {{.Status}}'
-  for c in $(docker ps -a --filter name=oep-prod --format '{{.Names}}'); do
-    logs=$(docker logs --tail 25 "$c" 2>&1 | grep -iE 'error|exception|failed|drift|oom|killed' | tail -n 8 || true)
-    if [ -n "$logs" ]; then
-      echo "--- $c ---"
-      echo "$logs"
-    fi
-  done
-} | tee "$DIAG_FILE"
-release "$PREV" || true
-if healthy; then echo "== ROLLED BACK to ${PREV:0:7} and healthy (DB dump kept: $DUMP)"; else echo "== ROLLBACK ALSO UNHEALTHY - manual intervention needed (DB dump: $DUMP)"; fi
+collect_failure_diag > "$DIAG_FILE" 2>&1 || true
+if [ "$PREV" != "$SHA" ] && release "$PREV" && healthy; then
+  echo "== ROLLED BACK to ${PREV:0:7} and healthy (DB dump kept: $DUMP)"
+else
+  echo "== ROLLBACK UNHEALTHY OR SKIPPED (DB dump kept: $DUMP)"
+fi
 echo "== FAILURE SUMMARY (captured before rollback) =="
 cat "$DIAG_FILE" || true
 rm -f "$DIAG_FILE" || true
